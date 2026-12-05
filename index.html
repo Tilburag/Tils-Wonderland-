@@ -3666,8 +3666,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.10';
+const APP_VERSION = '4.11';
 const CHANGELOG = [
+  { v: '4.11', date: '2026-12-05', items: [
+    'Nähe hörbar (Kopfhörer mit Raumklang): Wer gerade das Gerät führt, rückt nah an dich heran und klingt trockener und präsenter. Die anderen treten etwas zurück. Sagt eine Figur selbst, wo sie ist (oben, neben dir, hinter dir …), gilt das wie bisher.',
+  ] },
   { v: '4.10', date: '2026-12-05', items: [
     'Lagerfeuer: Die Figuren sind jetzt eine Clique, fast eine kleine Kommune. Sie dürfen miteinander flirten, schwärmen, eifersüchtig sein und etwas miteinander anfangen. Die meisten sind bi, außer ihre Beschreibung sagt etwas anderes. Was am Feuer passiert, bleibt als Beziehung hängen, und es gibt neue Arten: Flirt, verknallt, Affäre, offene Beziehung, Dreiecksgeschichte. Neue Themen: „Wer mit wem?" und „Wer ist auf wen eifersüchtig?".',
     'Die Figuren leben weiter: In der ersten Antwort eines Abends lassen sie durchscheinen, was seit dem letzten Mal zwischen ihnen passiert ist (vom Lagerfeuer oder aus ihren Beziehungen). Ist länger nichts aufgezeichnet, darf eine kleine Begebenheit anklingen. In „Zu zweit" und „Wünsche ansprechen" passiert das nicht.',
@@ -9031,8 +9034,23 @@ function posFor(role, prox) {
   else if (st === 'vorn') { az = 0; d = 0.9; }
   else if (st === 'nah') { az = az0 * 0.6; d = 0.45; }
   else if (st === 'fern') { d = 2.4; }
+  // 4.11: Nähe hörbar - wer gerade das Gerät führt, rückt nah heran; die anderen treten etwas zurück (nur ohne eigene Ortsangabe)
+  let lead = '';
+  if (!st && role && role !== 'narrator') {
+    const drive = leadVoice();
+    if (drive === role) { lead = 'nah'; az = az0 * 0.7; d = 0.55; }
+    else if (drive) { lead = 'zurück'; d = 1.6; }
+  }
   if (prox === 'close') { const side = st === 'links' ? -1 : st === 'rechts' ? 1 : (az0 >= 0 ? 1 : -1); az = 88 * side; el = Math.min(el, 10); d = 0.28; }
-  return { az, el, d, st };
+  return { az, el, d, st, lead };
+}
+// Wer führt gerade das Gerät? Nur wenn Gerät 1 läuft, die Figur dabei ist und sie es in den letzten 2 Minuten getan hat.
+function leadVoice() {
+  try {
+    if (typeof deviceLead === 'undefined' || !deviceLead.who || Date.now() - deviceLead.at > 120000) return '';
+    const run = device1.isConnected && (device1.motionInfo ? device1.motionInfo().running : true);
+    return run && aiCharacters().filter(c => !c.isNarrator).length >= 2 && aiCharacters().some(c => c.name === deviceLead.who) ? deviceLead.who : '';
+  } catch (e) { return ''; }
 }
 // Geflüstert: die Zeile selbst sagt es, oder der Erzähler direkt davor
 // beschreibt, dass diese Figur flüstert.
@@ -9102,6 +9120,8 @@ function routeAudio(el, kind, role, text) {
     if (prox === 'close') { g = 1.15; wet = 0.12; }
     if (prox === 'low' || P.st === 'unten') { g = 0.95; wet = 1.3; }
     if (P.st === 'oben') wet = 0.7;
+    if (P.lead === 'nah' && prox !== 'close') { g *= 1.08; wet = Math.min(wet, 0.6); }
+    else if (P.lead === 'zurück' && prox !== 'close') { g *= 0.85; wet *= 1.25; }
     if (role === 'narrator') { wet = 0.4; }
     dry.gain.value = g;
     send.gain.value = wet;
@@ -9877,7 +9897,16 @@ function setMotionTint(role, text) {
   TINT_ACTS.forEach(([k, re]) => { const g = new RegExp(re.source, 'g'); let m, last = -1; while ((m = g.exec(t))) last = m.index; if (last >= 0 && (!best || last > best.i)) best = { k, i: last }; });
   if (best) { motionTint.act = best.k; motionTint.actAt = Date.now(); }
   else if (Date.now() - motionTint.actAt > 45000) motionTint.act = '';
+  // 4.11: Wer führt das Gerät? Die Figur, die in ihrer Zeile selbst Hand anlegt (oder „ich übernehme" sagt);
+  // in einer Erzählzeile die eine genannte Figur, die etwas tut.
+  try {
+    let who = '';
+    if (role && role !== 'narrator' && (best || isHandover(t))) who = role;
+    else if (role === 'narrator' && best) { const named = aiCharacters().filter(c => !c.isNarrator && t.includes(String(c.name).split(' ')[0].toLowerCase())); if (named.length === 1) who = named[0].name; }
+    if (who) { deviceLead.who = who; deviceLead.at = Date.now(); }
+  } catch (e) {}
 }
+const deviceLead = { who: '', at: 0 };
 function tintRange(low, high, bpm) {
   let lo = low, hi = high, b = bpm, len = Math.max(40, hi - lo), mid = (lo + hi) / 2;
   const act = motionTint.act && Date.now() - motionTint.actAt < 45000 ? motionTint.act : '';
@@ -17346,7 +17375,7 @@ function roomMapTick() {
     const stage = document.getElementById('liveStage');
     if (stage) stage.appendChild(el); else { el.style.position = 'fixed'; el.style.right = '22px'; el.style.top = '150px'; el.style.zIndex = '1500'; document.body.appendChild(el); } }
   el.style.display = '';
-  const cast = aiCharacters().filter(c => !c.isNarrator), speak = window.__lastVoiceRole, drive = motionTint.who;
+  const cast = aiCharacters().filter(c => !c.isNarrator), speak = window.__lastVoiceRole, drive = leadVoice() || motionTint.who;
   const dots = cast.map(c => { const P = posFor(c.name, 'normal'), r = Math.PI / 180, R = P.st === 'oben' || P.st === 'unten' ? 22 : 40, az = P.st === 'hinten' || P.st === 'neben' ? P.az : seatOf(c.name);
     const x = 56 + Math.sin(az * r) * R, y = 56 - Math.cos(az * r) * R, on = c.name === speak, dv = c.name === drive && device1.isConnected && (device1.motionInfo ? device1.motionInfo().running : false);
     return `<div style="position:absolute; left:${x - 11}px; top:${y - 11}px; width:22px; height:22px; border-radius:50%; background:${on ? '#d9b26b' : '#4a3a42'}; color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; box-shadow:${dv ? '0 0 0 3px #ff6a5a' : 'none'}; transition:all .3s;">${esc(String(c.name)[0])}</div>${P.st === 'oben' || P.st === 'unten' ? `<div style="position:absolute; left:${x + 8}px; top:${y - 16}px; font-size:10px;">${P.st === 'oben' ? '⬆' : '⬇'}</div>` : ''}`; }).join('');
