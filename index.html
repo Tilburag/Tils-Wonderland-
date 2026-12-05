@@ -1383,6 +1383,11 @@
         <span style="font-size:13.5px; color:var(--text);">Wartezeit mit Lauten füllen</span>
       </label>
       <p class="hint">Während die Antwort entsteht, hörst du kurze Laute der Figuren - passend zu dem, was gerade passiert (Gespräch, Küssen, Mund, Hand, Sex, Höhepunkt) und zur Intensität. Nur mit ElevenLabs. Jeder Laut wird einmal erzeugt und dann gespeichert.</p>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
+        <input type="checkbox" id="liveBreath" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">Atmen in der Stille (Kopfhörer)</span>
+      </label>
+      <p class="hint">Spricht gerade niemand, hörst du die Figur, die dir am nächsten ist, ganz nah und leise atmen - ruhig, schneller oder keuchend, je nach Tempo. Nur mit Kopfhörern und ElevenLabs; jeder Atem wird einmal erzeugt und gespeichert.</p>
       <details id="fillerPreview" style="margin-top:6px;">
         <summary style="cursor:pointer; font-size:13.5px;">Laute anhören und neu erzeugen</summary>
         <p class="hint">▶ spielt den Laut (erzeugt ihn beim ersten Mal). ↻ verwirft ihn und erzeugt eine neue Fassung - ElevenLabs klingt jedes Mal etwas anders.</p>
@@ -3671,8 +3676,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.16';
+const APP_VERSION = '4.17';
 const CHANGELOG = [
+  { v: '4.17', date: '2026-12-05', items: [
+    'Atmen in der Stille: Spricht gerade niemand (etwa während die Antwort entsteht), hörst du die Figur, die dir am nächsten ist oder das Gerät führt, ganz nah und leise atmen - ruhig, schneller oder keuchend, je nach Tempo. Sobald jemand spricht, blendet der Atem aus. Nur im Live-Gespräch mit Kopfhörern, Raumklang und ElevenLabs. Abschaltbar im Live-Bereich unter „Atmen in der Stille".',
+  ] },
   { v: '4.16', date: '2026-12-05', items: [
     'Geräusche genauer: „Herzklopfen" oder „mein Herz rast" ist jetzt ein Herzschlag statt ein Türklopfen. Klopfen gibt es nur noch an Tür, Fenster oder Wand. Ebenfalls korrigiert: Gläser nur beim Anstoßen mit Gläsern (nicht bei „stößt an dich"), das quietschende Bett nur, wenn es wirklich knarrt (sonst raschelt die Decke), Schritte nicht mehr bei „die Tür geht zu", Hand-Geräusche nicht mehr beim Streicheln über Wange oder Haar, nasse Geräusche nicht mehr bei nassem Gras oder feuchter Luft.',
   ] },
@@ -8182,6 +8190,51 @@ async function interludeFiller(pieceText, generation, opts) {
   });
 }
 
+// 4.17: Atmen in der Stille - spricht niemand, atmet die nächste Figur leise nah am Ohr (nur Kopfhörer, sonst hört das Mikrofon mit)
+const BREATH_SETS = [
+  ['[slow calm breathing close to your ear] Hhh… … hhh…', '[soft slow breaths, very close] Hhh… mmh… hhh…'],
+  ['[breathing a little faster, close to your ear] Hah… hhh… hah…', '[excited breathing, close] Hhh… hah… hhh…'],
+  ['[breathing heavily, panting close to your ear] Hah… hah… hah…', '[panting with little moans] Hah… mmh… hah… hah…'],
+];
+const breath = { a: null, until: 0, quietSince: 0, busy: false, who: '' };
+function breathOn() { return localStorage.getItem('companion_breath') !== '0'; }
+function breathWho() {
+  const cast = aiCharacters().filter(c => !c.isNarrator); if (!cast.length) return '';
+  const lead = leadVoice(); if (lead) return lead;
+  const last = window.__lastVoiceRole; return cast.some(c => c.name === last) ? last : cast[0].name;
+}
+function breathStop(ms) {
+  const a = breath.a; if (!a) return; breath.a = null;
+  const v0 = a.volume, n = 6, step = (ms || 300) / n; let k = 0;
+  const iv = setInterval(() => { k++; try { a.volume = Math.max(0, v0 * (1 - k / n)); } catch (e) {} if (k >= n) { clearInterval(iv); try { a.pause(); } catch (e) {} } }, step);
+}
+async function breathTick() {
+  try {
+    const ok = breathOn() && !isMuted && currentMode === 'live' && inSession() && headphoneMode() && spatialEnabled()
+      && (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && !introPhase(sceneStep)
+      && !(typeof couple !== 'undefined' && (couple.active || talk.active));
+    const talking = someoneSpeaking() || (currentElevenAudio && !currentElevenAudio.paused && !currentElevenAudio.ended) || (fillerAudio && !fillerAudio.paused);
+    if (!ok || talking) { breath.quietSince = 0; if (breath.a) breathStop(talking ? 150 : 600); return; }
+    if (!breath.quietSince) breath.quietSince = Date.now();
+    if (breath.a || breath.busy || Date.now() - breath.quietSince < 1500 || Date.now() < breath.until) return;
+    const who = breathWho(); const fv = who && fillerVoice(who); if (!fv) return;
+    breath.busy = true;
+    const lv = Math.max(0, Math.min(2, currentMotionLevel() || 0));
+    const list = BREATH_SETS[lv].slice().sort(() => Math.random() - 0.5);
+    let url = null;
+    for (const t of list) { url = await fillerUrl(fv.voiceId, fv.modelId, t, false).catch(() => null); if (url) break; }
+    if (!url) url = await fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => null);
+    breath.busy = false;
+    if (!url || someoneSpeaking() || !breath.quietSince) return;
+    const a = new Audio(url); a.volume = 0.35;
+    routeAudio(a, 'filler', who, '[whispers]');   // geflüstert = ganz nah am Ohr
+    try { (a.__gains || []).forEach(([node, v]) => { node.gain.value = v * 0.45; }); } catch (e) {}
+    breath.a = a; breath.who = who;
+    a.onended = a.onerror = () => { if (breath.a === a) breath.a = null; breath.until = Date.now() + 1200 + Math.random() * 2500; };
+    a.play().catch(() => { if (breath.a === a) breath.a = null; });
+  } catch (e) { breath.busy = false; }
+}
+setInterval(breathTick, 250);
 // 4.14: Zwischenreaktion - während eine Figur spricht, reagiert ab und zu eine andere leise von ihrem Platz aus
 // („mhm", Kichern, ein Seufzer, passend zu dem, was gerade passiert). Höchstens alle 25 s, nur mit ElevenLabs.
 const backch = { at: 0 };
@@ -24934,6 +24987,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
 { const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }
 els.showStage.onchange = () => { safeSet('companion_liveStage', els.showStage.checked ? 'true' : 'false'); if (currentMode === 'live' && els.livePanel.style.display !== 'none') els.liveStage.style.display = els.showStage.checked ? 'flex' : 'none'; };
 els.stageWave.innerHTML = Array.from({ length: 22 }, (_, i) => `<span style="animation-delay:${(i * 73) % 700}ms"></span>`).join('');
