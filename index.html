@@ -1194,7 +1194,8 @@
       <p class="hint">Das Mikrofon bleibt im Anruf offen, auch während sie spricht. Piept dein Handy dabei ständig, schalte es aus - dann kannst du nur in den ersten Sekunden einer Antwort dazwischenreden.</p>
       <label for="speechMic">Mikrofon für die Spracherkennung</label>
       <select id="speechMic">
-        <option value="system">Wie Android es wählt (andere Wege erkennen auf Android nichts)</option>
+        <option value="scribe">ElevenLabs Scribe - eigene Erkennung, Mikrofon immer offen, jederzeit reinreden</option>
+        <option value="system">Android/Google (wie bisher)</option>
       </select>
       <p class="hint">Kopfhörer-Mikrofon: Die App öffnet das Mikrofon der Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (wie ein Telefonat, mit Echounterdrückung) - du kannst jederzeit reinreden. Dabei klingt über Bluetooth alles in Telefonqualität. Handy-Mikrofon: Die App gibt der Spracherkennung selbst das Mikrofon des Handys, mit Echo- und Rauschunterdrückung. Die Kopfhörer müssen dann nicht in den Telefonmodus schalten (Musik setzt nicht aus, Stimmen bleiben klar). Klappt es damit schlechter, auf „Wie Android es wählt" stellen.</p>
       <label for="speechGap">Sprechpause bis zum Absenden</label>
@@ -2360,9 +2361,9 @@ const APP_DEFAULTS = {
   "companion_sfx": "true",
   "companion_llmProvider": "venice",
   "companion_readyCheck": "true",
-  "companion_taskModel_motion": "deepseek-v4-1-flash",
+  "companion_taskModel_motion": "deepseek-v4-1-flash-1017",
   "companion_fillers": "true",
-  "companion_model_venice": "gemma-4-uncensored",
+  "companion_model_venice": "glm-5-3-flash-uncensored",
   "companion_ttsSource": "elevenlabs",
   "companion_model_deepseek": "deepseek-chat",
   "companion_edging": "true",
@@ -2402,7 +2403,7 @@ const APP_DEFAULTS = {
   "companion_speechGap": "1300",
   "companion_rate": "1",
   "companion_audioCache": "false",
-  "companion_taskModel_chat": "gemma-4-uncensored",
+  "companion_taskModel_chat": "glm-5-3-flash-uncensored",
   "companion_voice": "Deutsch Deutschland",
   "companion_d2_speedCap": "1",
   "companion_temperature": "0.8",
@@ -2411,7 +2412,7 @@ const APP_DEFAULTS = {
   "companion_vibrate": "true",
   "companion_mode": "story",
   "companion_smoothMotion": "true",
-  "companion_taskModel_draft": "gemma-4-uncensored",
+  "companion_taskModel_draft": "glm-5-3-flash-uncensored",
   "companion_micSense": "false",
   "companion_imageModel": "lustify-v8",
   "companion_emotionalVoice": "false",
@@ -2424,6 +2425,19 @@ const APP_DEFAULTS = {
 };
 try {
   Object.entries(APP_DEFAULTS).forEach(([k, v]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); });
+} catch (e) {}
+// 3.92: Venice hat gemma-4-uncensored abgeschaltet (1.12.2026) und schaltet deepseek-v4-1-flash am 23.12.2026 ab.
+// Einmalig auf die Nachfolger umstellen - nur, wo noch eins der alten Modelle steht.
+try {
+  if (localStorage.getItem('companion_modelMigr392') !== '1') {
+    const swap = { 'gemma-4-uncensored': 'glm-5-3-flash-uncensored', 'deepseek-v4-1-flash': 'deepseek-v4-1-flash-1017' };
+    ['companion_model_venice', 'companion_taskModel_chat', 'companion_taskModel_draft', 'companion_taskModel_motion', 'companion_taskModel_vision'].forEach(k => {
+      const v = (localStorage.getItem(k) || '').trim();
+      if (swap[v]) localStorage.setItem(k, swap[v]);
+    });
+    // Emotionale Figuren: v4 statt v3 (nur wenn v4 Turbo gewählt ist, das passt die Kette selbst an)
+    localStorage.setItem('companion_modelMigr392', '1');
+  }
 } catch (e) {}
 // ============================================================================
 //  HIER DEINE ZUGANGSDATEN EINTRAGEN - einmal, dann nie wieder
@@ -3026,7 +3040,7 @@ if (localStorage.getItem('companion_bodySenseInit') !== 'true') {
   safeSet('companion_micSense', 'true'); safeSet('companion_bodySenseWhen', 'headphones'); safeSet('companion_bodySenseInit', 'true');
 }
 els.micSenseEnabled.checked = localStorage.getItem('companion_micSense') === 'true';
-{ const sm = document.getElementById('speechMic'); sm.value = localStorage.getItem('companion_speechMic') || 'phone'; sm.onchange = () => { safeSet('companion_speechMic', sm.value); if (sm.value === 'headset') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); els.callMode.value = 'kopfhoerer'; document.getElementById('bargeIn').checked = true; } try { applyMicSettingsNow('Mikrofon: ' + sm.value); } catch (e) {} }; }
+{ const sm = document.getElementById('speechMic'); sm.value = speechMicMode(); sm.onchange = () => { safeSet('companion_speechMic', sm.value); if (sm.value === 'scribe') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); els.callMode.value = 'kopfhoerer'; document.getElementById('bargeIn').checked = true; } try { applyMicSettingsNow('Mikrofon: ' + sm.value); } catch (e) {} }; }
 { const bi = document.getElementById('bargeIn'); bi.checked = localStorage.getItem('companion_bargeIn') !== 'false'; bi.onchange = () => safeSet('companion_bargeIn', bi.checked ? 'true' : 'false'); }
 {
   const w = document.getElementById('bodySenseWhen'), e = document.getElementById('bodyEdge'), info = document.getElementById('bodySenseInfo');
@@ -3317,9 +3331,9 @@ const UNCENSORED_IMAGE = /lustify|z-image|chroma|wai|anime/i;
 // Überall dasselbe Bild: oben die Empfehlungen für genau diese Aufgabe, darunter
 // alle weiteren, jeweils mit Vermerk, was das Modell kann oder nicht kann.
 const TEXT_RECOMMENDED = {
-  chat: [['gemma-4-uncensored', 'bewährt, schnell, gut im Rollenspiel'], ['venice-uncensored-role-play', 'fürs Rollenspiel gebaut'], ['qwen-3-6-plus', 'ausführlicher'], ['venice-uncensored', '']],
-  motion: [['gemma-4-uncensored', 'schnell, sauberes JSON'], ['qwen-3-6-plus', ''], ['deepseek-v4-1-flash', 'schnell - "Denkt vor" aus lassen'], ['venice-uncensored', '']],
-  draft: [['gemma-4-uncensored', 'schreibt auch explizite Beschreibungen'], ['qwen-3-6-plus', 'ausführlicher'], ['z-ai-glm-5-3', 'stark, aber langsamer'], ['qwen-3-8-2-4t-a95b', 'sehr stark, aber langsam - lehnte bei dir Explizites ab']],
+  chat: [['glm-5-3-flash-uncensored', 'neu (Nov. 2026), unzensiert, stark, sieht Bilder - erste Wahl'], ['venice-uncensored-1-2', 'fürs Rollenspiel, unzensiert - Ausweich'], ['venice-uncensored-role-play', 'fürs Rollenspiel gebaut'], ['qwen-3-6-plus', 'ausführlicher']],
+  motion: [['deepseek-v4-1-flash-1017', 'schnell, sauberes JSON - "Denkt vor" aus lassen'], ['glm-5-3-flash-uncensored', ''], ['venice-uncensored-1-2', ''], ['qwen-3-6-plus', '']],
+  draft: [['glm-5-3-flash-uncensored', 'unzensiert, schreibt auch explizite Beschreibungen'], ['qwen-3-6-plus', 'ausführlicher'], ['z-ai-glm-5-3', 'stark, aber langsamer'], ['qwen-3-8-2-4t-a95b', 'sehr stark, aber langsam - lehnte bei dir Explizites ab']],
 };
 const VIDEO_RECOMMENDED = [['wan-2-7-enhanced-image-to-video', 'von Venice selbst empfohlen, am offensten'], ['wan-2.6-image-to-video', 'offen'], ['wan-2-6-image-to-video', 'offen'], ['ovi', 'offen']];
 
@@ -3704,8 +3718,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.91';
+const APP_VERSION = '3.92';
 const CHANGELOG = [
+  { v: '3.92', date: '2026-12-05', items: [
+    '🎙 Eigene Spracherkennung über ElevenLabs Scribe: die App nimmt selbst auf (mit Echounterdrückung) und schickt den Ton laufend an ElevenLabs - das Mikrofon bleibt den ganzen Anruf offen, nichts pausiert mehr, und redest du rein, hält die Figur an. Einstellen oben bei 🎧 → „Kopfhörer & Mikrofon" (Kopfhörer- oder Handy-Mikrofon). Braucht beim ElevenLabs-Schlüssel das Recht „Speech to Text"',
+    '🧠 Neue Modelle: Gespräch und Entwürfe auf glm-5-3-flash-uncensored (Venice hat gemma-4-uncensored abgeschaltet), Bewegung auf deepseek-v4-1-flash-1017 (das alte fällt am 23.12. weg) - einmalig automatisch umgestellt. Lehnt Venice ein Modell künftig als abgeschaltet ab, springt der Nachfolger von selbst ein',
+    '🗣 Figuren mit „spricht emotional" sprechen mit ElevenLabs v4 (ausdrucksstärker), die anderen weiter mit v4 Turbo',
+    '📋 Protokoll: zeigt oben, welche Modelle eingestellt sind und welche tatsächlich geantwortet haben (mit Dauer), und im Verlauf jeden Modellwechsel',
+  ] },
   { v: '3.91', date: '2026-12-05', items: [
     '↩ Spracherkennung wieder wie vor 3.89: Android wählt das Mikrofon. „Kopfhörer-Mikrofon" und „Handy-Mikrofon" sind entfernt - Chrome auf Android hat darüber nie ein Wort erkannt',
   ] },
@@ -5000,6 +5020,8 @@ function buildSessionExport() {
     `Geräusche zur Handlung: ${sfxEnabled() ? 'an' : 'aus'}; Steuerfläche: ${motionWish.active ? wishWords().sp + ', ' + wishWords().st : 'nicht benutzt'}`,
     `Geräuschkulisse: ${ambienceEnabled() ? (amb.key ? AMBIENCES[amb.key].label : 'an, noch kein Ort') + ', Lautstärke ' + Math.round(ambVolume() * 100) + ' %' : 'aus'}`,
     `Nähe-Regler: ${arousalEnabled() ? `an (jetzt ${arousal}, Höchstwert ${arousalPeak}, ${edgeCount}x kurz davor)` : 'aus'}; Hinhalten: ${edgingEnabled() ? `an, Ziel ${edgeGoal()}` : 'aus'}`,
+    `Modelle eingestellt: Gespräch ${taskModelName('chat') || modelFor('companion_model_venice') || '?'} · Bewegung ${taskModelName('motion') || '(wie Gespräch)'} · Entwurf ${taskModelName('draft') || '(wie Gespräch)'} · Bilder verstehen ${taskModelName('vision') || '?'} · Bilder ${modelFor('companion_imageModel') || '?'} · Video ${(localStorage.getItem('companion_videoModel') || '').trim() || '(Standard)'} · Stimme normal ${elevenModelFor(false)}, emotional ${elevenModelFor(true)}${Object.keys(veniceSwapped).length ? ' · ersetzt: ' + Object.entries(veniceSwapped).map(([a, b]) => a + ' → ' + b).join(', ') : ''}`,
+    `Modelle tatsächlich benutzt (diese Sitzung): ${modelUseLine()}`,
     `Anruf/Mikrofon: ${micStateLine()}`,
     `Mikrofon-Zähler (diese Sitzung): ${micStatsLine()}`,
     `Figuren: ${characters.map(c => c.name + (c.isUser ? ' [ich]' : '')).join(', ')}`,
@@ -6557,10 +6579,151 @@ function audioPlayState() {
 // 3.89: Eigene Mikrofonspur für die Spracherkennung (Chrome kann der Erkennung seit Version 135 eine Spur übergeben).
 // Ohne sie wählt Android selbst - mit Bluetooth-Kopfhörern meist deren Mikrofon, und jedes Öffnen schaltet sie in den
 // Telefonmodus (Musik setzt aus, Stimmen dumpf). Die Spur bleibt den ganzen Anruf offen, mit Echo- und Rauschunterdrückung.
-// 3.91: Chrome auf Android nimmt die übergebene Spur zwar an, erkennt daraus aber nichts (Protokoll 3.90: Mikrofon „an", nie ein Wort).
-// Bis eine eigene Spracherkennung kommt, wählt wieder Android das Mikrofon.
-function speechMicMode() { return 'system'; }
-const SPEECH_MIC_LABELS = { headset: 'Kopfhörer-Mikrofon (immer offen)', phone: 'Handy-Mikrofon', system: 'wie Android es wählt' };
+// 3.91: Chrome auf Android nimmt eine übergebene Spur zwar an, erkennt daraus aber nichts.
+// 3.92: Zweiter Weg „scribe": eigene Spracherkennung über ElevenLabs Scribe (siehe unten).
+function speechMicMode() { return localStorage.getItem('companion_speechMic') === 'scribe' ? 'scribe' : 'system'; }
+const SPEECH_MIC_LABELS = { scribe: 'ElevenLabs Scribe (eigene Erkennung, immer offen)', system: 'Android/Google' };
+
+// ---------- 3.92: Eigene Spracherkennung über ElevenLabs Scribe ----------
+// Chromes eingebaute Erkennung ist auf Android Googles Sprachdienst - eine eigene App, die sich Mikrofon und Ton
+// nimmt (Musik pausiert), sich ständig abschaltet und nicht gleichzeitig zuhören und abspielen kann. Wie bei
+// Sprach-Apps üblich nimmt die App deshalb selbst auf (mit Echounterdrückung) und schickt den Ton laufend als
+// 16-kHz-PCM an ElevenLabs Scribe (WebSocket). Zwischenstände lassen die Figur anhalten, fertige Sätze gehen
+// wie bisher durch collectSpoken (Echo, Füllwörter, Sprechpause).
+const scribe = { ws: null, stream: null, ctx: null, node: null, src: null, open: false, connecting: false, connectedAt: 0, nextTryAt: 0, fails: 0, label: '', lastPartial: '', langOff: false, sentSec: 0, gated: false };
+function scribeModel() { return localStorage.getItem('companion_scribeModel') || 'scribe_v2_realtime'; }
+function scribeMicPref() { return localStorage.getItem('companion_scribeMic') || 'headset'; }
+const SCRIBE_WORKLET = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.p=0;this.s=0;this.c=0;this.b=new Int16Array(1600);this.n=0;}
+process(i){const ch=i[0]&&i[0][0];if(!ch)return true;for(let k=0;k<ch.length;k++){this.s+=ch[k];this.c++;this.p+=1;if(this.p>=this.r){this.p-=this.r;let v=this.s/this.c;this.s=0;this.c=0;v=v>1?1:v<-1?-1:v;this.b[this.n++]=v<0?v*32768:v*32767;if(this.n===this.b.length){this.port.postMessage(this.b.slice(0));this.n=0;}}}return true;}}
+registerProcessor('scribe-pcm',P);`;
+async function scribeToken() {
+  const key = apiKeyFor('companion_elevenKey');
+  if (!key) throw new Error('kein ElevenLabs-Schlüssel eingetragen');
+  const res = await fetch('https://api.elevenlabs.io/v1/single-use-token/realtime_scribe', { method: 'POST', headers: { 'xi-api-key': key } });
+  if (!res.ok) { const t = await res.text().catch(() => ''); throw new Error(`Schlüssel abgelehnt (${res.status}${/permission|scope|speech_to_text|missing/i.test(t) ? ' - dem Schlüssel fehlt das Recht „Speech to Text"' : ''}): ${t.slice(0, 160)}`); }
+  const j = await res.json();
+  const tok = j.token || j.single_use_token || (j.data && j.data.token);
+  if (!tok) throw new Error('Antwort ohne Token: ' + JSON.stringify(j).slice(0, 120));
+  return tok;
+}
+async function scribePickDevice() {
+  try {
+    const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const isBt = l => /bluetooth|hands-?free|\bbt\b|\bsco\b|airpods|buds/i.test(l || '');
+    if (scribeMicPref() === 'headset') return ds.find(d => isBt(d.label)) || null;
+    return ds.find(d => /speakerphone|built-?in|internal/i.test(d.label || '') && !isBt(d.label)) || null;
+  } catch (e) { return null; }
+}
+function scribeSend(buf) {
+  const ws = scribe.ws;
+  if (!ws || !scribe.open || ws.readyState !== 1) return;
+  // Abwechselnd sprechen: solange sie spricht, nichts schicken - kein Echo, keine Kosten
+  if (!bargeAllowed() && !speechTimer && callVoiceBusy()) { scribe.gated = true; return; }
+  scribe.gated = false;
+  const b = new Uint8Array(buf.buffer); let str = '';
+  for (let i = 0; i < b.length; i += 0x8000) str += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  try { ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(str), commit: false, sample_rate: 16000 })); scribe.sentSec += buf.length / 16000; } catch (e) {}
+}
+function scribeOnMessage(raw) {
+  let m; try { m = JSON.parse(raw); } catch (e) { return; }
+  mic.lastEvtAt = Date.now();
+  const t = String(m.message_type || m.type || '');
+  if (t === 'session_started') { micLog('Scribe: Sitzung gestartet' + (m.session_id ? ' (' + String(m.session_id).slice(0, 8) + ')' : '')); return; }
+  if (/with_timestamps/i.test(t)) return;   // gleicher Text wie committed_transcript
+  if (/partial/i.test(t)) {
+    const tx = String(m.text || '').trim();
+    if (tx && tx !== scribe.lastPartial) { scribe.lastPartial = tx; mic.speechAt = Date.now(); try { interimBarge(tx); } catch (e) {} }
+    return;
+  }
+  if (/committed|final/i.test(t)) {
+    const tx = String(m.text || '').trim(); scribe.lastPartial = '';
+    if (!tx) { mic.noiseOnly++; return; }
+    mic.results++; mic.errRun = 0;
+    try { bodyForgetSpeech(tx); } catch (e) {}
+    if (callActive) collectSpoken(tx, 0);
+    return;
+  }
+  if (/error|exceeded|invalid|unauthor/i.test(t) || m.error) {
+    const msg = String(m.error || m.message || m.detail || JSON.stringify(m)).slice(0, 220);
+    mic.errors['scribe ' + t] = (mic.errors['scribe ' + t] || 0) + 1;
+    micLog('Scribe-Fehler: ' + t + ' - ' + msg);
+    if (/language/i.test(msg)) scribe.langOff = true;
+    if (Date.now() - (mic.shownErr.scribe || 0) > 30000) { mic.shownErr.scribe = Date.now(); addMsg('system', 'ElevenLabs-Spracherkennung meldet: ' + msg); }
+  }
+}
+async function scribeStart() {
+  if (scribe.open || scribe.connecting || !callActive) return;
+  scribe.connecting = true;
+  try {
+    if (!scribe.stream || !scribe.stream.getAudioTracks().some(tr => tr.readyState === 'live')) {
+      const pick = await scribePickDevice();
+      scribe.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, pick ? { deviceId: { exact: pick.deviceId } } : {}) });
+      const tr = scribe.stream.getAudioTracks()[0];
+      scribe.label = (tr && tr.label) || 'Standard';
+      if (tr) {
+        tr.addEventListener('ended', () => micLog('Scribe: Mikrofon beendet (' + scribe.label + ')'));
+        tr.addEventListener('mute', () => micLog('Scribe: Mikrofon vom System stumm geschaltet'));
+        tr.addEventListener('unmute', () => micLog('Scribe: Mikrofon wieder aktiv'));
+      }
+      if (scribe.ctx) { try { scribe.ctx.close(); } catch (e) {} scribe.ctx = null; }
+    }
+    if (!scribe.ctx) {
+      scribe.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const url = URL.createObjectURL(new Blob([SCRIBE_WORKLET], { type: 'application/javascript' }));
+      await scribe.ctx.audioWorklet.addModule(url);
+      scribe.src = scribe.ctx.createMediaStreamSource(scribe.stream);
+      scribe.node = new AudioWorkletNode(scribe.ctx, 'scribe-pcm');
+      scribe.node.port.onmessage = (e) => scribeSend(e.data);
+      scribe.src.connect(scribe.node);   // nicht an den Ausgang - nur aufnehmen
+    }
+    if (scribe.ctx.state === 'suspended') { try { await scribe.ctx.resume(); } catch (e) {} }
+    const token = await scribeToken();
+    if (!callActive) { scribe.connecting = false; return; }
+    const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.6, Math.min(2, speechGapMs() / 1000 * 0.8))) });
+    if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
+    const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q.toString());
+    scribe.ws = ws;
+    ws.onopen = () => {
+      if (scribe.ws !== ws) return;
+      scribe.open = true; scribe.connecting = false; scribe.connectedAt = Date.now();
+      mic.running = true; mic.lastEvtAt = Date.now(); mic.starts++; setMicStatus(true);
+      micLog(`Scribe verbunden (${scribeModel()}, Mikrofon: ${scribe.label}, Echounterdrückung an${scribe.langOff ? ', Sprache automatisch' : ''})`);
+    };
+    ws.onmessage = (ev) => { if (scribe.ws === ws) scribeOnMessage(ev.data); };
+    ws.onerror = () => { if (scribe.ws === ws) micLog('Scribe: Verbindungsfehler'); };
+    ws.onclose = (ev) => {
+      if (scribe.ws !== ws) return;
+      const was = scribe.open, dur = was ? Math.round((Date.now() - scribe.connectedAt) / 1000) : 0;
+      scribe.open = false; scribe.connecting = false; scribe.ws = null; mic.running = false; mic.ends++; setMicStatus(false);
+      micLog(`Scribe getrennt (Code ${ev.code}${ev.reason ? ', ' + ev.reason : ''})${was ? ' nach ' + dur + ' s' : ' - kam nicht zustande'}`);
+      if (/language/i.test(ev.reason || '')) scribe.langOff = true;
+      scribe.fails = was && dur > 20 ? 0 : scribe.fails + 1;
+      scribe.nextTryAt = Date.now() + Math.min(30000, scribe.fails ? 1500 * Math.pow(2, scribe.fails - 1) : 300);
+      if (scribe.fails === 2 && !scribe.langOff) { scribe.langOff = true; micLog('Scribe: versuche es ohne Sprachvorgabe'); }
+    };
+  } catch (e) {
+    scribe.connecting = false; scribe.fails++;
+    scribe.nextTryAt = Date.now() + Math.min(30000, 2000 * scribe.fails);
+    mic.errors.scribe = (mic.errors.scribe || 0) + 1;
+    micLog('Scribe: Start fehlgeschlagen - ' + (e && (e.message || e.name)));
+    if (Date.now() - (mic.shownErr.scribe || 0) > 30000) { mic.shownErr.scribe = Date.now(); addMsg('system', 'Eigene Spracherkennung (ElevenLabs) ging nicht: ' + (e && e.message) + '. Du kannst oben bei 🎧 auf „Android/Google" zurückstellen.'); }
+  }
+}
+function scribeStop() {
+  const ws = scribe.ws; scribe.ws = null; scribe.open = false; scribe.connecting = false;
+  if (ws) { try { ws.close(1000); } catch (e) {} }
+  try { if (scribe.src) scribe.src.disconnect(); } catch (e) {}
+  try { if (scribe.ctx) scribe.ctx.close(); } catch (e) {}
+  try { if (scribe.stream) scribe.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+  if (scribe.sentSec > 1) micLog(`Scribe: ${Math.round(scribe.sentSec / 60 * 10) / 10} min Ton geschickt`);
+  Object.assign(scribe, { stream: null, ctx: null, node: null, src: null, sentSec: 0, fails: 0, nextTryAt: 0, lastPartial: '' });
+}
+function scribeTick() {
+  if (!callActive || scribe.open || scribe.connecting || document.hidden) return;
+  if (Date.now() < scribe.nextTryAt) return;
+  scribeStart();
+}
+
 function micTrackLive() { return !!(mic.track && mic.track.readyState === 'live' && !mic.track.muted); }
 async function ensureMicTrack() {
   const mode = speechMicMode();
@@ -6616,7 +6779,7 @@ function micStateLine() {
   const sense = !micSenseEnabled() ? 'aus' : (micSense.analyser ? 'läuft (Mikrofon: ' + (micSense.label || '?') + ')' : micSense.blockedBt ? 'pausiert (Bluetooth im Anruf)' : 'an, läuft gerade nicht') + ', wann: ' + (bodySenseWhen() === 'always' ? 'immer' : 'nur mit Kopfhörern');
   return `Anruf ${callActive ? 'aktiv' : 'aus'} · Modus ${headphoneMode() ? 'Kopfhörer' : 'Lautsprecher'} · Dazwischenreden ${bargeAllowed() ? 'an' : 'aus'} · Sprechpause ${speechGapMs()} ms`
     + ` · Erkennung ${localSpeechState}${localSpeechOnly() ? ' (nur auf dem Gerät erlaubt)' : ''} · Spracherkennung ${mic.running ? 'hört zu' : 'aus'}`
-    + ` · Mikrofon für Erkennung: ${SPEECH_MIC_LABELS[speechMicMode()] || speechMicMode()}${speechMicMode() === 'system' ? '' : mic.track && mic.track.readyState === 'live' ? ' - eigene Spur (' + mic.trackLabel + (mic.track.muted ? ', stumm' : '') + ')' : mic.trackFailed ? ' - ging nicht, Android wählt' : ' - noch keine Spur'}`
+    + ` · Spracherkennung über: ${SPEECH_MIC_LABELS[speechMicMode()] || speechMicMode()}${speechMicMode() === 'scribe' ? ` (${scribeModel()}, Mikrofon ${scribeMicPref() === 'headset' ? 'Kopfhörer' : 'Handy'}: ${scribe.label || '-'}, ${scribe.open ? 'verbunden' : scribe.connecting ? 'verbindet' : 'getrennt'}${scribe.gated ? ', pausiert solange sie spricht' : ''})` : ''}`
     + ` · Kopfhörer erkannt ${headsetDetected ? 'ja' : 'nein'} · Bluetooth-Mikrofon ${btMicPresent() ? 'ja' : 'nein (Chrome sieht keins - Bluetooth-Kopfhörer können trotzdem verbunden sein)'} · Körpergeräusche ${sense}`
     + ` · Eingänge: ${mic.inputs.join(' | ') || '?'} · Ausgänge: ${mic.outputs.join(' | ') || '?'}`;
 }
@@ -6633,6 +6796,7 @@ function micWanted() {
 }
 function micTick() {
   if (!callActive) return;
+  if (speechMicMode() === 'scribe') { scribeTick(); return; }
   const now = Date.now();
   // Abwechselnd sprechen: spricht sie, Mikrofon zu (die Erkennung läuft im Anruf dauerhaft und würde sie sonst mithören)
   if (mic.running && !bargeAllowed() && !speechTimer && callVoiceBusy()) {
@@ -7115,6 +7279,7 @@ function bargeAllowed() { return headphoneMode() && localStorage.getItem('compan
 let listenIdleSince = 0;
 function startListening() {
   if (!recognizer || !callActive) return;
+  if (speechMicMode() === 'scribe') { scribeTick(); return; }
   // With headphones the microphone stays open during playback - that is what
   // makes interrupting possible. Over a speaker it must not.
   if (callBusy && !headphoneMode()) return;
@@ -7158,6 +7323,7 @@ function startListening() {
 
 function stopListening() {
   if (!recognizer) return;
+  if (speechMicMode() === 'scribe' && callActive) return;   // Scribe bleibt offen; was sie spricht, wird gar nicht erst geschickt
   try { recognizer.stop(); } catch (e) {}
   setMicStatus(false);
 }
@@ -7176,6 +7342,7 @@ function endCall(reason) {
   stopListening();
   try { recognizer.continuous = false; } catch (e) {}
   releaseMicTrack();
+  scribeStop();
   micLog('Anruf beendet - ' + micStatsLine());
   setCallButton();
   if (reason) addMsg('system', reason);
@@ -7312,6 +7479,12 @@ els.talkBtn.onclick = () => {
     return;
   }
   autoPlaying = false; setAutoStatus(false); window.__softStopAt = Date.now(); // a call always interrupts auto-continue
+  if (speechMicMode() === 'scribe') {
+    if (!apiKeyFor('companion_elevenKey')) { addMsg('system', 'Für die eigene Spracherkennung fehlt der ElevenLabs-Schlüssel - oben bei 🎧 auf „Android/Google" stellen oder den Schlüssel eintragen.'); return; }
+    addMsg('system', 'Spracherkennung: ElevenLabs Scribe - die App nimmt selbst auf, das Mikrofon bleibt offen.');
+    beginCall();
+    return;
+  }
   // Erst klären, ob die Erkennung auf dem Gerät laufen kann. Darf sie nur
   // lokal und kann es nicht, beginnt der Anruf gar nicht erst.
   prepareSpeechMode().then(ok => {
@@ -7343,6 +7516,7 @@ function beginCall() {
 function applyMicSettingsNow(why) {
   micLog('Einstellung geändert (' + why + ') - ' + micStateLine());
   if (!callActive) return;
+  scribeStop();
   mic.trackFailed = false; mic.trackTries = 0;
   releaseMicTrack();
   try { recognizer.abort(); } catch (e) {}
@@ -7773,7 +7947,8 @@ function elevenModelChoice() {
 function elevenModelChain(emotional) {
   const base = emotional ? 'eleven_v3' : 'eleven_multilingual_v2';
   switch (elevenModelChoice()) {
-    case 'v4turbo': return [ELEVEN_V4T, ELEVEN_CONV, base];
+    // 3.92: Figuren mit „spricht emotional" bekommen das volle v4 (ausdrucksstärker, mehrere Gefühls-Tags nacheinander)
+    case 'v4turbo': return emotional ? [ELEVEN_V4, ELEVEN_V4T, ELEVEN_CONV, base] : [ELEVEN_V4T, ELEVEN_CONV, base];
     case 'v4': return [ELEVEN_V4, ELEVEN_CONV, base];
     case 'convAll': return [ELEVEN_CONV, base];
     case 'convEmotional': return emotional ? [ELEVEN_CONV, base] : [base];
@@ -10972,11 +11147,29 @@ async function callAnthropic(systemPrompt, messages, temperature, maxTokens, mod
   return content;
 }
 
-async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs) {
+// 3.92: Abgeschaltete Venice-Modelle - lehnt Venice ein Modell als unbekannt ab, übernimmt der Nachfolger
+// für den Rest der Sitzung (steht im Protokoll). So bleibt die App nicht stumm, wenn Venice wieder etwas abschaltet.
+const VENICE_SUCCESSOR = { 'gemma-4-uncensored': 'glm-5-3-flash-uncensored', 'deepseek-v4-1-flash': 'deepseek-v4-1-flash-1017', 'glm-5-3-flash-uncensored': 'venice-uncensored-1-2', 'deepseek-v4-1-flash-1017': 'glm-5-3-flash-uncensored', 'venice-uncensored-1-2': 'venice-uncensored-role-play' };
+const veniceSwapped = {};
+const modelUse = {};   // Aufgabe -> { asked, answered, n, ms }
+function noteModelUse(task, asked, answered, ms) {
+  const k = task || 'chat', u = modelUse[k] || (modelUse[k] = { asked: '', answered: '', n: 0, ms: 0 });
+  const changed = u.asked !== asked || u.answered !== answered;
+  u.asked = asked; u.answered = answered; u.n++; u.ms += ms;
+  if (changed) logEvent('msg', { role: 'system', text: `🧠 Modell für ${taskLabel(k)}: ${asked}${answered && answered !== asked ? ' (geantwortet hat: ' + answered + ')' : ''} · ${(ms / 1000).toFixed(1)} s` });
+}
+function modelUseLine() {
+  const e = Object.entries(modelUse);
+  return e.length ? e.map(([k, u]) => `${taskLabel(k)} ${u.answered || u.asked} (${u.n}×, ⌀ ${(u.ms / u.n / 1000).toFixed(1)} s)`).join(' · ') : 'noch keine Anfrage';
+}
+async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs, taskName) {
   const apiKey = apiKeyFor(apiKeyStorageKey);
   if (!apiKey) throw new Error('Kein API-Schlüssel eingetragen.');
-  const model = modelOverride || modelFor(modelStorageKey) || defaultModel;
-  const res = await fetchWithRetry(endpoint, {
+  let model = modelOverride || modelFor(modelStorageKey) || defaultModel;
+  const isVenice = /api\.venice\.ai/.test(endpoint);
+  for (let i = 0; i < 4 && isVenice && veniceSwapped[model]; i++) model = veniceSwapped[model];
+  const t0 = Date.now();
+  let res = await fetchWithRetry(endpoint, {
     timeoutMs,
     method: 'POST',
     headers: {
@@ -10991,9 +11184,19 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
       ...(extraBody || {})
     })
   });
-  if (!res.ok) throw new Error(`${res.status}: ${await apiErrorText(res)}`);
+  if (!res.ok) {
+    const errText = await apiErrorText(res);
+    const next = isVenice && VENICE_SUCCESSOR[model];
+    if (next && [400, 404, 410, 422].includes(res.status) && /model|not found|unknown|does not exist|retired|deprecat|invalid/i.test(errText)) {
+      veniceSwapped[model] = next;
+      logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ab jetzt ${next}.` });
+      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, next, timeoutMs, taskName);
+    }
+    throw new Error(`${res.status}: ${errText}`);
+  }
   const data = await res.json();
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  try { noteModelUse(taskName, model, data.model || '', Date.now() - t0); } catch (e) {}
 
   const choice = data.choices && data.choices[0];
   const message = choice && choice.message;
@@ -11042,7 +11245,7 @@ const TASKS = [
     tip: 'Gut geeignet: dasselbe Modell wie fürs Gespräch, oder ein schnelles Allzweckmodell wie deepseek-v4-1-flash. Wenn die Meldung „Bewegungssteuerung Gerät 1" auftaucht, hier eine Stufe größer wählen.' },
   { id: 'vision', label: 'Bilder verstehen',
     hint: 'Schaut sich Bilder an: Figur aus Zeichnung, Beschreibung aus Foto. Muss Bilder verstehen können - die meisten Gesprächsmodelle können das nicht und antworten dann mit der leeren Vorlage.',
-    tip: 'Leer lassen = gemma-4-uncensored (sieht Bilder und ist unzensiert). Oben stehen die unzensierten Bildmodelle. Beim Ableiten aus dem Profilbild probiert die App bei Ablehnung von selbst die nächsten.' },
+    tip: 'Leer lassen = glm-5-3-flash-uncensored (sieht Bilder und ist unzensiert). Oben stehen die unzensierten Bildmodelle. Beim Ableiten aus dem Profilbild probiert die App bei Ablehnung von selbst die nächsten.' },
   { id: 'draft', label: 'Entwurf',
     hint: 'Erfindet Figuren und Szenen. Längere Ausgabe, strenges JSON, läuft aber selten - hier darf das stärkere Modell stehen.',
     tip: 'Gut geeignet: das größte Modell, das du bezahlen magst, etwa z-ai-glm-5-3 oder qwen-3-8-2-4t-a95b. Bei einem Reasoning-Modell den Haken unten setzen.' },
@@ -11058,7 +11261,7 @@ function taskModelName(task) {
   if (!set && task === 'vision' && (localStorage.getItem('companion_llmProvider') || '') === 'venice') {
     // Sieht das Gesprächsmodell selbst Bilder, nimm es (gleiche Offenheit wie im Gespräch) - sonst mistral
     try { if (chatModelSeesImages() === true) return chatModelId(); } catch (e) {}
-    return 'gemma-4-uncensored';
+    return 'glm-5-3-flash-uncensored';
   }
   return set;
 }
@@ -11155,7 +11358,7 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     if (els.veniceOwnPromptOnly.checked) veniceParams.include_venice_system_prompt = false;
     const veniceExtra = { venice_parameters: veniceParams };
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
-      'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs);
+      'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat');
   }
   throw new Error('Unbekannter Anbieter: ' + provider);
 }
@@ -19091,7 +19294,7 @@ async function readImageFile(file, max) {
 // die Nacktheit meist ablehnen.
 function visionRanked() {
   return [
-    ['gemma-4-uncensored', 'unzensiert, sieht Bilder - erste Wahl'],
+    ['glm-5-3-flash-uncensored', 'unzensiert, sieht Bilder - erste Wahl'],
     ['venice-uncensored-role-play', 'unzensiert, sieht Bilder'],
     ['venice-uncensored-1-2', 'unzensiert, sieht Bilder'],
     ['qwen-3-6-plus', 'unzensiert, sieht Bilder, denkt vor (langsamer)'],
@@ -24500,17 +24703,23 @@ function openStatusSheet() {
         <label for="hpSound" style="margin-top:4px;">Wo hörst du die Figuren?</label>
         <select id="hpSound"><option value="kopfhoerer">Kopfhörer</option><option value="lautsprecher">Lautsprecher des Handys</option></select>
         <label for="hpMic">Womit sprichst du?</label>
-        <select id="hpMic"><option value="system">Wie Android es wählt</option></select>
+        <select id="hpMic"><option value="scribe">ElevenLabs Scribe - immer offen, jederzeit reinreden</option><option value="system">Android/Google (wie bisher)</option></select>
+        <div id="hpScribeBox"><label for="hpScribeMic">Welches Mikrofon (Scribe)?</label>
+        <select id="hpScribeMic"><option value="headset">Kopfhörer-Mikrofon</option><option value="phone">Handy-Mikrofon</option></select></div>
         <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0;"><input type="checkbox" id="hpBarge" style="width:auto;"><span>Dazwischenreden, während sie spricht</span></label>
         <p class="hint" id="hpHint" style="margin:8px 0 0;"></p>
       </div>`;
     const snd = hp.querySelector('#hpSound'), hm = hp.querySelector('#hpMic'), hb = hp.querySelector('#hpBarge'), hint = hp.querySelector('#hpHint');
+    const hsm = hp.querySelector('#hpScribeMic'), hsb = hp.querySelector('#hpScribeBox');
+    hsm.value = scribeMicPref();
+    hsm.onchange = () => { safeSet('companion_scribeMic', hsm.value); paint(); applyMicSettingsNow('Scribe-Mikrofon: ' + hsm.value); };
     snd.value = headphoneMode() ? 'kopfhoerer' : 'lautsprecher'; hm.value = speechMicMode(); hb.checked = localStorage.getItem('companion_bargeIn') !== 'false';
     const paint = () => {
       hb.disabled = snd.value !== 'kopfhoerer';
+      hsb.style.display = hm.value === 'scribe' ? '' : 'none';
       const sub = hp.querySelector('summary s'); if (sub) sub.textContent = (headphoneMode() ? 'Ton: Kopfhörer' : 'Ton: Lautsprecher') + ' · Sprechen: ' + (SPEECH_MIC_LABELS[speechMicMode()] || '') + ' · Dazwischenreden ' + (bargeAllowed() ? 'an' : 'aus');
       hint.textContent = (snd.value !== 'kopfhoerer' ? 'Über Lautsprecher spricht ihr abwechselnd - sonst hört das Mikrofon die Figuren mit. ' : '')
-        + (hm.value === 'headset' ? 'Über Bluetooth klingt dabei alles in Telefonqualität - das ist bei jedem Telefonat so. ' : '')
+        + (hm.value === 'scribe' ? 'Deine Stimme geht an ElevenLabs (kostet etwas pro Minute Zuhören). ' + (hsm.value === 'headset' ? 'Mit Kopfhörer-Mikrofon klingt Bluetooth in Telefonqualität - wie bei jedem Telefonat. ' : '') : 'Android/Google pausiert beim Zuhören kurz Musik und Ton. ')
         + (bt ? 'Bluetooth-Mikrofon erkannt.' : 'Chrome sieht gerade kein Bluetooth-Mikrofon - sind die Kopfhörer verbunden?');
     };
     const sync = () => { try { els.callMode.value = localStorage.getItem('companion_callMode') || 'lautsprecher'; const a = document.getElementById('speechMic'); if (a) a.value = speechMicMode(); const b = document.getElementById('bargeIn'); if (b) b.checked = localStorage.getItem('companion_bargeIn') !== 'false'; } catch (e) {} };
@@ -24518,7 +24727,7 @@ function openStatusSheet() {
     hm.onchange = () => {
       safeSet('companion_speechMic', hm.value);
       // Kopfhörer-Mikrofon heißt: wie ein Telefonat - Ton über Kopfhörer, jederzeit reinreden
-      if (hm.value === 'headset') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); snd.value = 'kopfhoerer'; hb.checked = true; }
+      if (hm.value === 'scribe') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); snd.value = 'kopfhoerer'; hb.checked = true; }
       sync(); paint(); applyMicSettingsNow('Mikrofon: ' + hm.value);
     };
     hb.onchange = () => { safeSet('companion_bargeIn', hb.checked ? 'true' : 'false'); sync(); paint(); applyMicSettingsNow('Dazwischenreden ' + (hb.checked ? 'an' : 'aus')); };
@@ -29924,7 +30133,7 @@ Zum Werkstattbuch führt [[open:wb]].`;
 // Antwort, Bilder nach Stückpreis, Stimmen nach Zeichen. Dazu holt sie auf
 // Wunsch das echte Restguthaben bei Venice und den Zeichenstand bei ElevenLabs.
 const SP_KEY = 'companion_spend';
-const SP_TEXT_PRICE = { 'gemma-4-uncensored': [0.16, 0.50], 'venice-uncensored-1-2': [0.20, 0.90], 'venice-uncensored': [0.20, 0.90], 'venice-uncensored-role-play': [0.50, 2.00] };
+const SP_TEXT_PRICE = { 'glm-5-3-flash-uncensored': [0.17, 0.55], 'gemma-4-uncensored': [0.16, 0.50], 'venice-uncensored-1-2': [0.20, 0.90], 'venice-uncensored': [0.20, 0.90], 'venice-uncensored-role-play': [0.50, 2.00] };
 const SP_IMG = { generate: 0.01, edit: 0.04, multi: 0.04 };
 const sp = { data: null, bal: null, el: null, at: 0, warned: '' };
 function spLoad() { try { return JSON.parse(localStorage.getItem(SP_KEY) || '{}'); } catch (e) { return {}; } }
