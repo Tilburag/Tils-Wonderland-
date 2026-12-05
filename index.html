@@ -3700,8 +3700,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.35';
+const APP_VERSION = '4.36';
 const CHANGELOG = [
+  { v: '4.36', date: '2026-12-05', items: [
+    'Schnellere Antworten beim Reden: Sagst du kurz etwas nach („mach weiter", „schneller", „komm schon"), während die Antwort auf deinen letzten Satz noch geschrieben wird, wird sie nicht mehr verworfen und neu angefangen - das kostete im Protokoll bis zu 27 Sekunden. Sie kommt wie geplant, dein Nachsatz wird direkt danach aufgegriffen.',
+    'Sprichst du dazwischen, wird die Figur gleich leiser und redet weiter. War es nur eine Kleinigkeit („geil", „ja genau"), wird sie wieder lauter und spricht zu Ende; sonst übergibt sie schneller an die neue Antwort (höchstens 1,5 s statt 3,5 s).',
+    'Ist dein Satz klar zu Ende, wird er etwas früher abgeschickt (0,8 statt 1,3 s Pause).',
+  ] },
   { v: '4.35', date: '2026-12-05', items: [
     'Karten des Abends werden wilder und verrückter: keine braven Standard-Abende mehr, sondern schräge Orte und Ausgangslagen (Spielshow, Raumschiff, Zeitschleife, Maskenball, Einbruch, Stromausfall …), Wetten, Mutproben, Rollentausch und überraschende Wendungen. Jedes Mal kommen andere Ideen als Funken dazu, mindestens eine Karte darf völlig überdreht sein.',
   ] },
@@ -7614,9 +7619,9 @@ function interimBarge(text) {
   if (looksLikeEcho(t)) return;
   const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
   if (words.length < 2 && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
-  // 4.29: Kurze Reaktionen („geil", „ja, genau") lassen sie ganz in Ruhe; für einen echten Satz wird sie erst ab
-  // vier Wörtern etwas leiser (nicht mehr fast stumm) und redet weiter, bis die neue Antwort bereit ist.
-  if (!hardBargeWords(t) && (shortAside(t) || words.length < 4)) return;
+  // 4.36: Sobald du wirklich sprichst (zwei echte Wörter), wird sie leiser und redet weiter. War es nur eine Kleinigkeit
+  // („geil", „ja genau"), wird sie danach wieder lauter; sonst bleibt sie leise, bis die neue Antwort bereit ist.
+  if (!hardBargeWords(t) && words.length < 2) return;
   if (Date.now() - interimBargeAt < 1500) return;
   interimBargeAt = Date.now();
   // 4.02: Sie verstummt nicht mehr sofort - sonst entstanden bis zur neuen Antwort 5-6 s Stille. Sie wird leiser und
@@ -7630,7 +7635,7 @@ function interimBarge(text) {
   logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird etwas leiser und redet weiter, bis die Antwort bereit ist: ' + t });
   voiceDuck(true);
   const at = interimBargeAt;
-  setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 9000);   // doch nichts gesagt: wieder lauter
+  setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 5000);   // doch nichts gesagt: wieder lauter
 }
 // 4.29: Kurze Zwischenrufe („geil", „ja", „oh ja", „wow, krass") - die Figur spricht ihren Abschnitt zu Ende und geht
 // erst danach darauf ein. Fragen, Befehle, Namen, Tempo-Wünsche und „ich komme" zählen nie dazu.
@@ -7667,7 +7672,7 @@ function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|mom
 // Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
 function voiceDuck(on) {
   const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null; if (!a) return;
-  const f = on ? 0.7 : 1;   // 4.29: nur etwas leiser (vorher 0.3 - klang wie abgewürgt)
+  const f = on ? 0.55 : 1;   // 4.36: deutlich leiser, aber nicht stumm (4.02: 0.3, 4.29: 0.7)
   if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * f, ctx.currentTime, 0.12); } catch (e) {} }); }
   else { try { a.volume = f; } catch (e) {} }
   a.__ducked = !!on;
@@ -7701,7 +7706,10 @@ function collectSpoken(text, conf) {
   if (callVoiceBusy() && bargeAllowed() && hardBargeWords(text)) interruptPlayback();
   else if (callVoiceBusy() && !bargeAllowed()) { speechBuffer = []; mic.ignored.whileSpeaking++; logEvent('msg', { role: 'system', text: 'Erkannt, während sie sprach - ignoriert (abwechselnd sprechen): ' + text }); return; }
   clearTimeout(speechTimer);
-  speechTimer = setTimeout(flushSpoken, speechGapMs());
+  // 4.36: Endet das Erkannte mit einem Satzzeichen (die Erkennung hält den Satz für fertig), kürzer warten;
+  // bei „…" oder ohne Satzende die volle Sprechpause - sonst würde ein Satz mittendrin abgeschickt.
+  const done = /[.!?]["“”»«)]*\s*$/.test(text) && !/(\.\.\.|…)\s*$/.test(text);
+  speechTimer = setTimeout(flushSpoken, done ? Math.max(600, speechGapMs() - 500) : speechGapMs());
 }
 function flushSpoken() {
   speechTimer = null;
@@ -7717,10 +7725,24 @@ async function handleSpokenTurn(text) {
   // 4.29: Kurzer Zwischenruf, während sie spricht: nicht leiser, nicht abbrechen. Er wird hinten angestellt -
   // sie spricht ihre Antwort zu Ende und geht danach kurz darauf ein (im Selbstlauf statt der vorbereiteten Fortsetzung).
   if (headphoneMode() && bargeAllowed() && callVoiceBusy() && shortAside(text)) {
-    logEvent('msg', { role: 'system', text: 'Kurzer Zwischenruf - sie spricht zu Ende und geht danach darauf ein: ' + text });
+    logEvent('msg', { role: 'system', text: 'Kurzer Zwischenruf - sie wird wieder lauter, spricht zu Ende und geht danach darauf ein: ' + text });
+    if (voiceDuck.on) voiceDuck(false);
     addUserMsg(text);
     try { await askActive(text, { aside: true }); } catch (e) {}
     return;
+  }
+  // 4.36: Ist die Antwort auf deinen letzten Satz noch unterwegs (noch nicht zu hören) und du sagst kurz etwas nach
+  // („mach weiter", „schneller", „komm schon"), wird sie NICHT mehr verworfen und neu geschrieben - das kostete jedes
+  // Mal 5-10 s (im Protokoll bis 27 s). Sie kommt wie geplant, dein Nachsatz wird direkt danach aufgegriffen.
+  {
+    const pend = handleSpokenTurn.pending;
+    const words = String(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
+    if (pend && Date.now() - pend.at < 20000 && (window.__replyVoiceAt || 0) < pend.at && words.length <= 4 && !hardBargeWords(text) && !CAME_RE.test(text) && !/\?/.test(text)) {
+      logEvent('msg', { role: 'system', text: 'Antwort auf dich ist schon unterwegs - wird nicht neu geschrieben, dein Nachsatz kommt direkt danach dran: ' + text });
+      addUserMsg(text);
+      try { await askActive(text, { aside: true }); } catch (e) {}
+      return;
+    }
   }
   const softBarge = headphoneMode() && bargeAllowed() && !hardBargeWords(text) && callVoiceBusy();
   const bargeIn = (callBusy && headphoneMode()) || softBarge;
@@ -7741,9 +7763,11 @@ async function handleSpokenTurn(text) {
     }
   }
   addUserMsg(text);
+  const myPend = handleSpokenTurn.pending = { at: Date.now() };
   try {
     await askActive(text, bargeIn ? { interrupt: softBarge ? 'soft' : true } : undefined);
   } finally {
+    if (handleSpokenTurn.pending === myPend) handleSpokenTurn.pending = null;
     callBusy = false;
     // A short gap before reopening the microphone: without it the tail of the
     // last spoken word is still in the air and gets picked up.
@@ -19357,7 +19381,7 @@ async function askEnsemble(userText, options) {
     early.playP = (async () => {
       try {
         if (softCut) {
-          const how = await softHandover(3500);
+          const how = await softHandover(1500);
           if (chainEpoch !== myEpoch) return;
           const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
           generation = playbackGeneration;
@@ -19369,7 +19393,7 @@ async function askEnsemble(userText, options) {
         if (playbackGeneration !== gen || chainEpoch !== myEpoch) return;
         noteSpeaker(role); window.__speechTick = Date.now();
         await pr.play(() => {
-          window.__speechTick = Date.now();
+          window.__speechTick = Date.now(); window.__replyVoiceAt = Date.now();
           logEvent('msg', { role: 'system', text: `Vorlauf: erster Satz spricht ${((Date.now() - myStartAt) / 1000).toFixed(1)} s nach dem Start, der Rest wird noch geschrieben.` });
         });
       } catch (e) {}
@@ -19434,7 +19458,7 @@ async function askEnsemble(userText, options) {
       generation = playbackGeneration;
     } else if (softCut && !early.started) {
       // Jetzt erst die alte Stimme abschneiden - die neue Antwort steht. chainEpoch bleibt, damit diese Antwort gilt.
-      const how = await softHandover(3500);
+      const how = await softHandover(1500);
       if (chainEpoch !== myEpoch) return false;
       const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
       generation = playbackGeneration;
@@ -19657,6 +19681,7 @@ async function askEnsemble(userText, options) {
       if (firstOne) { fillWait = await settleFillers(); wishOnReplyStart(); }
       await current.play((timeline) => {
         window.__speechTick = Date.now();
+        if (firstOne) window.__replyVoiceAt = Date.now();
         if (firstOne) logEvent('msg', { role: 'system', text: `Stimme startet ${((Date.now() - replyShownAt) / 1000).toFixed(1)} s nach dem Text (erster Abschnitt ${piece.text.length} Zeichen, ${pieces.length} Abschnitte; Füll-Laut ${(fillWait / 1000).toFixed(1)} s, Vertonung ${((current.readyAt ? current.readyAt - replyShownAt : Date.now() - ttsT0) / 1000).toFixed(1)} s${current.timed ? ', mit Zeitstempeln' : ''}).` });
         // 3.94: Sätze 2, 3 … dieses Stücks bekommen ihre eigene Bewegung genau am Satzanfang
         const unitCues = [];
