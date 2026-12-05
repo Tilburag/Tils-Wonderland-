@@ -1794,7 +1794,6 @@
         <option value="adventure">Abenteuer mit Entscheidungen</option>
         <option value="tournament">Turnier aller Figuren</option>
         <option value="deadline">Auf die Minute</option>
-        <option value="truthdare">Wahrheit oder Pflicht</option>
         <option value="discover">Entdecken - was mir gefällt (Puls)</option>
       </select>
       <div id="gameOptChallenge" style="display:none; margin-top:6px;">
@@ -1820,7 +1819,7 @@
         </div>
         <p class="hint" id="gameDuelInfo">Die ersten beiden Figuren der Besetzung treten gegeneinander an - abwechselnd hat jede das Gerät für sich. Danach stimmst du ab, wer gewonnen hat. Die Siegerin bekommt das Finale.</p>
       </div>
-      <!-- 3.97: Auf die Minute und Wahrheit oder Pflicht direkt im Live-Start - mit der aktuellen Besetzung -->
+      <!-- 3.97: Auf die Minute direkt im Live-Start - mit der aktuellen Besetzung -->
       <div id="gameOptDeadline" style="display:none; margin-top:6px;">
         <div style="display:flex; gap:8px;">
           <select id="gameDlMin" style="flex:1;">
@@ -1832,12 +1831,6 @@
           </select>
         </div>
         <p class="hint">Genau zur Zielminute sollst du kommen. Die Figuren der Besetzung führen dich hin, unterwegs mit Kanten. Szene wie oben.</p>
-      </div>
-      <div id="gameOptTruthdare" style="display:none; margin-top:6px;">
-        <select id="gameTdLevel" style="width:100%;">
-          <option value="sanft">sanft</option><option value="frech">frech</option><option value="heiss">heiß</option>
-        </select>
-        <p class="hint">Die Flasche dreht sich zwischen dir und den Figuren der Besetzung (mindestens zwei). Foto und Gerät wie zuletzt eingestellt.</p>
       </div>
       <div id="gameOptTournament" style="display:none; margin-top:6px;">
         <select id="gameTurnT" style="width:100%;">
@@ -2985,6 +2978,8 @@ function renderTaskModels() {
 // 3.96: Es gibt nur noch Venice. Ein früher gespeicherter anderer Anbieter wird umgestellt.
 els.llmProvider.value = 'venice';
 try { if (localStorage.getItem('companion_llmProvider') !== 'venice') localStorage.setItem('companion_llmProvider', 'venice'); } catch (e) {}
+// 4.05: Wahrheit oder Pflicht entfernt - alte Einstellung aufräumen
+try { localStorage.removeItem('companion_truthdare'); if (localStorage.getItem('companion_game') === 'truthdare') localStorage.setItem('companion_game', ''); } catch (e) {}
 els.ttsSource.value = localStorage.getItem('companion_ttsSource') || 'browser';
 els.elevenKey.value = localStorage.getItem('companion_elevenKey') || '';
 els.audioCacheEnabled.checked = (localStorage.getItem('companion_audioCache') ?? 'true') === 'true';
@@ -3667,8 +3662,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.04';
+const APP_VERSION = '4.05';
 const CHANGELOG = [
+  { v: '4.05', date: '2026-12-05', items: [
+    'Das Spiel „Wahrheit oder Pflicht" ist entfernt (Kachel unter Spielen → Mit Gerät und Auswahl im Live-Start). Das Lagerfeuer-Thema „Wahrheit oder Pflicht unter euch" bleibt.',
+  ] },
   { v: '4.04', date: '2026-12-05', items: [
     'Aufgeräumt (unsichtbar): Die Spiele-Liste, die Kachel-Untertitel und die Spielbeschreibungen von Versuchung, Im Takt, Auf die Minute und Wahrheit oder Pflicht stehen jetzt an einer Stelle statt in vier nachträglichen Ergänzungen. Für dich ändert sich nichts.',
   ] },
@@ -11575,9 +11573,8 @@ function updateGameOptions() {
   els.gameOptAdventure.style.display = t === 'adventure' ? '' : 'none';
   els.gameOptTournament.style.display = t === 'tournament' ? '' : 'none';
   els.gameOptDiscover.style.display = t === 'discover' ? '' : 'none';
-  { const a = document.getElementById('gameOptDeadline'), b = document.getElementById('gameOptTruthdare');
-    if (a) a.style.display = t === 'deadline' ? '' : 'none';
-    if (b) b.style.display = t === 'truthdare' ? '' : 'none'; }
+  { const a = document.getElementById('gameOptDeadline');
+    if (a) a.style.display = t === 'deadline' ? '' : 'none'; }
   // Geschätzte Dauer - mit allen Bereichen wird es schnell lang
   const ad = els.discAdaptive && els.discAdaptive.checked;
   const counts = { fig: ad ? Math.min(ADAPT_BUDGET, discFigureItems().length) : discFigureItems().length, voice: ad ? Math.min(ADAPT_BUDGET, discVoiceItems().length) : discVoiceItems().length };
@@ -24969,7 +24966,6 @@ const GAME_INFO = {
   arcade: { icon: '🌠', title: 'Versuchung', go: () => arChoose() },
   rhythm: { icon: '🎵', title: 'Im Takt', go: () => rtChoose() },
   deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
-  truthdare: { icon: '🍾', title: 'Wahrheit oder Pflicht', go: () => tdOpenSetup() },
 };
 // Untertitel der Spiel-Kacheln (4.04: die Arcade-, Minuten- und Flaschen-Zeilen standen vorher in vier Wickeln verteilt)
 function gameSub(key) {
@@ -24978,7 +24974,6 @@ function gameSub(key) {
     if (key === 'arcade') { const b = arBest(); return b ? `Rekord ${b.toLocaleString('de-DE')}` : 'ausweichen, abwehren, durchhalten'; }
     if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
     if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
-    if (key === 'truthdare') return 'Flasche drehen, Fotos, Pflichten';
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
@@ -25080,7 +25075,7 @@ els.homeStoryBtn.onclick = () => enterStory();
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Arcade', ['arcade', 'rhythm']],
-  ['Mit Gerät', ['deadline', 'truthdare', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
+  ['Mit Gerät', ['deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
@@ -29225,272 +29220,16 @@ OV_DEFS.push(['vtSheet', () => { const v = document.getElementById('vtSheet'); r
   };
 }
 
-// =====================================================================
-// ======================= 🍾 WAHRHEIT ODER PFLICHT =======================
-// =====================================================================
-// Die Flasche dreht sich zwischen den Figuren und dir. Zeigt sie auf dich,
-// wählst du Wahrheit oder Pflicht. Pflichten können ein Foto von dir
-// verlangen (sie sieht es sich an und reagiert darauf), das Gerät für eine
-// Minute übernehmen oder dich etwas sagen lassen. Zeigt sie auf eine Figur,
-// spielen die Figuren untereinander - du schaust zu.
-const TD_KEY = 'companion_truthdare';
-const TD_LEVEL = { sanft: 'flirtend, neugierig, romantisch - nichts Derbes', frech: 'frech, intim, neckend, ruhig auch erotisch', heiss: 'heiß und schamlos, explizit - alles unter Erwachsenen, die es wollen' };
-function tdCfg() { try { return Object.assign({ level: 'frech', photo: true, device: true }, JSON.parse(localStorage.getItem(TD_KEY) || '{}')); } catch (e) { return { level: 'frech', photo: true, device: true }; } }
-const td = { cast: null };
-// 3.97: Felder im Live-Start mit den Einstellungen von „Auf die Minute" und „Wahrheit oder Pflicht" verbinden
+// 3.97: Felder im Live-Start mit den Einstellungen von „Auf die Minute" verbinden
 {
-  const m = document.getElementById('gameDlMin'), e = document.getElementById('gameDlEdges'), l = document.getElementById('gameTdLevel');
-  const fill = () => { const d = dlCfg(), t = tdCfg();
+  const m = document.getElementById('gameDlMin'), e = document.getElementById('gameDlEdges');
+  const fill = () => { const d = dlCfg();
     if (m) { if (![...m.options].some(o => +o.value === +d.min)) { const o = document.createElement('option'); o.value = d.min; o.textContent = 'in ' + d.min + ' Minuten'; m.appendChild(o); } m.value = String(d.min); }
-    if (e) e.value = String(Math.min(4, d.edges)); if (l) l.value = t.level; };
+    if (e) e.value = String(Math.min(4, d.edges)); };
   fill();
   if (m) m.onchange = () => dlSaveCfg(Object.assign(dlCfg(), { min: parseInt(m.value, 10) }));
   if (e) e.onchange = () => dlSaveCfg(Object.assign(dlCfg(), { edges: parseInt(e.value, 10) }));
-  if (l) l.onchange = () => safeSet(TD_KEY, JSON.stringify(Object.assign(tdCfg(), { level: l.value })));
   els.gameSelect.addEventListener('focus', fill);
-}
-function tdRunning() { return typeof game !== 'undefined' && game.running && game.type === 'truthdare'; }
-function tdOpenSetup() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
-  if (!td.cast) td.cast = aiCharacters().filter(c => !c.isNarrator && c.figureId).map(c => c.figureId).slice(0, 4);
-  if (td.cast.length < 2) td.cast = pickFigures(3).map(f => f.id);
-  const wrap = sheetWrap('tdSheet', '🍾 Wahrheit oder Pflicht');
-  const body = wrap.querySelector('.sheet-body');
-  const paint = () => {
-    const c = tdCfg(); const figs = td.cast.map(getFigure).filter(Boolean);
-    body.innerHTML = `<p class="hint" style="margin-top:0;">Die Flasche dreht sich zwischen den Figuren und dir. Bei Pflicht können sie ein Foto von dir verlangen, das Gerät übernehmen oder dich etwas sagen lassen. Zeigt sie auf eine Figur, spielen die Figuren untereinander.</p>
-      <div><b>Wer spielt mit?</b> <span class="hint">(2 bis 4)</span></div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">${figs.map(f => { const v = latestVersion(f) || {}; return `<div style="width:62px; text-align:center;"><div style="width:58px; height:58px; border-radius:50%; overflow:hidden; margin:0 auto; border:2px solid var(--accent); background:var(--bg-panel-raised);">${v.image ? `<img src="${v.image}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div><div style="font-size:12px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc((v.name || '').split(' ')[0])}</div></div>`; }).join('')}
-        <button type="button" id="tdCast" style="width:58px; height:58px; border-radius:50%; border:1px dashed var(--line); background:none; color:var(--text-dim); font-size:22px;">✎</button></div>
-      <div style="margin-top:14px;"><b>Wie weit?</b></div>
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:6px;">${Object.keys(TD_LEVEL).map(k => `<button type="button" class="${c.level === k ? 'btn-primary' : 'btn-secondary'}" data-lv="${k}" style="padding:8px 0;">${{ sanft: '🌸 sanft', frech: '😏 frech', heiss: '🔥 heiß' }[k]}</button>`).join('')}</div>
-      <label style="display:flex; gap:8px; align-items:center; margin-top:12px;"><input type="checkbox" id="tdPhoto" ${c.photo ? 'checked' : ''} style="width:auto; margin:0;"> Pflichten dürfen ein Foto von mir verlangen</label>
-      <label style="display:flex; gap:8px; align-items:center; margin-top:6px;"><input type="checkbox" id="tdDevice" ${c.device ? 'checked' : ''} style="width:auto; margin:0;"> Pflichten dürfen das Gerät übernehmen</label>
-      <p class="hint">Fotos sieht sich das eingestellte Bildmodell an, damit sie darauf reagieren kann. Gespeichert wird ein Foto nur, wenn du es danach in deine Galerie legst.</p>
-      <button type="button" id="tdGo" class="btn-primary" ${figs.length >= 2 ? '' : 'disabled'}>Los geht's</button>`;
-    const save = o => { localStorage.setItem(TD_KEY, JSON.stringify(Object.assign(tdCfg(), o))); };
-    body.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { save({ level: b.dataset.lv }); paint(); });
-    body.querySelector('#tdPhoto').onchange = e => save({ photo: e.target.checked });
-    body.querySelector('#tdDevice').onchange = e => save({ device: e.target.checked });
-    body.querySelector('#tdCast').onclick = () => {
-      const pool = pickFigures(999).sort((a, b) => latestVersion(a).name.localeCompare(latestVersion(b).name));
-      openFigurePicker({ title: 'Wer spielt mit?', hint: '2 bis 4 Figuren.', items: pool.map(figurePickItem), multi: true, max: 4, selected: td.cast,
-        random: () => pickFigures(2 + Math.floor(Math.random() * 2)).map(f => f.id), onDone: ids => { td.cast = ids; paint(); } });
-    };
-    body.querySelector('#tdGo').onclick = () => { closeSheet('tdSheet'); tdLaunch(); };
-  };
-  paint();
-  openSheet('tdSheet');
-}
-OV_DEFS.push(['tdSheet', () => { const v = document.getElementById('tdSheet'); return !!v && v.style.display !== 'none'; }, () => closeSheet('tdSheet')]);
-OV_DEFS.push(['tdSpin', () => !!document.getElementById('tdSpin'), () => document.getElementById('tdSpin').remove()]);
-function tdLaunch() {
-  const figs = td.cast.map(getFigure).filter(Boolean);
-  if (figs.length < 2) return;
-  try { if (game.running) endGame('neues Spiel'); } catch (e) {}
-  try { if (history.length) writeDiaries(history.slice()); } catch (e) {}
-  try { resetSession('Wahrheit oder Pflicht'); els.transcript.innerHTML = ''; } catch (e) {}
-  switchMode('live');
-  const meFig = archiveMeFigure();
-  const me = characters.find(c => c.isUser) || (meFig ? characterFromVersion(meFig) : null);
-  characters = [me, ...figs.map(f => characterFromVersion(f))].filter(Boolean);
-  saveCharacters();
-  try { if (!history.length) els.transcript.innerHTML = ''; } catch (e) {}
-  try { renderLivePanel(); } catch (e) {}
-  if (!els.gameSelect.querySelector('option[value="truthdare"]')) { const o = document.createElement('option'); o.value = 'truthdare'; o.textContent = 'Wahrheit oder Pflicht'; els.gameSelect.appendChild(o); }
-  els.gameSelect.value = 'truthdare';
-  els.liveStartBtn.click();
-  noteRecent('truthdare'); noteSession('truthdare', 'Wahrheit oder Pflicht', figs.map(f => latestVersion(f).name.split(' ')[0]));
-  try { updateSessionTitle(); } catch (e) {}
-  els.gameSelect.value = ''; safeSet('companion_game', '');
-}
-{
-  const orig = startGame;
-  startGame = function (type) {
-    if (type !== 'truthdare') return orig(type);
-    const cast = aiCharacters().filter(c => !c.isNarrator);
-    if (cast.length < 2) { addMsg('system', 'Für Wahrheit oder Pflicht braucht es mindestens zwei Figuren.'); return; }
-    clearInterval(game.timer);
-    const cfg = tdCfg();
-    Object.assign(game, { type: 'truthdare', running: true, phase: 'play', startedAt: Date.now(), choices: [], bets: [] });
-    game.td = { cfg, round: 0, state: 'spin', target: null, asker: null, kind: null, dare: null, devUntil: 0, devReq: null, photos: 0, log: [] };
-    if (sceneStep <= INTRO_STEPS) sceneStep = INTRO_STEPS + 1;
-    addMsg('system', `🍾 Wahrheit oder Pflicht mit ${cast.map(c => c.name.split(' ')[0]).join(', ')} · ${{ sanft: 'sanft', frech: 'frech', heiss: 'heiß' }[cfg.level]}. Tippe unten auf „Flasche drehen".`);
-    logEvent('msg', { role: 'system', text: `Wahrheit oder Pflicht gestartet (${cfg.level}, Foto ${cfg.photo ? 'ja' : 'nein'}, Gerät ${cfg.device ? 'ja' : 'nein'}).` });
-    askActive('(WAHRHEIT ODER PFLICHT beginnt: Die Figuren setzen sich im Kreis, eine stellt eine leere Flasche in die Mitte, alle freuen sich kurz und frech auf das Spiel. Noch niemand dreht.)', { silent: true });
-    game.timer = setInterval(gameTick, 1000);
-    renderGameHud();
-  };
-}
-function tdCast() { return aiCharacters().filter(c => !c.isNarrator).map(c => c.name); }
-function tdSpin() {
-  const T = game.td; if (!T || T.state === 'spinning') return;
-  try { interruptPlayback(); } catch (e) {}
-  const names = tdCast();
-  const meName = (characters.find(c => c.isUser) || {}).name || 'Ich';
-  const seats = [meName].concat(names);
-  // Meistens auf dich, manchmal auf eine Figur
-  const targetIdx = Math.random() < 0.62 ? 0 : 1 + Math.floor(Math.random() * names.length);
-  const target = seats[targetIdx];
-  const askers = names.filter(n => n !== target);
-  const asker = askers[Math.floor(Math.random() * askers.length)];
-  T.state = 'spinning'; T.round++;
-  document.getElementById('tdSpin')?.remove();
-  const ov = document.createElement('div'); ov.id = 'tdSpin';
-  ov.style.cssText = 'position:fixed; inset:0; z-index:2050; background:rgba(6,3,8,0.88); display:flex; align-items:center; justify-content:center;';
-  const R = Math.min(innerWidth, innerHeight) * 0.36;
-  const ava = name => { const c = characters.find(x => x.name === name); const v = c && c.figureId && getFigure(c.figureId) ? latestVersion(getFigure(c.figureId)) : c; return v && v.image ? `<img src="${v.image}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : `<span style="font-size:22px;">${esc(String(name).charAt(0))}</span>`; };
-  ov.innerHTML = `<div style="position:relative; width:${2 * R + 80}px; height:${2 * R + 80}px;">
-    ${seats.map((n, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / seats.length; return `<div class="td-seat" data-i="${i}" style="position:absolute; left:${R + 40 + Math.cos(a) * R - 34}px; top:${R + 40 + Math.sin(a) * R - 34}px; width:68px; text-align:center; transition:transform .3s;"><div style="width:62px; height:62px; margin:0 auto; border-radius:50%; overflow:hidden; border:2px solid rgba(255,255,255,0.3); background:#2a1a24; display:flex; align-items:center; justify-content:center; color:#fff;">${ava(n)}</div><div style="font-size:12px; color:#fff; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(i === 0 ? 'Du' : n.split(' ')[0])}</div></div>`; }).join('')}
-    <div id="tdBottle" style="position:absolute; left:50%; top:50%; width:44px; height:${Math.round(R * 0.9)}px; margin-left:-22px; margin-top:-${Math.round(R * 0.45)}px; transform:rotate(0deg); transition:transform 2.6s cubic-bezier(.12,.6,.2,1); filter:drop-shadow(0 6px 14px rgba(0,0,0,.6));">
-      <svg viewBox="0 0 44 160" width="44" height="100%" preserveAspectRatio="none"><defs><linearGradient id="tdg" x1="0" x2="1"><stop offset="0" stop-color="#1f5a3a"/><stop offset=".45" stop-color="#4fbf86"/><stop offset="1" stop-color="#16402a"/></linearGradient></defs>
-        <rect x="17" y="0" width="10" height="10" rx="2" fill="#d9ad62"/><path d="M16 10h12v28c0 8 12 14 12 30v84a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8V68c0-16 12-22 12-30z" fill="url(#tdg)" opacity=".92"/><rect x="9" y="90" width="26" height="30" rx="3" fill="#f4e7d0" opacity=".85"/></svg></div>
-  </div>`;
-  document.body.appendChild(ov);
-  const turns = 4 + Math.floor(Math.random() * 3);
-  const angle = turns * 360 + targetIdx * 360 / seats.length;
-  requestAnimationFrame(() => requestAnimationFrame(() => { ov.querySelector('#tdBottle').style.transform = `rotate(${angle}deg)`; }));
-  try { g3Tone(420, 0.3, { type: 'triangle', to: 220, vol: 0.05 }); } catch (e) {}
-  setTimeout(() => {
-    const seat = ov.querySelector(`.td-seat[data-i="${targetIdx}"]`);
-    if (seat) { seat.style.transform = 'scale(1.18)'; seat.querySelector('div').style.borderColor = '#ffcf4d'; seat.querySelector('div').style.boxShadow = '0 0 20px #ffcf4d'; }
-    try { g3Sfx.good(); } catch (e) {}
-  }, 2700);
-  setTimeout(() => {
-    ov.remove();
-    T.target = target; T.asker = asker; T.kind = null; T.dare = null;
-    if (targetIdx === 0) {
-      T.state = 'choose';
-      addMsg('system', `🍾 Die Flasche zeigt auf dich - ${asker.split(' ')[0]} fragt: Wahrheit oder Pflicht?`);
-      askActive(`(WAHRHEIT ODER PFLICHT, Runde ${T.round}: Die Flasche zeigt auf Til. ${asker} fragt ihn mit einem Satz: „Wahrheit oder Pflicht?" - mehr nicht, dann wartet sie auf seine Wahl.)`, { silent: true });
-    } else {
-      T.state = 'others';
-      addMsg('system', `🍾 Die Flasche zeigt auf ${target.split(' ')[0]} - ${asker.split(' ')[0]} ist dran.`);
-      askActive(`(WAHRHEIT ODER PFLICHT, Runde ${T.round}: Die Flasche zeigt auf ${target}. ${asker} fragt: „Wahrheit oder Pflicht?" ${target} wählt selbst. ${asker} stellt die Frage oder Aufgabe (${TD_LEVEL[T.cfg.level]}), ${target} beantwortet bzw. erfüllt sie gleich in dieser Antwort; die anderen kommentieren, lachen, necken. Gern darf die Aufgabe Til mit einbeziehen.)`, { silent: true });
-    }
-    renderGameHud();
-  }, 3600);
-  renderGameHud();
-}
-function tdChoose(kind) {
-  const T = game.td; if (!T || T.state !== 'choose') return;
-  T.kind = kind;
-  const a = T.asker, lv = TD_LEVEL[T.cfg.level];
-  if (kind === 'truth') {
-    T.state = 'answer';
-    els.textInput.value = 'Wahrheit!'; sendTypedMessageWithHint(`(Til wählt WAHRHEIT. ${a} stellt ihm jetzt EINE Wahrheitsfrage - ${lv}. Nur die Frage, die anderen warten gespannt; noch keine Antwort vorwegnehmen.)`);
-  } else {
-    const opts = [['say', 3]].concat(T.cfg.photo ? [['photo', 4]] : []).concat(T.cfg.device ? [['device', 3]] : []).concat([['act', 2]]);
-    const tot = opts.reduce((s, o) => s + o[1], 0); let r = Math.random() * tot; let dare = 'say';
-    for (const [k, w] of opts) { if ((r -= w) <= 0) { dare = k; break; } }
-    T.dare = dare;
-    const PH = { sanft: 'etwas Harmloses, z. B. dein Lächeln, deine Hände, was du gerade anhast', frech: 'etwas Freches, z. B. dein Oberkörper, ein Stück Haut, wo du gerade liegst', heiss: 'etwas Heißes und Explizites von dir - ohne Scheu' };
-    const txt = {
-      photo: `${a} verlangt von Til ein FOTO: Sie sagt genau, was darauf zu sehen sein soll (${PH[T.cfg.level]}), und dass sie es sehen will. Dann wartet sie gespannt.`,
-      device: `${a} übernimmt für EINE MINUTE das Gerät: Sie sagt, was sie mit ihm macht, und Til muss stillhalten und darf dabei nicht kommen. Kündige es an.`,
-      say: `${a} gibt Til eine Pflicht, die er laut aussprechen oder vormachen muss - etwas gestehen, betteln, ihr etwas ins Ohr flüstern, eine Fantasie erzählen (${lv}).`,
-      act: `${a} gibt Til eine kleine Aufgabe, die er jetzt tun und ansagen muss - sich hinlegen, die Augen schließen, etwas ausziehen, sich berühren (${lv}).`,
-    }[dare];
-    T.state = dare === 'photo' ? 'photo' : dare === 'device' ? 'device' : 'answer';
-    els.textInput.value = 'Pflicht!'; sendTypedMessageWithHint(`(Til wählt PFLICHT. ${txt})`);
-    if (dare === 'device') setTimeout(() => tdDevice(60, 1), 4500);
-  }
-  renderGameHud();
-}
-// Eine eigene Zeile senden und der KI dazu sagen, was sie tun soll
-function sendTypedMessageWithHint(hint) {
-  game.td.hint = hint;
-  sendTypedMessage();
-}
-function tdDevice(sec, strength) {
-  const T = game.td; if (!T) return;
-  const L = { sanft: 0, frech: 1, heiss: 2 }[T.cfg.level] + (strength > 1 ? 1 : 0);
-  const reqs = [{ low: 250, high: 850, bpm: 55, texture: 'smooth' }, { low: 120, high: 950, bpm: 90, texture: 'smooth' }, { low: 60, high: 985, bpm: 130, texture: 'accel' }, { low: 40, high: 990, bpm: 165, texture: 'pulse' }];
-  T.devReq = reqs[Math.min(3, L)]; T.devUntil = Date.now() + sec * 1000;
-  try { device1.setMotion(Object.assign({}, T.devReq)); } catch (e) {}
-  logEvent('msg', { role: 'system', text: `Wahrheit oder Pflicht: Gerät ${sec} s (${T.devReq.low}-${T.devReq.high}@${T.devReq.bpm}).` });
-  renderGameHud();
-}
-async function tdPhoto(file) {
-  const T = game.td; if (!T || !file) return;
-  T.state = 'looking'; renderGameHud();
-  let img = '';
-  try { img = await readImageFile(file, 1024); } catch (e) { addMsg('system', 'Foto ließ sich nicht lesen.'); T.state = 'photo'; renderGameHud(); return; }
-  T.photos++; T.lastPhoto = img;
-  addMsg('system', '📷 Foto geschickt.');
-  try { const box = els.transcript.lastElementChild; if (box) { const im = document.createElement('img'); im.src = img; im.style.cssText = 'display:block; max-width:140px; border-radius:10px; margin-top:6px;'; box.appendChild(im); } } catch (e) {}
-  let desc = '';
-  try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-    desc = String(await callProvider(provider, 'Du siehst ein Foto, das ein erwachsener Mann (Til) in einem einvernehmlichen Spiel unter Erwachsenen von sich selbst gemacht und geschickt hat. Beschreibe in zwei, drei sachlichen Sätzen genau, was zu sehen ist: Körperteile, Pose, Kleidung oder Nacktheit, Licht, Umgebung. Keine Bewertung, keine Einleitung.', [{ role: 'user', content: 'Hier das Foto.', images: [img] }], 0.2, taskBudget('vision', 300), { task: 'vision' }) || '').trim();
-  } catch (e) { desc = ''; }
-  logEvent('msg', { role: 'system', text: `Pflicht-Foto angesehen: ${desc ? desc.slice(0, 200) : '(Bildmodell konnte es nicht beschreiben)'}` });
-  T.state = 'answer';
-  askActive(`(Til hat ${T.asker} das verlangte Foto geschickt. ${desc ? 'Darauf zu sehen: ' + desc : 'Beschreiben kann sie es nicht genau - sie reagiert auf das, was sie verlangt hatte.'} ${T.asker} schaut es sich an und reagiert persönlich und lebendig: ob er die Pflicht erfüllt hat, was ihr daran gefällt, was sie neckt. Die anderen dürfen auch einen Blick werfen und kommentieren.)`, { silent: true });
-  renderGameHud();
-}
-function tdRefuse() {
-  const T = game.td; if (!T) return;
-  T.state = 'answer';
-  askActive(`(Til VERWEIGERT die Pflicht. ${T.asker} verhängt lachend eine Strafe: ${T.cfg.device ? 'Sie übernimmt 30 Sekunden lang das Gerät, härter als zuvor.' : 'eine kleine, freche Strafaufgabe.'} Die anderen johlen.)`, { silent: true });
-  if (T.cfg.device) setTimeout(() => tdDevice(30, 2), 3500);
-  renderGameHud();
-}
-// Prompt: Spielrahmen, und die eigene Zeile mit Hinweis
-{
-  const orig = gameBlock;
-  gameBlock = function () {
-    if (!tdRunning()) return orig();
-    const T = game.td; const names = tdCast();
-    let t = `\n\nSPIEL: WAHRHEIT ODER PFLICHT mit ${names.join(', ')} und Til. Stimmung: ${TD_LEVEL[T.cfg.level]}. Runde ${T.round}. Die Flasche entscheidet, wer dran ist; eine Figur stellt Fragen und Aufgaben, die anderen fiebern mit, kommentieren, lachen und necken sich auch untereinander. Fragen und Aufgaben kurz und konkret, eine pro Runde. Til darf eine Pflicht verweigern - dann gibt es eine Strafe.`;
-    if (T.state === 'answer' && T.target && T.kind) t += ` Gerade: ${T.asker} hat Til eine ${T.kind === 'truth' ? 'Wahrheitsfrage' : 'Pflicht'} gestellt - reagiert auf seine Antwort bzw. darauf, wie er sie erfüllt; danach kann die Flasche wieder gedreht werden.`;
-    if (T.state === 'photo') t += ` ${T.asker} wartet auf das verlangte Foto.`;
-    if (T.devUntil > Date.now()) t += ` ${T.asker} hat gerade das Gerät (noch ${Math.ceil((T.devUntil - Date.now()) / 1000)} s) und beschreibt, was sie tut.`;
-    if (T.hint) { t += `\n\nJETZT: ${T.hint}`; T.hint = ''; }
-    return t;
-  };
-  const origReq = gameRequest;
-  gameRequest = function (req) {
-    req = origReq(req);
-    if (tdRunning() && game.td.devUntil > Date.now() && req && req.texture !== 'stop') return Object.assign({}, game.td.devReq);
-    return req;
-  };
-  const origTick = gameTick;
-  gameTick = function () {
-    if (!tdRunning()) return origTick();
-    const T = game.td;
-    if (T.devUntil && Date.now() > T.devUntil) { T.devUntil = 0; try { device1.setMotion({ texture: 'stop' }); } catch (e) {} if (T.state === 'device') T.state = 'answer'; addMsg('system', '✓ Pflicht geschafft.'); }
-    renderGameHud();
-  };
-  const origHud = renderGameHud;
-  renderGameHud = function () {
-    if (!tdRunning()) return origHud();
-    const T = game.td;
-    els.gameHud.style.display = '';
-    const key = 'td|' + T.state;
-    if (key !== gameHudKey) {
-      gameHudKey = key;
-      const B = els.gameButtons; B.innerHTML = '';
-      if (T.state === 'choose') { B.appendChild(gameButton('💬 Wahrheit', () => tdChoose('truth'), true)); B.appendChild(gameButton('🔥 Pflicht', () => tdChoose('dare'), true)); }
-      else if (T.state === 'photo') {
-        const lab = document.createElement('label'); lab.className = 'btn-primary'; lab.style.cssText = 'width:auto; flex:0 1 auto; padding:7px 12px; font-size:13.5px; display:inline-flex; align-items:center; cursor:pointer;';
-        lab.innerHTML = '📷 Foto aufnehmen<input type="file" accept="image/*" style="display:none;">';
-        lab.querySelector('input').onchange = e => tdPhoto(e.target.files && e.target.files[0]);
-        B.appendChild(lab);
-        B.appendChild(gameButton('Verweigern', () => tdRefuse()));
-      } else if (T.state !== 'spinning' && T.state !== 'looking') {
-        B.appendChild(gameButton('🍾 Flasche drehen', () => tdSpin(), true));
-        if (T.state === 'answer' && T.kind === 'dare' && T.dare !== 'photo') B.appendChild(gameButton('Verweigern', () => tdRefuse()));
-        if (T.lastPhoto && T.photos && !T.photoSaved) B.appendChild(gameButton('🖼 Foto in meine Galerie', async () => { const me = archiveMeFigure(); if (me) { await galleryAdd(T.lastPhoto, 'image', [me.id], 'Pflicht-Foto'); T.photoSaved = true; gameHudKey = ''; renderGameHud(); addMsg('system', '✓ In deiner Galerie.'); } }));
-      }
-      B.appendChild(gameButton('Beenden', () => endGame('beendet')));
-    }
-    const dev = T.devUntil > Date.now() ? ` · 🎛 ${Math.ceil((T.devUntil - Date.now()) / 1000)} s` : '';
-    els.gameStatus.textContent = `🍾 Runde ${T.round}${T.state === 'choose' ? ' · Wahrheit oder Pflicht?' : T.state === 'photo' ? ` · ${String(T.asker || '').split(' ')[0]} will ein Foto` : T.state === 'looking' ? ' · sie schaut sich das Foto an …' : T.state === 'spinning' ? ' · die Flasche dreht sich …' : T.target ? ` · ${String(T.asker || '').split(' ')[0]} ist dran` : ''}${dev}`;
-  };
-  // Neues Foto-Feld bei jedem Zustand neu - nach dem Foto zurücksetzen
-  const origEnd = endGame;
-  endGame = function () { if (tdRunning()) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} } return origEnd.apply(this, arguments); };
 }
 
 // =====================================================================
