@@ -3692,8 +3692,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.22';
+const APP_VERSION = '4.23';
 const CHANGELOG = [
+  { v: '4.23', date: '2026-12-05', items: [
+    'Atmen in der Stille: Am Anfang jetzt ganz langsam, tief und ruhig - lange ein, lange aus, mit größeren Pausen. Erst wenn es zur Sache geht (Nähe-Regler, Tempo des Geräts), wird es schneller. In den ersten Antworten bleibt es immer ruhig.',
+    'Auch das schnelle Atmen bleibt jetzt weich und luftig - nicht mehr rau oder röchelnd. Die neuen Atemzüge werden beim ersten Mal einmalig neu erzeugt.',
+    'Kommt über den Dirigenten jemand dazu (z. B. Sylvara), wird sie so lange aufgerufen, bis sie wirklich etwas sagt. Wer gegangen ist (z. B. Fox), bekommt keine Zeilen mehr „von hinten" - vorher schrieb das Modell weiter für sie, und die Neue kam nie zu Wort.',
+  ] },
   { v: '4.22', date: '2026-12-05', items: [
     'Bilder an Wendepunkten: Wechselt ihr den Ort (Bar → Schlafzimmer, Lichtung → Hütte) oder kommst du, malt die App ein Szenenbild. Es taucht gedimmt über dem Gespräch auf und verblasst nach ein paar Sekunden wieder - antippen schließt es sofort.',
     'Im Vorhang bleibt es noch dunkler (mit „Bilder im Vorhang" blendet es dort weich über). Höchstens 3 Bilder pro Abend und 5 Minuten Abstand, weil jedes Bild Venice-Guthaben kostet. Abschalten unter Live → Einrichtung: „🖼 Bilder an Wendepunkten".',
@@ -8261,11 +8266,23 @@ async function interludeFiller(pieceText, generation, opts) {
 }
 
 // 4.17: Atmen in der Stille - spricht niemand, atmet die nächste Figur leise nah am Ohr (nur Kopfhörer, sonst hört das Mikrofon mit)
+// 4.23: vier Stufen - am Anfang sehr langsam und tief, später schneller, aber immer weich und luftig
+// (vorher klang die höchste Stufe mit „panting/heavily" rau und röchelnd)
 const BREATH_SETS = [
-  ['[slow calm breathing close to your ear] Hhh… … hhh…', '[soft slow breaths, very close] Hhh… mmh… hhh…'],
-  ['[breathing a little faster, close to your ear] Hah… hhh… hah…', '[excited breathing, close] Hhh… hah… hhh…'],
-  ['[breathing heavily, panting close to your ear] Hah… hah… hah…', '[panting with little moans] Hah… mmh… hah… hah…'],
+  ['[very slow, deep, calm breathing, a long soft inhale and a long relaxed exhale, close to your ear] Hhhhhhh… … … hhhhhhhh…', '[slow deep relaxed breaths, soft and warm, very close] Hhhhhh… … … mmmh… … hhhhhhh…'],
+  ['[slow deep breathing, slightly aroused, soft and airy, close to your ear] Hhhhh… … hhhhh… mmh…', '[calm deep breaths with a soft sigh, gentle, close] Hhhhh… … ahh… … hhhhh…'],
+  ['[breathing a little faster, aroused, soft and airy, smooth, not hoarse, close to your ear] Hhh… hhh… mmh… hhh…', '[quicker sensual breaths with a soft sigh, gentle and smooth, close] Hhh… ahh… hhh… mmh…'],
+  ['[quick aroused breathing, soft and breathy, smooth and airy, no rasp, not hoarse, close to your ear] hhh… hh… mmh… hhh… ahh…', '[fast soft breaths with small sensual sighs, airy and gentle, close] hh… ahh… hhh… mmh…'],
 ];
+// Wie erregt die Szene ist: Nähe-Regler und Gerätetempo; in den ersten Antworten höchstens Stufe 1
+function breathLevel() {
+  const ml = currentMotionLevel() || 0;
+  const heat = Math.max(typeof arousal === 'number' ? arousal : 0, ml >= 2 ? 60 : ml >= 1 ? 35 : 0);
+  let lv = heat < 30 ? 0 : heat < 55 ? 1 : heat < 80 ? 2 : 3;
+  if (replyCount() < 4) lv = Math.min(lv, 1);
+  return lv;
+}
+const BREATH_GAP = [[3500, 6000], [2500, 4500], [1500, 3000], [800, 2000]];
 const breath = { a: null, until: 0, quietSince: 0, busy: false, who: '' };
 function breathOn() { return localStorage.getItem('companion_breath') !== '0'; }
 function breathWho() {
@@ -8289,18 +8306,18 @@ async function breathTick() {
     if (breath.a || breath.busy || Date.now() - breath.quietSince < 1500 || Date.now() < breath.until) return;
     const who = breathWho(); const fv = who && fillerVoice(who); if (!fv) return;
     breath.busy = true;
-    const lv = Math.max(0, Math.min(2, currentMotionLevel() || 0));
+    const lv = breathLevel();
     const list = BREATH_SETS[lv].slice().sort(() => Math.random() - 0.5);
     let url = null;
     for (const t of list) { url = await fillerUrl(fv.voiceId, fv.modelId, t, false).catch(() => null); if (url) break; }
     if (!url) url = await fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => null);
     breath.busy = false;
     if (!url || someoneSpeaking() || !breath.quietSince) return;
-    const a = new Audio(url); a.volume = 0.35;
+    const a = new Audio(url); a.volume = lv === 0 ? 0.3 : 0.35;
     routeAudio(a, 'filler', who, '[whispers]');   // geflüstert = ganz nah am Ohr
     try { (a.__gains || []).forEach(([node, v]) => { node.gain.value = v * 0.45; }); } catch (e) {}
     breath.a = a; breath.who = who;
-    a.onended = a.onerror = () => { if (breath.a === a) breath.a = null; breath.until = Date.now() + 1200 + Math.random() * 2500; };
+    a.onended = a.onerror = () => { if (breath.a === a) breath.a = null; const g = BREATH_GAP[lv] || BREATH_GAP[0]; breath.until = Date.now() + g[0] + Math.random() * (g[1] - g[0]); };
     a.play().catch(() => { if (breath.a === a) breath.a = null; });
   } catch (e) { breath.busy = false; }
 }
@@ -18371,9 +18388,12 @@ function freedomBlock() {
 }
 
 function absentBlock() {
-  const a = absentFigureNames();
-  if (!a.length) return '';
-  return `\n\nNICHT ANWESEND: ${a.join(', ')} ${a.length === 1 ? 'kommt' : 'kommen'} in den Beschreibungen vor, ${a.length === 1 ? 'ist' : 'sind'} aber heute NICHT dabei. ${a.length === 1 ? 'Sie spricht' : 'Sie sprechen'} nicht, ${a.length === 1 ? 'handelt' : 'handeln'} nicht und ${a.length === 1 ? 'taucht' : 'tauchen'} nicht auf - höchstens als Erinnerung oder Gedanke erwähnt.`;
+  // 4.23: Wer die Szene verlassen hat, spricht nicht mehr - das Modell schrieb sonst weiter ihre Zeilen (sie flogen dann raus)
+  const left = (typeof conductor !== 'undefined' && conductor.conv === convId ? conductor.gone : []).filter(n => !characters.some(c => c.name === n));
+  const leftTxt = left.length ? `\n\nGEGANGEN: ${left.join(', ')} ${left.length === 1 ? 'hat' : 'haben'} die Szene verlassen und ${left.length === 1 ? 'ist' : 'sind'} NICHT mehr da - keine Zeilen, keine Handlungen mehr für ${left.length === 1 ? 'sie' : 'sie'}, auch nicht „von hinten" oder aus dem Dunkeln. Höchstens erwähnen, dass ${left.length === 1 ? 'sie' : 'sie'} gegangen ${left.length === 1 ? 'ist' : 'sind'}.` : '';
+  const a = absentFigureNames().filter(n => !left.includes(n));
+  if (!a.length) return leftTxt;
+  return `\n\nNICHT ANWESEND: ${a.join(', ')} ${a.length === 1 ? 'kommt' : 'kommen'} in den Beschreibungen vor, ${a.length === 1 ? 'ist' : 'sind'} aber heute NICHT dabei. ${a.length === 1 ? 'Sie spricht' : 'Sie sprechen'} nicht, ${a.length === 1 ? 'handelt' : 'handeln'} nicht und ${a.length === 1 ? 'taucht' : 'tauchen'} nicht auf - höchstens als Erinnerung oder Gedanke erwähnt.` + leftTxt;
 }
 
 function buildCastBlock() {
@@ -23418,7 +23438,7 @@ function offerAbsentFigure(name) {
 // Holt passende Figuren dazu, schickt andere hinaus - nach Tils Wünschen und dem Verlauf. Ausdrückliche Wünsche
 // („hol Fenja dazu", „ohne Emma", „allein mit Zita") gelten sofort; sonst entscheidet er im Hintergrund nach einer
 // Antwort, und die Änderung gilt ab der nächsten. Neue Figuren sprechen mit ihrer eigenen Stimme.
-const conductor = { lastChangeN: -99, pending: null, exits: [], note: '', noteN: -1, busy: false };
+const conductor = { lastChangeN: -99, pending: null, exits: [], note: '', noteN: -1, busy: false, newbies: [], gone: [], conv: -1 };
 function conductorOn() { return localStorage.getItem('companion_conductor') === '1'; }
 function conductorMax() { return Math.max(1, Math.min(4, parseInt(localStorage.getItem('companion_conductorMax') || '3', 10) || 3)); }
 function aiCast() { return characters.filter(c => !c.isUser && !c.isNarrator); }
@@ -23426,6 +23446,8 @@ function replyCount() { return (typeof history !== 'undefined' ? history : []).f
 function conductorPool() { const inIds = new Set(characters.map(c => c.figureId)); return surprisePool().filter(x => !inIds.has(x.f.id)); }
 function conductorEnter(f, why) {
   const v = latestVersion(f); addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) {}
+  // 4.23: bis sie wirklich gesprochen hat, wird ihr Auftritt bei jeder Antwort wiederholt (höchstens 3-mal)
+  conductor.newbies = (conductor.newbies || []).filter(x => x.name !== v.name).concat([{ name: v.name, startN: replyCount(), tries: 0 }]);
   conductor.note += `\nAUFTRITT: ${v.name} kommt JETZT dazu${why ? ' (' + why + ')' : ''} - sie tritt in dieser Antwort auf, in ihrer Art, mit ihrer eigenen Stimme; die anderen reagieren darauf (überrascht, erfreut, eifersüchtig - je nach Charakter und Beziehung).`;
   conductor.lastChangeN = replyCount(); logEvent('msg', { role: 'system', text: `🎼 Dirigent: ${v.name} kommt dazu${why ? ' - ' + why : ''}` }); showToast(`🎼 ${v.name.split(' ')[0]} kommt dazu`);
 }
@@ -23438,8 +23460,20 @@ function conductorExit(c, why) {
 // vor jeder Antwort: Abgänge der letzten Antwort vollziehen, ausdrückliche Wünsche, sonst vorbereitete Entscheidung
 function conductorBefore(userText) {
   try { cpBefore(userText); } catch (e) {}
-  if (conductor.exits.length) { const gone = conductor.exits.slice(); conductor.exits = []; characters = characters.filter(c => !gone.includes(c.figureId)); saveCharacters(); refreshCastViews(); }
+  if (conductor.conv !== convId) { conductor.conv = convId; conductor.gone = []; conductor.newbies = []; }
+  if (conductor.exits.length) {
+    const gone = conductor.exits.slice(); conductor.exits = [];
+    characters.filter(c => gone.includes(c.figureId)).forEach(c => { if (!conductor.gone.includes(c.name)) conductor.gone.push(c.name); });
+    characters = characters.filter(c => !gone.includes(c.figureId)); saveCharacters(); refreshCastViews();
+  }
   conductor.note = conductor.__keep || ''; conductor.__keep = '';
+  // 4.23: Wer zurückkam, ist nicht mehr „gegangen"; wer neu ist und noch nichts gesagt hat, wird erneut aufgerufen
+  try {
+    conductor.gone = conductor.gone.filter(n => !characters.some(c => c.name === n));
+    const spoke = (name, fromN) => { const first = name.split(' ')[0].toLowerCase(); return history.filter(m => m.role === 'assistant').slice(fromN).some(m => String(m.content || '').split('\n').some(l => { const k = l.replace(/^[\s*_]+/, '').toLowerCase(); return k.startsWith(first) && k.indexOf(':') > 0 && k.indexOf(':') <= first.length + 30; })); };
+    conductor.newbies = (conductor.newbies || []).filter(x => characters.some(c => c.name === x.name) && !spoke(x.name, x.startN) && x.tries < 3);
+    conductor.newbies.forEach(x => { x.tries++; conductor.note += `\nNEU DABEI: ${x.name} ist gerade dazugekommen und hat noch NICHTS gesagt - sie spricht in dieser Antwort unbedingt (eigene Zeile mit ihrem Namen), stellt sich in ihrer Art vor, und die anderen begrüßen sie.`; });
+  } catch (e) {}
   if (hostActive()) { return hostBefore(userText).catch(() => {}); }   // im Salon mischt die Gastgeberin, nicht der Dirigent
   const t = String(userText || '').toLowerCase(); const pool = surprisePool();
   const firstOf = x => x.v.name.split(' ')[0].toLowerCase(), esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
