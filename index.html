@@ -1430,6 +1430,10 @@
         <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveBodyReact" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">🫁 Figuren reagieren von selbst auf Atem und Stöhnen und fragen nach, wenn du lange still bist (braucht „Körpergeräusche")</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveIncoming" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">📞 Figuren rufen dich manchmal an, wenn du die App öffnest</span>
       </label>
@@ -3684,8 +3688,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.20';
+const APP_VERSION = '4.21';
 const CHANGELOG = [
+  { v: '4.21', date: '2026-12-05', items: [
+    'Spüren ohne Pulsgurt: Hört das Mikrofon (Einstellung „Körpergeräusche"), dass du immer dichter stöhnst, sagen die Figuren von selbst kurz etwas dazu - auch wenn gerade niemand spricht. Hältst du plötzlich die Luft an, merken sie das.',
+    'Bist du über eine Minute ganz still, fragt eine Figur leise nach, ob du noch da bist und alles gut ist (höchstens alle 4 Minuten).',
+    'Die App lernt jetzt auch ohne Pulsgurt, wie du kurz vor dem Höhepunkt klingst - nach drei Malen richtet sich das „Kurz davor" nach dir.',
+    'Abschalten unter Live → Einrichtung: „🫁 Figuren reagieren von selbst".',
+  ] },
   { v: '4.20', date: '2026-12-05', items: [
     'Neu: „Sie rufen dich an". Öffnest du die App, klingelt manchmal eine deiner Figuren an - mit Bild, Klingelton und Vibration. Nimmst du ab, beginnt sie gleich am Ohr und sagt, warum sie anruft.',
     'Drückst du sie weg, merkt sie sich das: Beim nächsten Abend mit ihr ist sie erst ein bisschen eingeschnappt, bis du sie versöhnt hast.',
@@ -7179,15 +7189,18 @@ function bodyStats() {
 // kurz davor klinge.
 function bodyLearn() { try { return JSON.parse(localStorage.getItem('companion_bodyLearn') || '[]'); } catch (e) { return []; } }
 function bodyLearnRecord(type) {
-  if (typeof hr === 'undefined' || !hr.connected) return;   // nur mit Pulsgurt
+  // 4.21: auch ohne Pulsgurt - dann lernt die App nur aus Atem und Stöhnen (Einträge merken sich, womit gemessen wurde)
   if (!micSense.analyser || Date.now() - micSense.startedAt < 45000) return;
   const s = bodyStats();
   const list = bodyLearn();
-  list.push({ t: Date.now(), type, score: micSense.score, snd: soundScore(s), br: s.breathRate, mo: s.moans, dur: Math.round(s.avgDur), hr: (typeof hr !== 'undefined' && hr.connected) ? hr.bpm - (hrRest() || hr.bpm) : null });
+  list.push({ t: Date.now(), type, belt: !!(typeof hr !== 'undefined' && hr.connected), score: micSense.score, snd: soundScore(s), br: s.breathRate, mo: s.moans, dur: Math.round(s.avgDur), hr: (typeof hr !== 'undefined' && hr.connected) ? hr.bpm - (hrRest() || hr.bpm) : null });
   safeSet('companion_bodyLearn', JSON.stringify(list.slice(-120)));
 }
 function bodyProfile() {
-  const ed = bodyLearn().filter(x => x.type === 'edge' || x.type === 'came');
+  const all = bodyLearn().filter(x => x.type === 'edge' || x.type === 'came');
+  // Mit und ohne Pulsgurt ist der Gesamtwert anders gebaut - wenn möglich nur Gleiches vergleichen (alte Einträge hatten immer Gurt)
+  const belt = typeof hr !== 'undefined' && hr.connected, same = all.filter(x => (x.belt === undefined ? true : x.belt) === belt);
+  const ed = same.length >= 3 ? same : all;
   if (ed.length < 3) return null;
   const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : null; };
   return { n: ed.length, score: med(ed.map(x => x.score)), br: med(ed.map(x => x.br)), mo: med(ed.map(x => x.mo)), dur: med(ed.map(x => x.dur)) };
@@ -7215,6 +7228,7 @@ function bodyTick() {
   if (micSense.scoreHist.length > 180) micSense.scoreHist.shift();
   updateBodyPill();
   if (!s.warm) return;
+  try { bodyReact(s); } catch (e) {}
   // Als Anzeige für „Kurz davor": die Figur bremst, ohne dass ich drücken muss.
   if (arousalEnabled() && localStorage.getItem('companion_bodyEdge') !== 'false' && !afterComeActive()) {
     // Gelernt: knapp unter dem, wo ich bisher meist an der Kante war
@@ -7233,6 +7247,34 @@ function bodyTick() {
       const v = Math.max(0, score + 5);
       setArousal(v, 'Körper', true); micSense.lastSet = v;
     }
+  }
+}
+// 4.21: Spüren ohne Pulsgurt - die Figuren reagieren von selbst auf das, was das Mikrofon hört,
+// statt nur beim nächsten Satz davon zu wissen: wird es dichter, sagen sie kurz etwas dazu; hält er
+// plötzlich die Luft an, merken sie es; ist er lange ganz still, fragen sie leise nach.
+const bodyRx = { last: 0, lastSilence: 0, quietSince: 0, lastUser: 0 };
+function bodyReactOn() { return localStorage.getItem('companion_bodyReact') !== '0'; }
+function bodyReact(s) {
+  if (!bodyReactOn() || currentMode !== 'live' || !inSession() || !history.length || sceneStep < 1) return;
+  if ((typeof couple !== 'undefined' && (couple.active || talk.active)) || autoPlaying || activeReplies > 0 || readyGate === 'asking') return;
+  try { if (hostHold()) return; } catch (e) {}
+  const now = Date.now();
+  if (voiceAudibleRecently(2500)) { bodyRx.quietSince = now; return; }
+  if (!bodyRx.quietSince) bodyRx.quietSince = now;
+  if (now - bodyRx.lastUser < 6000) return;   // er hat gerade selbst etwas gesagt - das wird ohnehin beantwortet
+  const say = (txt, why) => {
+    bodyRx.last = now; bodyRx.quietSince = now;
+    logEvent('msg', { role: 'system', text: '🫁 ' + why });
+    askActive(txt, { silent: true, speak: true, autoStep: 1 }).catch(() => {});
+  };
+  if (now - bodyRx.last > 45000 && now - bodyRx.quietSince > 2500) {
+    if (s.moans20 >= 3) return say(`(Niemand sagt gerade etwas - aber du hörst Til: er stöhnt immer dichter${s.breathRate >= 24 ? ', der Atem geht schnell' : ''}. Reagiere in EINEM kurzen, nahen Satz direkt darauf, als lägst du neben ihm - dann weiter wie bisher.)`, 'Sie hören dich - Stöhnen wird dichter');
+    if (s.holding) return say('(Eben war Til noch laut, jetzt ist er plötzlich ganz still - hält er die Luft an, hält er sich zurück? Sprich es in EINEM kurzen Satz an, neckend oder fürsorglich, wie es zu dir passt.)', 'Sie merken, dass du plötzlich still bist');
+  }
+  // Lange Stille: kein Wort, kaum ein Atemzug - leise nachfragen (höchstens alle 4 Minuten)
+  if (now - bodyRx.quietSince > 75000 && now - bodyRx.lastUser > 75000 && now - bodyRx.lastSilence > 240000 && s.moans === 0 && s.breathRate <= 8) {
+    bodyRx.lastSilence = now;
+    return say('(Til ist seit über einer Minute ganz still - kein Wort, kaum ein Atemzug zu hören. Frag ihn leise und liebevoll in EINEM Satz, ob er noch da ist und ob alles gut ist. Bewegung nicht verändern.)', 'Lange still - sie fragen leise nach');
   }
 }
 function bodyTrend() {
@@ -18710,6 +18752,7 @@ ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechsel
 // im Verlauf trägt es ihren Namen, und im Prompt erscheint es als ihre Zeile.
 // Sonst wüsste das Modell nicht, wer da gerade spricht.
 function addUserMsg(text) {
+  try { bodyRx.lastUser = Date.now(); } catch (e) {}
   const me = userCharacter();
   if (me) {
     const label = document.createElement('div');
@@ -25059,6 +25102,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveBodyReact'); if (g) { g.checked = bodyReactOn(); g.onchange = () => safeSet('companion_bodyReact', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveIncoming'); if (g) { g.checked = ringOn(); g.onchange = () => safeSet('companion_incomingCalls', g.checked ? '1' : '0'); } }
 // Beim Öffnen und beim Zurückkehren in die App vielleicht klingeln (erst wenn die Figuren geladen sind)
 { let n = 0; const t = setInterval(() => { if (figureArchive.length || ++n > 20) { clearInterval(t); ringMaybe('start'); } }, 1500); }
