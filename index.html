@@ -3664,8 +3664,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.08';
+const APP_VERSION = '4.09';
 const CHANGELOG = [
+  { v: '4.09', date: '2026-12-05', items: [
+    'Weniger Warten: Die Antwort kommt jetzt Stück für Stück von Venice. Sobald der erste Satz der ersten Figur fertig ist, spricht sie ihn schon, während der Rest noch geschrieben wird. Im Protokoll steht dann „Vorlauf: erster Satz spricht … s nach dem Start". Beginnt die Antwort mit Erzähltext oder einem Bewegungsmarker, läuft es wie bisher.',
+  ] },
   { v: '4.08', date: '2026-12-05', items: [
     'Die „Günstigen Stimmen" von Venice sind entfernt (Menüpunkt 🗣 und Zuordnung zu Figuren). Alle Figuren sprechen wieder über ElevenLabs.',
   ] },
@@ -10801,8 +10804,9 @@ function isVerbatimRepeat(text) {
     });
 }
 
-async function generateWithoutRepeat(provider, buildPrompt, maxTokens) {
-  const first = (await callProvider(provider, buildPrompt(false), null, creativeTemperature(), maxTokens, { persona: true, task: 'chat' })).trim();
+async function generateWithoutRepeat(provider, buildPrompt, maxTokens, onDelta) {
+  // 4.09: nur der erste Versuch wird gestreamt (Wiederholungen sind selten)
+  const first = (await callProvider(provider, buildPrompt(false), null, creativeTemperature(), maxTokens, Object.assign({ persona: true, task: 'chat' }, onDelta ? { onDelta } : {}))).trim();
   if (isGarbled(first)) {
     // Entgleist: noch einmal, etwas kühler - entgleiste Antworten kommen fast immer von zu viel „Temperatur".
     logEvent('msg', { role: 'system', text: 'Antwort war teilweise Kauderwelsch - wird neu geschrieben.' });
@@ -11259,7 +11263,7 @@ function noteModelUse(task, asked, answered, ms) {
   u.asked = asked; u.answered = answered; u.n++; u.ms += ms;
   if (changed) logEvent('msg', { role: 'system', text: `🧠 Modell für ${taskLabel(k)}: ${asked}${answered && answered !== asked ? ' (geantwortet hat: ' + answered + ')' : ''} · ${(ms / 1000).toFixed(1)} s` });
 }
-async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs, taskName) {
+async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs, taskName, onDelta) {
   const apiKey = apiKeyFor(apiKeyStorageKey);
   if (!apiKey) throw new Error('Kein API-Schlüssel eingetragen.');
   let model = modelOverride || modelFor(modelStorageKey) || defaultModel;
@@ -11278,7 +11282,9 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
       messages: [{ role: 'system', content: systemPrompt }, ...toApiMessages(messages || history, 'openai')],
       max_tokens: maxTokens || 800,
       temperature: temperature ?? 1,
-      ...(extraBody || {})
+      ...(extraBody || {}),
+      // 4.09: Mit onDelta kommt die Antwort Stück für Stück - der erste Satz kann schon gesprochen werden
+      ...(onDelta ? { stream: true } : {})
     })
   });
   if (!res.ok) {
@@ -11287,11 +11293,13 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     if (next && [400, 404, 410, 422].includes(res.status) && /model|not found|unknown|does not exist|retired|deprecat|invalid/i.test(errText)) {
       veniceSwapped[model] = next;
       logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ab jetzt ${next}.` });
-      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, next, timeoutMs, taskName);
+      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
     }
     throw new Error(`${res.status}: ${errText}`);
   }
-  const data = await res.json();
+  const data = (onDelta && res.body && /event-stream/i.test(res.headers.get('content-type') || ''))
+    ? await readChatStream(res, onDelta)
+    : await res.json();
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
   try { noteModelUse(taskName, model, data.model || '', Date.now() - t0); } catch (e) {}
 
@@ -11324,6 +11332,40 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     throw err;
   }
   return content;
+}
+
+function streamReplyOn() { return localStorage.getItem('companion_streamReply') !== 'false'; }
+// 4.09: Gestreamte Antwort lesen (Server-Sent Events). onDelta bekommt den bisherigen Text ohne Denk-Teil.
+// Ergebnis hat dieselbe Form wie die normale Antwort, damit alles danach gleich bleibt.
+async function readChatStream(res, onDelta) {
+  const rd = res.body.getReader(), dec = new TextDecoder();
+  let buf = '', content = '', finish = null, model = '';
+  const visible = t => /<think>(?![\s\S]*<\/think>)/.test(t) ? '' : t.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^\s+/, '');
+  for (;;) {
+    let idle;
+    const step = await Promise.race([rd.read(), new Promise(r => { idle = setTimeout(() => r({ stalled: true }), 30000); })]);
+    clearTimeout(idle);
+    if (step.stalled) { try { rd.cancel(); } catch (e) {} throw new Error('Die Antwort kam ins Stocken (30 s ohne Daten) - abgebrochen.'); }
+    if (step.done) break;
+    buf += dec.decode(step.value, { stream: true });
+    let k;
+    while ((k = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+      if (!line.startsWith('data:')) continue;
+      const d = line.slice(5).trim();
+      if (!d || d === '[DONE]') continue;
+      let j; try { j = JSON.parse(d); } catch (e) { continue; }
+      if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+      if (j.model) model = j.model;
+      const c = j.choices && j.choices[0];
+      if (!c) continue;
+      let t = c.delta && c.delta.content;
+      if (Array.isArray(t)) t = t.map(x => (x && x.text) || '').join('');
+      if (t) { content += t; try { onDelta(visible(content)); } catch (e) {} }
+      if (c.finish_reason) finish = c.finish_reason;
+    }
+  }
+  return { model, choices: [{ message: { content: content.replace(/<think>[\s\S]*?<\/think>/g, '') }, finish_reason: finish }] };
 }
 
 // Routes to whichever provider is currently selected. `opts.persona` marks the
@@ -11445,7 +11487,7 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     if (els.veniceOwnPromptOnly.checked) veniceParams.include_venice_system_prompt = false;
     const veniceExtra = { venice_parameters: veniceParams };
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
-      'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat');
+      'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat', (opts && opts.onDelta) || null);
   }
 }
 
@@ -18673,16 +18715,65 @@ async function askEnsemble(userText, options) {
 
   setThinking('Antwort wird geschrieben');
   if (!(options && options.silent) && !queueMode && !softCut) startFillers(generation);
+  // 4.09: Vorlauf - die Antwort kommt Stück für Stück. Sobald der erste Satz der ersten Figur
+  // fertig ist, wird er schon gesprochen, während der Rest noch geschrieben wird.
+  // Nur im einfachen Fall: erste Zeile „Name: Satz", ohne Erzähltext (*…*) und ohne Bewegungsmarker davor.
+  const early = { on: streamReplyOn() && !queueMode && !silent && !isMuted && !(options && options.image), started: false, dead: false, matched: false, role: '', text: '', playP: null };
+  const earlyCast = characters.filter(c => !c.isUser && !c.isNarrator).map(c => c.name);
+  const earlyCheck = (txt) => {
+    if (!early.on || early.started || early.dead) return;
+    if (chainEpoch !== myEpoch) { early.dead = true; return; }
+    const t = String(txt || '');
+    const nl = t.indexOf('\n');
+    const line = (nl >= 0 ? t.slice(0, nl) : t).trim();
+    if (!line) { if (nl >= 0 && t.trim()) early.dead = true; return; }
+    const m = line.match(/^([^:*\n<(\[]{1,24}):\s*(.*)$/);
+    if (!m) { if (nl >= 0 || line.length > 26 || /^[*<\[(]/.test(line)) early.dead = true; return; }
+    const role = matchSpeakerName(m[1].trim(), earlyCast);
+    if (!role) { early.dead = true; return; }
+    const body = m[2] + (nl >= 0 ? '\n' : '');
+    if (/^\s*[(*<]/.test(body)) { early.dead = true; return; }
+    // Ganze Sätze vom Anfang, bis mindestens 14 Buchstaben zusammen sind; danach muss schon etwas folgen
+    const re = /[^.!?…*<\n]+[.!?…]+["“”»«)]*(?=\s)/y; let sent = '', mm;
+    re.lastIndex = 0;
+    while ((mm = re.exec(body))) { sent += mm[0]; if (stripAudioTags(sent).replace(/[^\p{L}]/gu, '').length >= 14) break; const ws = body.slice(re.lastIndex).match(/^\s+/); if (!ws) break; sent += ws[0]; re.lastIndex += ws[0].length; }
+    if (!sent || stripAudioTags(sent).replace(/[^\p{L}]/gu, '').length < 14) { if (nl >= 0 || /[*<]/.test(body.slice(0, 160)) || body.length > 220) early.dead = true; return; }
+    early.started = true; early.role = role; early.text = sent.trim();
+    early.playP = (async () => {
+      try {
+        if (softCut) {
+          const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
+          generation = playbackGeneration;
+          logEvent('msg', { role: 'system', text: 'Erster Satz steht - die vorige Stimme hört jetzt auf.' });
+        }
+        const gen = generation;
+        const pr = prepareSpeech(early.text, role, false, { stream: true, whisper: false, level: voiceFollowsMotion() ? (holdNow ? 0 : currentMotionLevel()) : null, previous: '', next: '' });
+        await settleFillers(); try { wishOnReplyStart(); } catch (e) {}
+        if (playbackGeneration !== gen || chainEpoch !== myEpoch) return;
+        noteSpeaker(role); window.__speechTick = Date.now();
+        await pr.play(() => {
+          window.__speechTick = Date.now();
+          logEvent('msg', { role: 'system', text: `Vorlauf: erster Satz spricht ${((Date.now() - myStartAt) / 1000).toFixed(1)} s nach dem Start, der Rest wird noch geschrieben.` });
+        });
+      } catch (e) {}
+    })();
+  };
   try {
     let replyText = await generateWithoutRepeat(
       provider,
       (isRetry) => buildEnsemblePrompt(options && options.autoStep, isRetry, !!(options && options.image)),
       // Zu einem Foto wird ausführlicher geantwortet - das Budget zieht mit.
-      options && options.image ? Math.round(replyTokenBudget() * 2.2) : replyTokenBudget()
+      options && options.image ? Math.round(replyTokenBudget() * 2.2) : replyTokenBudget(),
+      early.on ? earlyCheck : null
     );
     // Superseded while the model was thinking: drop this answer entirely rather
     // than adding it to a conversation that has already moved on.
-    if (chainEpoch !== myEpoch) { setThinking(''); return false; }
+    if (chainEpoch !== myEpoch) {
+      setThinking('');
+      // Der Vorlauf-Satz gehört zu einer überholten Antwort - nicht weitersprechen lassen
+      if (early.started && playbackGeneration === generation) { const e = chainEpoch; interruptPlayback(); chainEpoch = e; }
+      return false;
+    }
     setThinking('');
 
     if (game.running && game.type === 'adventure') {
@@ -18724,7 +18815,7 @@ async function askEnsemble(userText, options) {
       }
       playbackGeneration += 1;
       generation = playbackGeneration;
-    } else if (softCut) {
+    } else if (softCut && !early.started) {
       // Jetzt erst die alte Stimme abschneiden - die neue Antwort steht. chainEpoch bleibt, damit diese Antwort gilt.
       const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
       generation = playbackGeneration;
@@ -18752,6 +18843,21 @@ async function askEnsemble(userText, options) {
       && lines.some(l => resolveVoice(l.role).emotional);
     const pieces = markWhispers(splitSegmentsIntoPieces(lines, anyV3 ? 420 : 220, 90));
     trimLeadingMoves(pieces);
+    // 4.09: Den schon gesprochenen Vorlauf-Satz aus dem ersten Stück dieser Figur herausnehmen
+    if (early.started) {
+      const norm = x => stripAudioTags(String(x || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+      const et = norm(early.text);
+      const k = pieces.findIndex(p => p.role === early.role && norm(p.text).startsWith(et));
+      if (k >= 0) {
+        const raw = pieces[k].text; let cut = 0;
+        for (let n = 1; n <= raw.length; n++) { if (norm(raw.slice(0, n)) === et) cut = n; else if (cut) break; }
+        const rest = raw.slice(cut).replace(/^\s+/, ''), shift = raw.length - rest.length;
+        const cues = (pieces[k].cues || []).map(c => ({ at: Math.max(0, c.at - shift), cue: c.cue }));
+        if (rest && /\p{L}/u.test(stripAudioTags(rest))) { pieces[k].text = rest; pieces[k].cues = cues; }
+        else { pieces.splice(k, 1); if (cues.length && pieces[k]) pieces[k].cues = cues.map(c => ({ at: 0, cue: c.cue })).concat(pieces[k].cues || []); }
+        early.matched = true;
+      } else logEvent('msg', { role: 'system', text: 'Vorlauf-Satz stand in der fertigen Antwort anders - er wurde trotzdem schon gesprochen.' });
+    }
     // 3.94: Die getrennte Bewegungs-KI bekommt einzelne Sätze statt halber Antworten -
     // jeder Satz seine eigene Bewegung, gestartet genau beim Satzanfang.
     const units = [];
@@ -18875,7 +18981,7 @@ async function askEnsemble(userText, options) {
       stream: true,
       whisper: !!(pieces[i] && pieces[i].whisper),
       level: pieceLevel(i),
-      previous: pieces.slice(Math.max(0, i - 2), i).filter(x => x.role === pieces[i].role).map(x => x.text).join(' '),
+      previous: ((i === 0 && early.matched && pieces[0].role === early.role) ? early.text + ' ' : '') + pieces.slice(Math.max(0, i - 2), i).filter(x => x.role === pieces[i].role).map(x => x.text).join(' '),
       next: pieces[i + 1] && pieces[i + 1].role === pieces[i].role ? pieces[i + 1].text : '',
     });
     const prepared = [];
@@ -18890,6 +18996,8 @@ async function askEnsemble(userText, options) {
       return prepared[i];
     };
     prep(0); prep(1);
+    // 4.09: Erst den Vorlauf-Satz zu Ende sprechen lassen - der Rest wird währenddessen vertont
+    if (early.started) await early.playP;
     for (let i = 0; i < pieces.length; i++) {
       if (playbackGeneration !== generation) break; // user pressed stop
       if (i === pieces.length - 1) nearEnd();
@@ -18916,7 +19024,7 @@ async function askEnsemble(userText, options) {
       if (hasDevice2 && motions2) applyMotionItem(2, itemFor(motions2, pieces[i].unitStart));
       const piece = pieces[i];
       let ctl = null;
-      const firstOne = i === 0;
+      const firstOne = i === 0 && !early.started;
       let fillWait = 0, ttsT0 = Date.now();
       if (firstOne) { fillWait = await settleFillers(); wishOnReplyStart(); }
       await current.play((timeline) => {
