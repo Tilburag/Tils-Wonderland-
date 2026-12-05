@@ -1430,6 +1430,10 @@
         <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveCallAwake" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">📞 Im Anruf geht der Bildschirm nicht aus, sondern wird nach 90 s schwarz (wie beim Telefonieren) - so hören sie dich weiter</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveDuelOffer" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">⚔ Figuren schlagen manchmal selbst ein Duell vor (du sagst einfach ja oder nein)</span>
       </label>
@@ -3696,8 +3700,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.24';
+const APP_VERSION = '4.25';
 const CHANGELOG = [
+  { v: '4.25', date: '2026-12-05', items: [
+    'Wie beim Telefonieren: Im Anruf geht der Bildschirm nicht mehr von selbst aus. Nach 90 Sekunden ohne Berührung wird er stattdessen schwarz (fast so sparsam wie aus) - die Figuren hören dich weiter. Antippen weckt ihn wieder.',
+    'Drückst du doch die Seitentaste, läuft der Anruf jetzt über den Hintergrund-Ton weiter, und die eigene Spracherkennung (ElevenLabs) verbindet sich bei einer Trennung auch bei ausgeschaltetem Bildschirm neu. Mit „Android/Google" als Erkennung geht das nicht - Android stoppt sie im Hintergrund.',
+    'Im Protokoll steht jetzt alle 30 s, ob im Hintergrund Mikrofon und Erkennung noch laufen - falls es doch einmal hängt, sieht man, woran.',
+    'Abschalten unter Live → Einrichtung: „📞 Im Anruf geht der Bildschirm nicht aus".',
+  ] },
   { v: '4.24', date: '2026-12-05', items: [
     'Duell aus dem Gespräch: In manchen Abenden schlägt eine Figur von selbst ein Duell vor („Ich gegen Élodie - und du entscheidest"). Sagst du ja, läutet sie es ein und es läuft wie das Duell-Spiel, mit Glocke und Zügen. Sagst du nein, ist es vom Tisch.',
     'Am Ende fragen die beiden, wer gewonnen hat - sag einfach den Namen, keine Kachel nötig. Das gilt jetzt auch im normalen Duell und im Turnier.',
@@ -6852,7 +6862,8 @@ function scribeStop() {
   Object.assign(scribe, { stream: null, ctx: null, node: null, src: null, sentSec: 0, fails: 0, nextTryAt: 0, lastPartial: '' });
 }
 function scribeTick() {
-  if (!callActive || scribe.open || scribe.connecting || document.hidden) return;
+  // 4.25: auch bei ausgeschaltetem Bildschirm neu verbinden - vorher blieb die Erkennung nach einer Trennung bis zum Einschalten stumm
+  if (!callActive || scribe.open || scribe.connecting) return;
   if (Date.now() < scribe.nextTryAt) return;
   scribeStart();
 }
@@ -6919,11 +6930,52 @@ function micTick() {
     try { recognizer.abort(); } catch (e) {}
   }
 }
+// 4.25: Wie bei einem Telefonat - im Anruf geht der Bildschirm nicht mehr von selbst aus (das hielt Android
+// sonst für „App im Hintergrund" und konnte das Mikrofon stoppen). Stattdessen wird er nach 90 s ohne
+// Berührung schwarz; antippen weckt ihn. Drückst du die Seitentaste, läuft es über den Hintergrund-Ton weiter.
+const callAwake = { lock: null, lastTouch: Date.now(), black: null };
+function callAwakeOn() { return localStorage.getItem('companion_callAwake') !== '0'; }
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { callAwake.lastTouch = Date.now(); }, { passive: true, capture: true }));
+function callBlack(on) {
+  if (on && !callAwake.black) {
+    const el = document.createElement('div'); el.id = 'callBlack';
+    el.style.cssText = 'position:fixed; inset:0; z-index:2600; background:#000; display:flex; align-items:flex-end; justify-content:center; padding-bottom:calc(env(safe-area-inset-bottom,0px) + 40px); color:rgba(255,255,255,0.18); font-size:13px;';
+    el.textContent = 'Anruf läuft · antippen zum Aufwecken';
+    el.onclick = () => callBlack(false);
+    document.body.appendChild(el); callAwake.black = el;
+  } else if (!on && callAwake.black) { callAwake.black.remove(); callAwake.black = null; callAwake.lastTouch = Date.now(); }
+}
+setInterval(async () => {
+  try {
+    const want = callAwakeOn() && typeof callActive !== 'undefined' && callActive && !document.hidden;
+    if (want && !callAwake.lock && navigator.wakeLock) {
+      callAwake.lock = 'pending';
+      try { callAwake.lock = await navigator.wakeLock.request('screen'); callAwake.lock.addEventListener('release', () => { callAwake.lock = null; }); } catch (e) { callAwake.lock = null; }
+    } else if (!want && callAwake.lock && callAwake.lock !== 'pending') { try { callAwake.lock.release(); } catch (e) {} callAwake.lock = null; }
+    const padOpen = els.padOverlay && els.padOverlay.style.display !== 'none';
+    if (want && !padOpen && !callAwake.black && Date.now() - callAwake.lastTouch > 90000) callBlack(true);
+    if ((!want || padOpen) && callAwake.black) callBlack(false);
+  } catch (e) {}
+}, 2000);
+// 4.25: Was im Hintergrund los ist, steht im Protokoll (alle 30 s) - so sieht man, woran es hängt, wenn sie nicht mehr hören
+function bgStateLine() {
+  const tr = scribe.stream && scribe.stream.getAudioTracks()[0];
+  return [speechMicMode() === 'scribe' ? `Scribe ${scribe.open ? 'verbunden' : scribe.connecting ? 'verbindet' : 'getrennt'}, Aufnahme ${scribe.ctx ? scribe.ctx.state : '-'}, Mikro ${tr ? (tr.readyState === 'live' ? (tr.muted ? 'vom System stumm' : 'offen') : 'beendet') : '-'}` : `Android-Erkennung ${mic.running ? 'läuft' : 'aus'}`,
+    'Hintergrund-Ton ' + (bgAudio.el && !bgAudio.el.paused ? 'läuft' : 'aus')].join(' · ');
+}
+setInterval(() => {
+  try {
+    if (!document.hidden || typeof callActive === 'undefined' || !callActive) return;
+    if (scribe.ctx && scribe.ctx.state === 'suspended') scribe.ctx.resume().catch(() => {});
+    if (Date.now() - (mic.bgLogAt || 0) > 30000) { mic.bgLogAt = Date.now(); micLog('im Hintergrund: ' + bgStateLine()); }
+  } catch (e) {}
+}, 2000);
 document.addEventListener('visibilitychange', () => {
   if (typeof callActive === 'undefined' || !callActive) return;
-  if (document.hidden) { mic.hiddenAt = Date.now(); micLog('App im Hintergrund / Bildschirm aus'); return; }
+  if (document.hidden) { mic.hiddenAt = Date.now(); mic.bgLogAt = Date.now(); micLog('App im Hintergrund / Bildschirm aus - ' + bgStateLine()); return; }
   const away = mic.hiddenAt ? Math.round((Date.now() - mic.hiddenAt) / 1000) : 0;
   mic.hiddenAt = 0;
+  try { micLog(`wieder sichtbar nach ${away} s - ${bgStateLine()}`); } catch (e) {}
   if (mic.pausedHidden || !mic.running) { mic.pausedHidden = false; micLog(`App wieder sichtbar (nach ${away} s) - hört wieder zu`); clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 500); }
 });
 
@@ -17643,7 +17695,7 @@ function bgNoiseUrl() {
   let last = 0; for (let i = 0; i < n; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; v.setInt16(44 + i * 2, Math.round(last * 40), true); }
   bgAudio.url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); return bgAudio.url;
 }
-function bgSessionActive() { return inSession() && currentMode === 'live' && ((typeof hsp !== 'undefined' && hsp.active) || guidedOn() || autoPlaying || activeReplies > 0); }
+function bgSessionActive() { return inSession() && currentMode === 'live' && ((typeof hsp !== 'undefined' && hsp.active) || guidedOn() || autoPlaying || activeReplies > 0 || (typeof callActive !== 'undefined' && callActive)); }   // 4.25: auch im Anruf - hält die App am Leben, wenn der Bildschirm ausgeht
 function bgAudioTick() {
   const want = bgAudioWanted() && bgSessionActive();
   if (want && !bgAudio.on) {
@@ -25247,6 +25299,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveCallAwake'); if (g) { g.checked = callAwakeOn(); g.onchange = () => safeSet('companion_callAwake', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveDuelOffer'); if (g) { g.checked = duelOfferOn(); g.onchange = () => safeSet('companion_duelOffer', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveTurnImages'); if (g) { g.checked = turnImagesOn(); g.onchange = () => safeSet('companion_turnImages', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveBodyReact'); if (g) { g.checked = bodyReactOn(); g.onchange = () => safeSet('companion_bodyReact', g.checked ? '1' : '0'); } }
