@@ -3671,8 +3671,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.13';
+const APP_VERSION = '4.14';
 const CHANGELOG = [
+  { v: '4.14', date: '2026-12-05', items: [
+    'Zwischenreaktionen: Während eine Figur länger spricht, reagiert ab und zu eine andere leise von ihrem Platz aus - ein „Mhm", Kichern, ein Seufzer oder ein Laut, der zu dem passt, was gerade passiert. Höchstens alle 25 Sekunden, nur mit ElevenLabs-Stimmen und eingeschalteten Lauten. Ein Laut wird einmal erzeugt und dann gespeichert.',
+  ] },
   { v: '4.13', date: '2026-12-05', items: [
     'Vorhang: Die dunkle Fläche „Augen zu" (🌙) zeigt keine Hinweise mehr, nur Warnungen. Im Anruf öffnest und schließt du sie mit der Stimme: „Licht aus" oder „Augen zu" macht dunkel, „Licht an" oder „Augen auf" wieder hell. Als ganzer Satz an die Figuren gemeint („mach das Licht aus und komm her") geht es wie bisher an sie.',
   ] },
@@ -8172,6 +8175,39 @@ async function interludeFiller(pieceText, generation, opts) {
   });
 }
 
+// 4.14: Zwischenreaktion - während eine Figur spricht, reagiert ab und zu eine andere leise von ihrem Platz aus
+// („mhm", Kichern, ein Seufzer, passend zu dem, was gerade passiert). Höchstens alle 25 s, nur mit ElevenLabs.
+const backch = { at: 0 };
+function backchannelOn() { return localStorage.getItem('companion_backchannel') !== '0'; }
+async function backchannel(piece, generation) {
+  try {
+    if (!backchannelOn() || !fillersEnabled() || isMuted) return;
+    if ((localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
+    if (!piece || piece.role === 'narrator' || piece.whisper || String(piece.text || '').length < 70) return;
+    if (introPhase(sceneStep) || Date.now() - backch.at < 25000 || Math.random() > 0.4) return;
+    const others = aiCharacters().filter(c => !c.isNarrator && c.name !== piece.role);
+    if (!others.length) return;
+    const who = others[Math.floor(Math.random() * others.length)];
+    const fv = fillerVoice(who.name); if (!fv) return;
+    backch.at = Date.now();
+    const c = classifyFillerText(piece.text);
+    // Zuhörende machen keine Handlungsgeräusche, sondern reagieren: im Gespräch Mhm/Kichern, sonst Atmen, leises Stöhnen
+    const lv = currentMotionLevel() || 0;
+    const set = c === 'talk' ? (/haha|hihi|\[(lacht|kichert|giggles|laughs)/i.test(piece.text) ? 'talk0' : 'talk' + Math.min(1, lv)) : c === 'climax' ? 'climax' : 'talk2';
+    const list = FILLER_SETS[set].slice().sort(() => Math.random() - 0.5);
+    let url = null;
+    for (const t of list) { url = await fillerUrl(fv.voiceId, fv.modelId, t, false).catch(() => null); if (url) break; }
+    if (!url) url = await fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => null);   // einmal erzeugt, danach gespeichert
+    if (!url) return;
+    await new Promise(r => setTimeout(r, 900 + Math.random() * 1600));
+    if (playbackGeneration !== generation || isMuted) return;
+    const a = new Audio(url); a.volume = 0.55;
+    routeAudio(a, 'filler', who.name, '');
+    try { (a.__gains || []).forEach(([node, v]) => { node.gain.value = v * 0.55; }); } catch (e) {}
+    a.play().catch(() => {});
+    logEvent('msg', { role: 'system', text: `Zwischenreaktion: ${who.name.split(' ')[0]} (${FILLER_LABELS[set] || set}), während ${String(piece.role).split(' ')[0]} spricht.` });
+  } catch (e) {}
+}
 // Was gerade passiert - bewusst grob, Reihenfolge = Vorrang.
 function fillerContext() {
   if (introPhase(sceneStep) || readyHoldActive()) return 'talk';
@@ -19118,6 +19154,7 @@ async function askEnsemble(userText, options) {
         }
         const all = holdNow ? [] : (piece.cues || []).concat(unitCues).sort((a, b) => a.at - b.at);
         if (all.length) ctl = scheduleCues(all, timeline, () => playbackGeneration === generation);
+        backchannel(piece, generation);
       });
       if (ctl) ctl.flush();
       if (i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
