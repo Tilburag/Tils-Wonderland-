@@ -3671,8 +3671,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.12';
+const APP_VERSION = '4.13';
 const CHANGELOG = [
+  { v: '4.13', date: '2026-12-05', items: [
+    'Vorhang: Die dunkle Fläche „Augen zu" (🌙) zeigt keine Hinweise mehr, nur Warnungen. Im Anruf öffnest und schließt du sie mit der Stimme: „Licht aus" oder „Augen zu" macht dunkel, „Licht an" oder „Augen auf" wieder hell. Als ganzer Satz an die Figuren gemeint („mach das Licht aus und komm her") geht es wie bisher an sie.',
+  ] },
   { v: '4.12', date: '2026-12-05', items: [
     'Körper statt Anzeige: Im Live-Gespräch erscheinen nur noch wichtige Hinweise (Fehler, Verbindung, „bereit", Ergebnisse). Kanten, Finale, Tempo und Puls hörst du von den Figuren. Im Protokoll steht weiter alles. Abschaltbar unter Einstellungen → Anzeige → „Ruhiger Gesprächsverlauf".',
   ] },
@@ -5661,6 +5664,8 @@ let lastMsg = null;
 // nirgends. Sie gehen jetzt zusätzlich in einen Streifen am unteren Rand.
 function showToast(text, isWarning) {
   if (!els.toastHost) return;
+  // 4.13: Vorhang (dunkle Fläche „Augen zu") - keine Hinweise, nur Warnungen (die stehen im Protokoll ohnehin)
+  try { if (!isWarning && els.padOverlay && els.padOverlay.style.display !== 'none') { logEvent('msg', { role: 'system', text: 'Hinweis (im Vorhang nicht gezeigt): ' + text }); return; } } catch (e) {}
   const node = document.createElement('div');
   node.className = 'toast' + (isWarning ? ' warn' : '');
   node.textContent = text;
@@ -7487,6 +7492,18 @@ async function handleSpokenTurn(text) {
   else if (callBusy) interruptPlayback(); // spoken over a running reply
   callBusy = true;
   if (!headphoneMode()) stopListening();
+  // 4.13: Vorhang per Stimme - „Licht aus" / „Augen zu" / „Vorhang zu" bzw. „Licht an" / „Vorhang auf"
+  {
+    const v = curtainCommand(text);
+    if (v) {
+      if (v === 'zu') openPad(); else closePad();
+      logEvent('msg', { role: 'system', text: `Vorhang ${v === 'zu' ? 'zu' : 'auf'} (per Stimme): ${text}` });
+      callBusy = false;
+      if (callActive) { clearTimeout(restartTimer); restartTimer = setTimeout(startListening, headphoneMode() ? 120 : 400); }
+      if (softBarge) voiceDuck(false);
+      return;
+    }
+  }
   addUserMsg(text);
   try {
     await askActive(text, bargeIn ? { interrupt: softBarge ? 'soft' : true } : undefined);
@@ -7758,6 +7775,14 @@ function padUpdatePulse() {
   const w = wishWords();
   if (!padDragging) padPlaceDot();
   els.padInfo.textContent = (hr.connected && hr.bpm ? '❤️ ' + hr.bpm + ' · ' : '') + (motionWish.active ? `Wunsch: ${w.sp}, ${w.st}` : padPlaceDot.app ? 'Die App führt - der Punkt zeigt, wo sie gerade ist. Ziehen, um selbst zu wünschen' : 'Punkt ziehen, um Tempo und Hub zu wünschen');
+}
+// Nur kurze Befehle für sich allein - in einem Satz („mach das Licht aus und komm her") geht es an die Figuren
+function curtainCommand(t) {
+  const x = String(t || '').toLowerCase().replace(/[.!?,]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (x.split(' ').length > 4) return '';
+  if (/^(bitte )?(licht aus|augen zu|vorhang zu|bildschirm aus|dunkel)( bitte)?$/.test(x)) return 'zu';
+  if (/^(bitte )?(licht an|vorhang auf|bildschirm an|augen auf)( bitte)?$/.test(x)) return 'auf';
+  return '';
 }
 async function openPad() {
   els.padOverlay.style.display = '';
