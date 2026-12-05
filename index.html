@@ -3667,8 +3667,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.01';
+const APP_VERSION = '4.02';
 const CHANGELOG = [
+  { v: '4.02', date: '2026-12-05', items: [
+    'Sagst du „hol noch jemand dazu" oder „kannst du noch jemand anders reinbringen" (ohne Namen), fragen die Figuren zurück wie unter Freunden: lieber jemand Ruhiges, jemand Härteres oder jemand Verrücktes? Dabei schlagen sie Leute vor, die sie kennen (zum Beispiel vom Lagerfeuer). Deine Antwort - ein Name, „ruhig", „härter", „verrückt" oder „egal" - holt die passende Figur dazu. Vorher rief die Figur selbst jemanden an, dessen Sätze dann verworfen wurden.',
+    'Spracherkennung: Die Namen aller deiner Figuren gehen jetzt als Stichwörter an die Erkennung, nicht nur die der Anfangsbesetzung. Vorher wurde aus „Élodie" zum Beispiel „Melodie", wenn sie erst später dazukam.',
+    'Dazwischenreden mit Kopfhörern: Die Figur verstummt nicht mehr sofort (das gab bis zu 6 Sekunden Stille). Sie wird leiser und redet weiter, bis deine Antwort fertig ist, dann übernimmt die neue Antwort. Sagst du „Stopp", „warte", „halt" oder „Moment", hält sie wie bisher sofort an.',
+    'Rutscht dem Modell ein englisches Bindewort ins Deutsche („while ich …"), wird es ersetzt („während ich …").',
+  ] },
   { v: '4.01', date: '2026-12-05', items: [
     'Figuren-Seite aufgeräumt: Die neun Knöpfe für alle Figuren (aktueller Stand, Aussehen, Galerien, Stimmen, Markenzeichen, Charakter-Karte, Beziehungen, Schärfen, Bewegungsmuster) liegen jetzt eingeklappt unter „🧰 Werkzeuge". Die Figuren stehen dadurch gleich oben.',
     'Live-Bühne: Die Raumkarte sitzt jetzt klein oben neben dem Namen der sprechenden Figur und verdeckt keinen Text mehr.',
@@ -6682,7 +6688,10 @@ async function scribeStart() {
     if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
     // 3.94: Namen der Figuren und meiner als Stichwörter - Scribe hörte „Hoi"/„Nein" statt „Hi Katja"
     if (!scribe.extrasOff) {
-      try { [...new Set((characters || []).flatMap(c => String(c.name || '').split(/\s+/)).filter(w => w.length > 1 && w.length <= 40))].slice(0, 20).forEach(w => q.append('keyterms', w)); } catch (e) {}
+      // 4.02: Auch die Vornamen aller Figuren im Archiv - wer später dazukommt (Dirigent), wird sonst falsch verstanden
+      // („Melodie" statt „Élodie"). Scribe erlaubt bis zu 100 Stichwörter.
+      try { const arch = (typeof figureArchive !== 'undefined' ? figureArchive : []).map(f => { const v = latestVersion(f) || {}; return v.isUser || v.isNarrator ? '' : String(v.name || '').split(/\s+/)[0]; });
+        [...new Set((characters || []).flatMap(c => String(c.name || '').split(/\s+/)).concat(arch).map(w => w.replace(/[<>{}\[\]\\]/g, '')).filter(w => w.length > 1 && w.length <= 40))].slice(0, 60).forEach(w => q.append('keyterms', w)); } catch (e) {}
       q.set('no_verbatim', 'true');
     }
     const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q.toString());
@@ -7218,6 +7227,7 @@ let activeReplies = 0;
 let creditsEmptyAt = 0;   // Venice meldete „Guthaben leer" (402)
 
 function interruptPlayback() {
+  try { voiceDuck.on = false; } catch (e) {}
   chainEpoch += 1;
   playbackGeneration += 1;
   if (typeof stopFillers === 'function') stopFillers(true);
@@ -7366,8 +7376,27 @@ function interimBarge(text) {
   if (words.length < 2 && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
   if (Date.now() - interimBargeAt < 1500) return;
   interimBargeAt = Date.now();
-  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie hält an (noch während du sprichst erkannt): ' + t });
-  interruptPlayback();
+  // 4.02: Sie verstummt nicht mehr sofort - sonst entstanden bis zur neuen Antwort 5-6 s Stille. Sie wird leiser und
+  // redet weiter, bis deine Antwort bereit ist. Nur „Stopp", „warte", „halt", „Moment" halten sie sofort an.
+  if (hardBargeWords(t)) {
+    logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie hält sofort an: ' + t });
+    interruptPlayback();
+    return;
+  }
+  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird leiser und redet weiter, bis die Antwort bereit ist: ' + t });
+  voiceDuck(true);
+  const at = interimBargeAt;
+  setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 9000);   // doch nichts gesagt: wieder lauter
+}
+function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(String(t || '')); }
+// Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
+function voiceDuck(on) {
+  const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null; if (!a) return;
+  const f = on ? 0.3 : 1;
+  if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * f, ctx.currentTime, 0.12); } catch (e) {} }); }
+  else { try { a.volume = f; } catch (e) {} }
+  a.__ducked = !!on;
+  voiceDuck.on = !!on;
 }
 function collectSpoken(text, conf) {
   if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
@@ -7407,13 +7436,17 @@ function flushSpoken() {
 
 async function handleSpokenTurn(text) {
   if (!bargeAllowed() && callVoiceBusy()) { logEvent('msg', { role: 'system', text: 'Nicht geschickt, sie spricht noch (abwechselnd sprechen): ' + text }); return; }
-  const bargeIn = callBusy && headphoneMode();
-  if (callBusy) interruptPlayback(); // spoken over a running reply
+  // 4.02: Mit Kopfhörern läuft ihre Stimme (leiser) weiter, bis deine Antwort fertig ist - askEnsemble schneidet dann ab.
+  // Gilt auch, wenn sie gerade im Selbstlauf spricht (dann ist callBusy noch false).
+  const softBarge = headphoneMode() && bargeAllowed() && !hardBargeWords(text) && callVoiceBusy();
+  const bargeIn = (callBusy && headphoneMode()) || softBarge;
+  if (softBarge) { window.__softBargeTurnAt = Date.now(); voiceDuck(true); }
+  else if (callBusy) interruptPlayback(); // spoken over a running reply
   callBusy = true;
   if (!headphoneMode()) stopListening();
   addUserMsg(text);
   try {
-    await askActive(text, bargeIn ? { interrupt: true } : undefined);
+    await askActive(text, bargeIn ? { interrupt: softBarge ? 'soft' : true } : undefined);
   } finally {
     callBusy = false;
     // A short gap before reopening the microphone: without it the tail of the
@@ -9054,6 +9087,7 @@ function routeAudio(el, kind, role, text) {
     if (role === 'narrator') { wet = 0.4; }
     dry.gain.value = g;
     send.gain.value = wet;
+    el.__gains = [[dry, g], [send, wet]];   // 4.02: zum Leiserdrehen beim Dazwischenreden (voiceDuck)
     let warm = null;
     if (prox === 'close' || P.st === 'oben' || P.st === 'unten') {
       // Nahbesprechung: wärmerer Bass; von oben etwas heller, von unten etwas dumpfer - hilft dem Ohr bei der Höhe
@@ -9111,6 +9145,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
   routeAudio(audio, 'voice', role, whisper ? '[whispers]' : text);
   trackSpeaking(audio);
   currentElevenAudio = audio;
+  if (voiceDuck.on) voiceDuck(true);   // 4.02: auch der nächste Satz der alten Antwort bleibt leise
   return new Promise((resolve) => {
     currentElevenResolve = resolve;
     let begun = false;
@@ -9279,7 +9314,9 @@ function scrubReply(text) {
   let foreign = 0, bare = 0;
   const lines = String(text || '').split(/\n/).map(l => {
     if (isGarbledLine(l)) { logEvent('msg', { role: 'system', text: 'Unverständliche Zeile verworfen: ' + l.slice(0, 80) }); return (l.match(/<<[^>]*>>/g) || []).join(' '); }
-    const cleaned = l.replace(FOREIGN_SCRIPT, () => { foreign++; return ''; }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1');
+    let cleaned = l.replace(FOREIGN_SCRIPT, () => { foreign++; return ''; }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1');
+    // 4.02: einzelne englische Bindewörter mitten im Deutschen („…und ich sauge, while ich …") - nur zwischen zwei deutschen Wörtern
+    if (localStorage.getItem('companion_lang') !== 'en') cleaned = cleaned.replace(/(?<=[a-zäöüß,] )(while|because|maybe|although)(?= (ich|du|er|sie|es|wir|ihr|mein|meine|dein|deine|sein|seine|ihr|ihre|der|die|das|den|dem|ein|eine)\b)/g, (w) => { foreign++; return { while: 'während', because: 'weil', maybe: 'vielleicht', although: 'obwohl' }[w]; });
     const core = cleaned.replace(/<<[^>]*>>/g, '').replace(/\[[^\]]*\]/g, '').replace(/^[^:\n]{1,24}:/, '').trim();
     if (core && !/\p{L}/u.test(core)) { bare++; return (cleaned.match(/<<[^>]*>>/g) || []).join(' '); }
     return cleaned;
@@ -18549,7 +18586,11 @@ async function askEnsemble(userText, options) {
   const myStartAt = Date.now();
   if (userText && !(options && (options.silent || options.autoStep))) window.__lastUserAskAt = myStartAt;
   const queueMode = !(options && options.interrupt) && activeReplies > 0;
-  if (!queueMode) interruptPlayback();
+  // 4.02: weiches Dazwischenreden - die laufende Stimme spricht (leiser) weiter, bis diese Antwort fertig geschrieben ist.
+  // Nur vorbereitete Fortsetzungen werden sofort ungültig (chainEpoch).
+  const softCut = !!(options && options.interrupt === 'soft');
+  if (softCut) { chainEpoch += 1; autoPlaying = false; try { setAutoStatus(false); } catch (e) {} }
+  else if (!queueMode) interruptPlayback();
   const myEpoch = chainEpoch;
   let generation = playbackGeneration;
   const prevPlayback = playbackChain;
@@ -18613,7 +18654,7 @@ async function askEnsemble(userText, options) {
   if (history.length > 24) history = history.slice(-24);
 
   setThinking('Antwort wird geschrieben');
-  if (!(options && options.silent) && !queueMode) startFillers(generation);
+  if (!(options && options.silent) && !queueMode && !softCut) startFillers(generation);
   try {
     let replyText = await generateWithoutRepeat(
       provider,
@@ -18665,6 +18706,11 @@ async function askEnsemble(userText, options) {
       }
       playbackGeneration += 1;
       generation = playbackGeneration;
+    } else if (softCut) {
+      // Jetzt erst die alte Stimme abschneiden - die neue Antwort steht. chainEpoch bleibt, damit diese Antwort gilt.
+      const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
+      generation = playbackGeneration;
+      logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf.' });
     }
     try { updateAmbience(); } catch (e) {}
 
@@ -22907,6 +22953,45 @@ function conductorBefore(userText) {
     if (!inCast && new RegExp(`(hol\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch|die|uns) )*${n}|ruf\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch) )*${n}|${n} (soll|darf|kann) (dazu|mitmachen|kommen|rein)|lass ${n} (dazu|rein|mitmachen)|mit ${n} (dazu|zusammen))`).test(t)) { conductorEnter(x.f, 'auf deinen Wunsch'); acted = true; }
     else if (inCast && new RegExp(`(${n} (soll|kann|darf) (?:(?:jetzt|bitte|mal|wieder) )*(gehen|raus|verschwinden)|schick\\w* (?:(?:mal|doch|bitte|jetzt) )*${n} (weg|raus)|ohne ${n}\\b)`).test(t)) { const c = characters.find(c => c.figureId === x.f.id); if (c) { conductorExit(c, 'auf deinen Wunsch'); acted = true; } }
   });
+  // 4.02: „Hol noch jemand dazu" ohne Namen. Vorher sagte der Dirigent „Besetzung bleibt", die Figur rief selbst jemanden
+  // an, und dessen Zeilen wurden als „abwesend" verworfen. Jetzt in zwei Schritten wie unter Bekannten: Die Figur fragt
+  // zurück (lieber jemand Ruhiges oder Härteres?) und schlägt dabei Leute vor, die sie kennt (Beziehungen, Lagerfeuer).
+  // Deine Antwort darauf holt die passende Figur dazu.
+  const inv = conductor.invite;
+  if (!acted && inv && Date.now() - inv.at < 240000) {
+    const inIds2 = new Set(characters.map(c => c.figureId));
+    const named = inv.cands.concat(pool.filter(x => !inIds2.has(x.f.id))).find(x => firstOf(x).length >= 3 && new RegExp(`(^|[^\\p{L}])${esc(firstOf(x))}($|[^\\p{L}])`, 'u').test(t));
+    let pick = named;
+    const hardW = /(^|[^\p{L}])(hart|härter\w*|harte\w*|streng\w*|dominant\w*|fordernd\w*|gemein\w*|heftig\w*|grob\w*)($|[^\p{L}])/u.test(t);
+    const crazyW = /(^|[^\p{L}])(verrückt\w*|crazy|chaot\w*|durchgeknallt\w*|abgefahren\w*|irre\w*|wild\w*|schräg\w*|ausgeflippt\w*|unberechenbar\w*)($|[^\p{L}])/u.test(t);
+    if (!pick && crazyW) pick = inv.cands.slice().sort((p, q) => p.crazy - q.crazy).pop();
+    if (!pick && !hardW && !crazyW && /(^|[^\p{L}])(ruhig\w*|sanft\w*|zärtlich\w*|zart\w*|liebevoll\w*|weich\w*|langsam\w*|soft)($|[^\p{L}])/u.test(t)) pick = inv.cands.slice().sort((p, q) => p.soft - q.soft).pop();
+    if (!pick && hardW) pick = inv.cands.slice().sort((p, q) => p.dom - q.dom).pop();
+    if (!pick && /(egal|du entscheid|such du|überrasch|irgendwer|irgendwen|beide|die erste|den ersten)/.test(t)) pick = inv.cands[0];
+    if (pick) { conductor.invite = null; conductorEnter(pick.f, 'du hast sie dir ausgesucht'); acted = true; }
+    else if (++inv.turns >= 2) conductor.invite = null;   // nicht ewig nachhaken
+  }
+  if (!acted && /(noch )?(jemand|jemanden|wen|eine|einen|eine andere|einen anderen|noch eine|noch einen)\b[^.?!]{0,30}\b(dazu|rein|herein|hinzu|mit ?rein|mitmachen|ins gespräch|in das gespräch|einladen|anrufen)|(hol|bring|ruf|lad)\w*\b[^.?!]{0,25}\b(jemand|jemanden|wen|noch eine|noch einen|eine freundin|einen freund)|noch jemand anders|jemand anderes? (dazu|rein)/.test(t)) {
+    const inIds = new Set(characters.map(c => c.figureId));
+    const free = pool.filter(x => !inIds.has(x.f.id));
+    if (free.length) {
+      const relOf = x => { for (const c of aiCast()) { try { const r = relGet(c, { name: x.v.name, figureId: x.f.id }); if (r) return c.name.split(' ')[0] + ': ' + relText(r); } catch (e) {} } return ''; };
+      const scored = free.map(x => { let st = {}; try { st = figureStats(x.f) || {}; } catch (e) {} const txt = (figureGist(x.v) + ' ' + (x.v.persona || '') + ' ' + (x.v.core || '')).toLowerCase(); const crazy = (txt.match(/verrückt|chaot|durchgeknallt|exzentr|unberechenbar|verspielt|wild|schräg|abgedreht|überdreht|impulsiv|frech|spontan/g) || []).length; return { f: x.f, v: x.v, rel: relOf(x), dom: +st.dom || 50, soft: +st.soft || 50, crazy }; });
+      const known = scored.filter(x => x.rel).sort(() => Math.random() - 0.5);
+      const rest = scored.filter(x => !x.rel).sort(() => Math.random() - 0.5);
+      // je eine eher ruhige und eine eher harte Wahl, bekannte Figuren zuerst
+      const list = known.concat(rest);
+      const soft = list.slice().sort((p, q) => (q.soft - q.dom) - (p.soft - p.dom))[0];
+      const hard = list.filter(x => x !== soft).sort((p, q) => (q.dom - q.soft) - (p.dom - p.soft))[0];
+      const crazy = list.filter(x => x !== soft && x !== hard).sort((p, q) => q.crazy - p.crazy)[0];
+      const cands = [soft, hard, crazy].filter(Boolean);
+      conductor.invite = { at: Date.now(), turns: 0, cands };
+      const line = x => `${x.v.name} (${figureGist(x.v).slice(0, 90)}${x.rel ? '; ' + x.rel.slice(0, 80) : '; kennt ihr nur flüchtig'})`;
+      conductor.note += `\nTIL MÖCHTE NOCH JEMANDEN DABEIHABEN: Holt noch NIEMANDEN dazu und lasst niemanden auftreten oder anrufen. Fragt Til erst wie unter Freunden zurück, worauf er Lust hat - lieber jemand Ruhiges, Zärtliches, jemand Härteres, Strengeres oder jemand Verrücktes, Unberechenbares - und schlagt dabei Leute vor, die ihr kennt, mit einem Satz, warum sie passen würden (necken, schwärmen, lästern erlaubt). Eher ruhig: ${line(soft)}.${hard ? ` Eher hart: ${line(hard)}.` : ''}${crazy ? ` Eher verrückt: ${line(crazy)}.` : ''} Seine Antwort holt die Person dann dazu.`;
+      logEvent('msg', { role: 'system', text: '🎼 Einladung: Figuren fragen zurück und schlagen vor - ' + cands.map(x => x.v.name + (x.rel ? ' (kennt man)' : '')).join(', ') });
+      acted = true;
+    }
+  }
   const alone = t.match(/allein (?:mit|zu zweit mit) ([a-zäöüß]+)/);
   if (alone) { const x = pool.find(y => firstOf(y) === alone[1]); if (x) { if (!characters.some(c => c.figureId === x.f.id)) conductorEnter(x.f, 'du willst mit ihr allein sein'); aiCast().filter(c => c.figureId !== x.f.id).forEach(c => conductorExit(c, 'du willst mit ' + x.v.name.split(' ')[0] + ' allein sein')); acted = true; } }
   if (acted) { conductor.pending = null; return; }
@@ -22919,6 +23004,7 @@ function conductorBlock() { return conductor.note ? '\n\nBESETZUNG ÄNDERT SICH 
 // nach einer Antwort im Hintergrund überlegen, ob jemand dazukommen oder gehen sollte
 async function conductorAfterReply() {
   if (!conductorOn() || conductor.busy || currentMode !== 'live') return;
+  if (conductor.invite && Date.now() - conductor.invite.at < 240000) return;   // 4.02: Til sucht gerade selbst aus
   const n = replyCount(); if (n < 3 || n - conductor.lastChangeN < 4) return;
   conductor.busy = true;
   try {
