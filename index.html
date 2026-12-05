@@ -3700,8 +3700,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.27';
+const APP_VERSION = '4.28';
 const CHANGELOG = [
+  { v: '4.28', date: '2026-12-05', items: [
+    'Ob du gekommen bist, sagst nur du: Die Figuren dürfen jetzt nicht mehr selbst beschließen, dass es vorbei ist („komplett leer", „ich milch dich aus", „ab ins Bett"), solange du es nicht ausdrücklich gesagt hast. Sagst du „mach weiter", „nicht aufhören" oder „bring mich zum Kommen", bleiben sie dran.',
+    'Zerlegt die Spracherkennung einen Namen („El na Vance" statt „Elena Vance"), erkennt die App die Figur beim Dazuholen jetzt trotzdem.',
+    '„Nicht aufhören" hielt das Gerät an, weil das Wort „aufhören" darin steckt. Jetzt zählen „nicht aufhören", „hör nicht auf" und „ohne Pause" nicht mehr als Stopp.',
+  ] },
   { v: '4.27', date: '2026-12-05', items: [
     '„Härter" wirkt jetzt wirklich: Bisher wurde das Gerät dabei nur ein Drittel schneller (z. B. 18 → 24 Hübe pro Minute), und - schlimmer - die App merkte sich das gerade laufende, langsame Tempo als deinen Wunsch. Die Figuren bekamen dann minutenlang „Til wünscht: sehr langsam" vorgegeben, egal wie oft du „härter" gesagt hast.',
     'Rufst du eine Figur, die gerade nicht dabei ist („Felurian rein"), kommt sie jetzt wirklich dazu und spricht mit ihrer Stimme. Vorher schrieb das Modell ihre Zeilen, die App verwarf sie alle als „nicht in der Besetzung" - und du hast nichts von ihr gehört.',
@@ -18492,7 +18497,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${climaxRuleBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -18975,7 +18980,9 @@ if (els.thinkingCancel) {
 // Antwort der Figur verfeinert es danach.
 function quickTempoWish(text) {
   const t = ' ' + String(text || '').toLowerCase() + ' ';
-  if (/\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören|pause)\b/.test(t)) return 'stop';
+  // 4.28: „nicht aufhören", „hör nicht auf", „ohne Pause" sind das Gegenteil von Stopp - vorher hielt „aufhören" das Gerät an
+  const keepOn = /\b(nicht (mehr )?(auf)?hören|hör (bloß |bitte |jetzt )?nicht auf|nicht stopp\w*|kein(e)? (stopp|pause)|ohne (stopp|pause)|nicht anhalten|nicht abbrechen)\b/.test(t);
+  if (!keepOn && /\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören|pause)\b/.test(t)) return 'stop';
   if (/\b(nicht so schnell|nicht so hart|nicht so fest|weniger hart|langsamer|ruhiger|sanfter|gemächlicher|weniger tempo|mach langsam|ganz langsam)\b/.test(t)) return 'slower';
   // 4.27: „härter" ist mehr als ein bisschen schneller - eigener Wunsch mit größerem Schritt und längeren Zügen
   if (/\b(härter|hart|fester|heftiger|kräftiger|wilder|grober|gröber)\b/.test(t) && !/\b(nicht (so )?(hart|fest)|weniger hart)\b/.test(t)) return 'harder';
@@ -19019,6 +19026,15 @@ function applyQuickTempo(wish) {
 function spaceBlock() {
   if (!spatialEnabled() || typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
   return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt. Wechselt ihr die Stellung, sagt kurz, wo ihr jetzt seid (über ihm, zwischen seinen Beinen, neben ihm, hinter ihm, vor ihm) - seine Ohren folgen euch. Wer passend zur Szene um ihn herumgeht, spricht dabei weiter.`;
+}
+// 4.28: Nur Til sagt, ob er gekommen ist. Im Protokoll beschloss die Figur selbst „komplett leer", „ich milch
+// dich aus, bis nichts mehr kommt" und ging ins Kuscheln über - obwohl er gerade erst „bring mich zum Kommen" sagte.
+function climaxRuleBlock() {
+  try {
+    if (currentMode !== 'live' || afterComeActive() || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
+    if (game.running && game.phase === 'over') return '';
+  } catch (e) { return ''; }
+  return `\n\nWER BESTIMMT, OB TIL GEKOMMEN IST: Nur Til selbst - erst wenn er es ausdrücklich sagt („ich komme", „ich bin gekommen"). Bis dahin ist er NICHT gekommen, auch wenn ihr ihn anfeuert und „komm jetzt" sagt. Beschreibt also nie, dass er gekommen ist, abspritzt, zuckt und leer ist oder sich erholt - kein Ausklingen, kein „genug für heute", kein Kuscheln oder Ins-Bett-Gehen, kein langsames Auslaufen. Sagt er „mach weiter", „nicht aufhören", „bring mich zum Kommen" oder „schneller", dann bleibt ihr dran und steigert oder haltet das Tempo hoch, bis er selbst sagt, dass er gekommen ist.`;
 }
 // 4.18: Heimliche Ziele - jede Figur bekommt zu Beginn eines Abends verdeckt ein Ziel, passend zu ihrem Charakter.
 // Aufgelöst wird nach dem Höhepunkt oder wenn Til fragt („verratet eure Ziele"). Nicht in „Zu zweit"/„Ansprechen".
@@ -23578,6 +23594,24 @@ function fillAddOptions(select) {
 // Will die Geschichte eine Figur dabeihaben, die nicht in der Besetzung ist (ihre Zeilen fliegen raus),
 // bietet die App ab der zweiten solchen Zeile an, sie dazuzuholen - statt sie stumm immer wieder zu löschen.
 const absentSeen = {};
+// Findet eine Figur, deren Name (ohne Leerzeichen) mit höchstens 2 Tippfehlern in den Worten steckt
+function fuzzyFigureIn(text, pool) {
+  const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, ' ');
+  const words = norm(text).split(/\s+/).filter(Boolean);
+  const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+  let best = null, bestD = 9;
+  pool.forEach(x => {
+    const full = norm(x.v.name).replace(/\s+/g, ''), first = norm(x.v.name).split(/\s+/)[0];
+    for (let i = 0; i < words.length; i++) for (let k = 1; k <= 4 && i + k <= words.length; k++) {
+      const chunk = words.slice(i, i + k).join('');
+      [[full, 2], [first, first.length >= 6 ? 1 : 0]].forEach(([target, max]) => {
+        if (target.length < 5 || Math.abs(chunk.length - target.length) > max) return;
+        const d = lev(chunk, target); if (d <= max && d < bestD) { bestD = d; best = x.f; }
+      });
+    }
+  });
+  return best;
+}
 // Hat Til diese Figur in seinen letzten beiden Sätzen genannt - und nicht weggeschickt?
 function absentWanted(name) {
   try {
@@ -23690,6 +23724,11 @@ function conductorBefore(userText) {
       logEvent('msg', { role: 'system', text: '🎼 Einladung: Figuren fragen zurück und schlagen vor - ' + cands.map(x => x.v.name + (x.rel ? ' (kennt man)' : '')).join(', ') });
       acted = true;
     }
+  }
+  // 4.28: Unscharf, wenn die Spracherkennung den Namen zerlegt hat („El na Vance" statt „Elena Vance")
+  if (!acted && /(hol|ruf|dazu|mit rein|rein|herein|einlad|mitmachen|dabei sein)/.test(t)) {
+    const f = fuzzyFigureIn(t, pool.filter(x => !characters.some(c => c.figureId === x.f.id)));
+    if (f) { conductorEnter(f, 'auf deinen Wunsch'); logEvent('msg', { role: 'system', text: `🎼 Name unscharf erkannt: „${latestVersion(f).name}"` }); acted = true; }
   }
   const alone = t.match(/allein (?:mit|zu zweit mit) ([a-zäöüß]+)/);
   if (alone) { const x = pool.find(y => firstOf(y) === alone[1]); if (x) { if (!characters.some(c => c.figureId === x.f.id)) conductorEnter(x.f, 'du willst mit ihr allein sein'); aiCast().filter(c => c.figureId !== x.f.id).forEach(c => conductorExit(c, 'du willst mit ' + x.v.name.split(' ')[0] + ' allein sein')); acted = true; } }
