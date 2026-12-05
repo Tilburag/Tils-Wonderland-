@@ -3662,8 +3662,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.05';
+const APP_VERSION = '4.06';
 const CHANGELOG = [
+  { v: '4.06', date: '2026-12-05', items: [
+    'Aufgeräumt (unsichtbar): „Auf die Minute" hängt nicht mehr in acht nachträglichen Ergänzungen um die allgemeinen Spiel-Abläufe (Start, Takt, Gerät, Anzeige, Kommen), sondern wird dort direkt aufgerufen. Für dich ändert sich nichts.',
+  ] },
   { v: '4.05', date: '2026-12-05', items: [
     'Das Spiel „Wahrheit oder Pflicht" ist entfernt (Kachel unter Spielen → Mit Gerät und Auswahl im Live-Start). Das Lagerfeuer-Thema „Wahrheit oder Pflicht unter euch" bleibt.',
   ] },
@@ -10390,7 +10393,7 @@ const HERCALL_LOCK_MS = 15 * 60000;
 // Standard: Sie spielt mit dem Nein, aber am Ende darf ich. Ein echtes Nein nur,
 // wenn ich es ausdrücklich zulasse.
 function herCallHardNo() { return localStorage.getItem('companion_herCallHardNo') === 'true'; }
-function herCallEnabled() { return localStorage.getItem('companion_herCall') === 'true'; }
+function herCallEnabled() { if (dlRunning()) return false; return localStorage.getItem('companion_herCall') === 'true'; }
 function herCallActive() { return herCallEnabled() && !!(herCall && herCall.on); }
 function herCallDenied() { return !!herCall && herCall.on && herCall.verdict === 'deny' && herCall.revealed && Date.now() - herCall.deniedAt < HERCALL_LOCK_MS; }
 function herCallLog() { try { return JSON.parse(localStorage.getItem('companion_herCallLog') || '[]'); } catch (e) { return []; } }
@@ -10484,6 +10487,7 @@ function edgeGoal() {
 }
 // Nach der eingestellten Zahl Kanten ist das nächste Mal das erlaubte.
 function releaseAllowed() {
+  if (dlRunning() && game.phase !== 'over') { const S = dlState(); return S.phase === 'final' || S.phase === 'due'; }
   if (typeof game !== 'undefined' && game.running && (game.type === 'challenge' || game.type === 'duel' || game.type === 'tournament') && game.phase === 'play') return false;
   if (herCallActive()) return herCall.revealed && herCall.verdict === 'allow';
   return releaseForced || edgeCount > edgeGoal();
@@ -10505,6 +10509,7 @@ let cameAt = 0;
 const AFTER_COME_MS = 150000;
 function afterComeActive() { return cameAt && Date.now() - cameAt < AFTER_COME_MS; }
 function onCame() {
+  try { dlFinish(); } catch (e) {}
   cameAt = Date.now();
   try { if (typeof game !== 'undefined' && game.running && game.type === 'discover' && game.disc && !game.disc.saved && game.disc.results && game.disc.results.length) discFinish(); } catch (e) {}
   try { bodyLearnRecord('came'); } catch (e) {}
@@ -11600,6 +11605,7 @@ function updateGameOptions() {
 
 // Die App sorgt selbst für die Steigerung - unabhängig davon, was das Modell wählt.
 function gameRequest(req) {
+  if (dlRunning()) return dlShapeRequest(req);
   if (game.running && game.type === 'discover' && game.disc && game.phase !== 'results' && req && req.texture !== 'stop') {
     const tr = discCurrent();
     if (!tr || game.disc.phase === 'cool') return Object.assign({}, DISC_REST);
@@ -11619,6 +11625,7 @@ function gameRequest(req) {
 
 function gameBlock() {
   if (!game.running) return '';
+  if (dlRunning()) return dlGameBlock();
   const now = Date.now();
   if (game.type === 'challenge') {
     const el = now - game.startedAt;
@@ -12422,6 +12429,7 @@ function discToMemory(quiet) {
 
 // Anweisung für die nächste Antwort, solange ein Spiel läuft
 function gameTurnPrompt() {
+  if (dlRunning() && game.phase !== 'over') return dlPromptBody(true);
   if (game.running && game.type === 'discover') {
     const d = game.disc, tr = discCurrent();
     if (!d || !tr || game.phase === 'results') return '';
@@ -12485,6 +12493,7 @@ function gameButton(label, onClick, primary) {
 let gameHudKey = '';
 function renderGameHud() {
   if (!game.running) { els.gameHud.style.display = 'none'; gameHudKey = ''; return; }
+  if (dlRunning()) return dlHud();
   els.gameHud.style.display = '';
   const now = Date.now();
   // Knöpfe nur neu bauen, wenn sich etwas ändert - sonst würde ein Tipp
@@ -12546,6 +12555,7 @@ function startAutoForGame() {
   autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop();
 }
 function startGame(type) {
+  if (type === 'deadline') return dlStart();
   const cast = aiCharacters().filter(c => !c.isNarrator);
   if (!cast.length) { addMsg('system', 'Für ein Spiel braucht es mindestens eine Figur in der Besetzung.'); return; }
   if (type === 'duel' && cast.length < 2) { addMsg('system', 'Für das Duell braucht es mindestens zwei Figuren in der Besetzung.'); return; }
@@ -12597,6 +12607,7 @@ function startGame(type) {
 }
 function gameTick() {
   if (!game.running) return;
+  if (dlRunning()) return dlTick();
   const now = Date.now();
   if (game.type === 'challenge' && game.phase === 'play') {
     const el = now - game.startedAt;
@@ -12678,6 +12689,7 @@ const CAME_RE = /(ich bin (gerade |jetzt )?gekommen|bin gekommen|ich komme( gera
 // Aus dem, was Til sagt oder schreibt: gekommen? Spiel vorbei.
 function gameOnUserText(text) {
   if (!game.running) return;
+  if (dlRunning()) { if (CAME_RE.test(String(text || '').toLowerCase())) dlFinish(); return; }
   const t = String(text || '').toLowerCase();
   if (!CAME_RE.test(t)) return;
   if (game.type === 'challenge') {
@@ -27692,7 +27704,8 @@ function dlLevel() {
   try { const h = hrScore(); if (h != null) return Math.round(h); } catch (e) {}
   return null;
 }
-function dlRunning() { return typeof game !== 'undefined' && game.running && game.type === 'deadline'; }
+// Auch beim Laden sicher (game existiert erst später - typeof hilft bei const nicht)
+function dlRunning() { try { return !!(game.running && game.type === 'deadline'); } catch (e) { return false; } }
 function dlState() {
   const D = game.dl, now = Date.now();
   const el = now - game.startedAt, T = game.durationMs, F = D.finalMs;
@@ -27820,10 +27833,8 @@ function dlLaunch() {
 }
 
 // ---------- Start, Takt, Ende ----------
-{
-  const orig = startGame;
-  startGame = function (type) {
-    if (type !== 'deadline') return orig(type);
+// 4.06: Die Spiel-Funktionen (startGame, gameTick, …) rufen diese Teile direkt auf - früher waren es Wickel
+function dlStart() {
     const cast = aiCharacters().filter(c => !c.isNarrator);
     if (!cast.length) { addMsg('system', 'Für „Auf die Minute" braucht es mindestens eine Figur.'); return; }
     clearInterval(game.timer);
@@ -27843,12 +27854,8 @@ function dlLaunch() {
     startAutoForGame();
     game.timer = setInterval(gameTick, 1000);
     renderGameHud();
-  };
 }
-{
-  const orig = gameTick;
-  gameTick = function () {
-    if (!dlRunning()) return orig();
+function dlTick() {
     if (game.phase === 'over') { renderGameHud(); return; }
     const D = game.dl, S = dlState(), now = Date.now();
     if (S.done > D.lastDone) { D.lastDone = S.done; D.lastEdgeAt = now; addMsg('system', `✓ Kante ${S.done}${D.edges ? '/' + D.edges : ''} nach ${fmtTime(S.el)}${D.slots[S.done - 1] ? ` (geplant ${fmtTime(D.slots[S.done - 1])})` : ''}.`); }
@@ -27867,14 +27874,10 @@ function dlLaunch() {
     // Gerät regelmäßig an den Plan anpassen
     if (now - D.lastReapply > 12000) { D.lastReapply = now; [device1, device2].forEach(d => { try { d.reapply(); } catch (e) {} }); }
     renderGameHud();
-  };
 }
 // Gerät: an den Plan anpassen - zu früh zu hoch → bremsen, hinterher → zulegen
-{
-  const orig = gameRequest;
-  gameRequest = function (req) {
-    req = orig(req);
-    if (!dlRunning() || game.phase === 'over' || !req) return req;
+function dlShapeRequest(req) {
+    if (game.phase === 'over' || !req) return req;
     const tex = req.texture || 'smooth';
     if (tex === 'stop' || tex === 'hold') return req;
     const S = dlState();
@@ -27894,17 +27897,8 @@ function dlLaunch() {
       if (S.phase === 'hold') bpm = Math.min(bpm, 95);
     }
     return Object.assign({}, req, { bpm: Math.round(Math.min(230, bpm)), low: Math.round(low), high: Math.round(high) });
-  };
 }
-// Kommen erst im Finale erlaubt; „Sie entscheidet" ruht während des Spiels
-{
-  const origRA = releaseAllowed;
-  releaseAllowed = function () { if (dlRunning() && game.phase !== 'over') { const S = dlState(); return S.phase === 'final' || S.phase === 'due'; } return origRA(); };
-  const origHC = herCallActive;
-  herCallActive = function () { if (dlRunning()) return false; return origHC(); };
-  const origHE = herCallEnabled;
-  herCallEnabled = function () { if (dlRunning()) return false; return origHE(); };
-}
+// Kommen erst im Finale erlaubt; „Sie entscheidet" ruht während des Spiels (steht in releaseAllowed/herCallEnabled)
 // ---------- Was die Figuren wissen ----------
 function dlPromptBody(short) {
   const D = game.dl, S = dlState();
@@ -27923,23 +27917,12 @@ function dlPromptBody(short) {
   if (short) return `(AUF DIE MINUTE - ${DL_PHASE[S.phase]}, noch ${fmtTime(Math.max(0, S.left))}: ${what}${pace})`;
   return `\n\nSPIEL: AUF DIE MINUTE. Til soll genau um ${target} kommen - in ${S.left > 0 ? fmtTime(S.left) : 'diesem Moment'}. Ihr alle arbeitet zusammen darauf hin und steuert Tempo, Worte und Steigerung so, dass es auf die Minute passt; die App passt das Gerät an den Plan an.${edges} Phase: ${DL_PHASE[S.phase]}. ${what}${body}${pace} Kommt er vor dem Finale an die Grenze, bremst sofort - zu früh zählt als verfehlt.`;
 }
-{
-  const orig = gameBlock;
-  gameBlock = function () {
-    if (dlRunning()) {
-      if (game.phase === 'over') return `\n\nSPIEL VORBEI (Auf die Minute): Til ist gekommen - ${dlVerdict(game.dlDiffSec)}. Reagiert darauf, lobt oder neckt ihn, und lasst ihn sanft ausklingen.`;
-      return dlPromptBody(false);
-    }
-    return orig();
-  };
-  const origT = gameTurnPrompt;
-  gameTurnPrompt = function () { if (dlRunning() && game.phase !== 'over') return dlPromptBody(true); return origT(); };
+function dlGameBlock() {
+  if (game.phase === 'over') return `\n\nSPIEL VORBEI (Auf die Minute): Til ist gekommen - ${dlVerdict(game.dlDiffSec)}. Reagiert darauf, lobt oder neckt ihn, und lasst ihn sanft ausklingen.`;
+  return dlPromptBody(false);
 }
 // ---------- Anzeige ----------
-{
-  const orig = renderGameHud;
-  renderGameHud = function () {
-    if (!dlRunning()) return orig();
+function dlHud() {
     els.gameHud.style.display = '';
     const S = dlState(), D = game.dl;
     const key = 'deadline|' + game.phase;
@@ -27952,7 +27935,6 @@ function dlPromptBody(short) {
     if (game.phase === 'over') { els.gameStatus.textContent = `⏱ ${dlVerdict(game.dlDiffSec)}`; return; }
     const lv = S.level == null ? '' : ` · ${hr.connected && hr.bpm ? '❤ ' + hr.bpm + ' ' : ''}${S.level}/${S.target}`;
     els.gameStatus.textContent = `⏱ ${S.left > 0 ? 'noch ' + fmtTime(S.left) : 'JETZT'} · Ziel ${dlClock(game.startedAt + game.durationMs)} · ${DL_PHASE[S.phase]}${D.edges ? ` · Kante ${Math.min(S.done, D.edges)}/${D.edges}` : ''}${lv}`;
-  };
 }
 // ---------- Gekommen: wie genau war es? ----------
 function dlVerdict(sec) {
@@ -27979,16 +27961,6 @@ function dlFinish() {
   autoPlaying = false; setAutoStatus(false);
   renderGameHud();
 }
-{
-  const orig = gameOnUserText;
-  gameOnUserText = function (text) {
-    if (dlRunning()) { if (CAME_RE.test(String(text || '').toLowerCase())) dlFinish(); return; }
-    return orig(text);
-  };
-  const origCame = onCame;
-  onCame = function () { try { dlFinish(); } catch (e) {} return origCame.apply(this, arguments); };
-}
-// In „Spielen" einhängen
 
 // =====================================================================
 // ======================= ? HILFE: MILA =======================
