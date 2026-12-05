@@ -1430,6 +1430,10 @@
         <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveTurnImages" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">🖼 Bilder an Wendepunkten (Ortswechsel, Höhepunkt - höchstens 3 pro Abend, kostet Venice-Guthaben)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveBodyReact" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">🫁 Figuren reagieren von selbst auf Atem und Stöhnen und fragen nach, wenn du lange still bist (braucht „Körpergeräusche")</span>
       </label>
@@ -3688,8 +3692,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.21';
+const APP_VERSION = '4.22';
 const CHANGELOG = [
+  { v: '4.22', date: '2026-12-05', items: [
+    'Bilder an Wendepunkten: Wechselt ihr den Ort (Bar → Schlafzimmer, Lichtung → Hütte) oder kommst du, malt die App ein Szenenbild. Es taucht gedimmt über dem Gespräch auf und verblasst nach ein paar Sekunden wieder - antippen schließt es sofort.',
+    'Im Vorhang bleibt es noch dunkler (mit „Bilder im Vorhang" blendet es dort weich über). Höchstens 3 Bilder pro Abend und 5 Minuten Abstand, weil jedes Bild Venice-Guthaben kostet. Abschalten unter Live → Einrichtung: „🖼 Bilder an Wendepunkten".',
+  ] },
   { v: '4.21', date: '2026-12-05', items: [
     'Spüren ohne Pulsgurt: Hört das Mikrofon (Einstellung „Körpergeräusche"), dass du immer dichter stöhnst, sagen die Figuren von selbst kurz etwas dazu - auch wenn gerade niemand spricht. Hältst du plötzlich die Luft an, merken sie das.',
     'Bist du über eine Minute ganz still, fragt eine Figur leise nach, ob du noch da bist und alles gut ist (höchstens alle 4 Minuten).',
@@ -9764,6 +9772,42 @@ function detectLocationMove(text) {
   MOVE_RE.lastIndex = 0;
   while ((m = MOVE_RE.exec(t))) { const key = detectAmbienceIn([m[0]]); if (key) found = { key, at: m[0] }; }
   return found;
+}
+// 4.22: Bilder an Wendepunkten - beim Ortswechsel und beim Höhepunkt entsteht ein Szenenbild, das kurz
+// gedimmt über dem Gespräch auftaucht und wieder verblasst (im Vorhang: noch dunkler). Höchstens 3 pro Abend,
+// mindestens 5 Minuten Abstand - jedes Bild kostet Venice-Guthaben. Nicht bei „Zu zweit"/„Wünsche ansprechen".
+const turnImg = { conv: -1, n: 0, last: 0, busy: false };
+function turnImagesOn() { return localStorage.getItem('companion_turnImages') !== '0'; }
+function turnImage(why) {
+  if (!turnImagesOn() || currentMode !== 'live' || !inSession() || turnImg.busy) return;
+  if (typeof couple !== 'undefined' && (couple.active || talk.active)) return;
+  if (!apiKeyFor('companion_apiKey_venice')) return;
+  if (turnImg.conv !== convId) { turnImg.conv = convId; turnImg.n = 0; }
+  if (turnImg.n >= 3 || Date.now() - turnImg.last < 300000) return;
+  turnImg.busy = true; turnImg.n++; turnImg.last = Date.now();
+  const conv = convId, t0 = Date.now();
+  logEvent('msg', { role: 'system', text: `🖼 Wendepunkt (${why}) - Szenenbild wird gemalt (${turnImg.n}/3 heute Abend)` });
+  // Erst die Antwort zum Wendepunkt abwarten, damit das Bild zeigt, was gerade passiert
+  const wait = () => new Promise(res => { const tk = setInterval(() => { if ((activeReplies === 0 && Date.now() - t0 > 3000) || Date.now() - t0 > 25000) { clearInterval(tk); res(); } }, 500); });
+  wait().then(() => makeSceneImage()).then(r => {
+    if (!r || !r.dataUrl || conv !== convId || !inSession()) return;
+    lastSceneImage = { dataUrl: r.dataUrl, prompt: r.prompt, createdAt: Date.now() };
+    turnImageShow(r.dataUrl);
+  }).catch(e => logEvent('msg', { role: 'system', text: 'Wendepunkt-Bild ging nicht: ' + e.message })).finally(() => { turnImg.busy = false; });
+}
+function turnImageShow(url) {
+  const old = document.getElementById('turnImg'); if (old) old.remove();
+  const curtain = els.padOverlay && els.padOverlay.style.display !== 'none';
+  if (curtain && localStorage.getItem('companion_padImages') === 'true') { try { setPadImage(url); } catch (e) {} return; }   // im Vorhang mit Bildern: dort weich einblenden
+  const el = document.createElement('div'); el.id = 'turnImg';
+  el.style.cssText = 'position:fixed; inset:0; z-index:2100; background:#000; opacity:0; transition:opacity 1.8s ease; cursor:pointer;';
+  el.innerHTML = `<img src="${url}" alt="" style="width:100%; height:100%; object-fit:contain; filter:brightness(${curtain ? 0.45 : 0.8});">`;
+  document.body.appendChild(el);
+  const peak = curtain ? 0.6 : 0.92;
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = String(peak); }));
+  const close = () => { el.style.opacity = '0'; setTimeout(() => el.remove(), 2000); };
+  const tm = setTimeout(close, 9000);
+  el.onclick = () => { clearTimeout(tm); close(); };
 }
 function applyLocationMove(text) {
   const mv = detectLocationMove(text);
@@ -18963,7 +19007,7 @@ async function askEnsemble(userText, options) {
   // Kopfhörern) schneidet ab.
   if (typeof music !== 'undefined') music.suspended = false;
   if (!(options && options.silent)) { try { applyEnvironmentWishes(userText); } catch (e) {} } else envNote = '';
-  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} try { secretGoalsReveal(); } catch (e) {} }
+  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} try { secretGoalsReveal(); } catch (e) {} try { turnImage('höhepunkt'); } catch (e) {} }
   if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) {} }
   if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
   const myStartAt = Date.now();
@@ -19144,7 +19188,7 @@ async function askEnsemble(userText, options) {
       generation = playbackGeneration;
       logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf.' });
     }
-    try { applyLocationMove(replyText); } catch (e) {}
+    try { if (applyLocationMove(replyText)) turnImage('ort'); } catch (e) {}
     try { updateAmbience(); } catch (e) {}
 
     const lines = dedupeLines(enforceTurn(parseEnsembleText(replyText)), replyText);
@@ -25102,6 +25146,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveTurnImages'); if (g) { g.checked = turnImagesOn(); g.onchange = () => safeSet('companion_turnImages', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveBodyReact'); if (g) { g.checked = bodyReactOn(); g.onchange = () => safeSet('companion_bodyReact', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveIncoming'); if (g) { g.checked = ringOn(); g.onchange = () => safeSet('companion_incomingCalls', g.checked ? '1' : '0'); } }
 // Beim Öffnen und beim Zurückkehren in die App vielleicht klingeln (erst wenn die Figuren geladen sind)
