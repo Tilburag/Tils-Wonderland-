@@ -3698,8 +3698,16 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.86';
+const APP_VERSION = '3.87';
 const CHANGELOG = [
+  { v: '3.87', date: '2026-12-05', items: [
+    '📞 Anruf mit Bluetooth-Kopfhörern: das Mikrofon bleibt im Anruf durchgehend offen, statt nach jedem Satz neu zu starten - jeder Neustart schaltete die Kopfhörer kurz ins Telefon-Profil um (Lücke, Knacken, abgeschnittene Wörter)',
+    '🛡 Wächter fürs Mikrofon: hängt die Spracherkennung (Mikrofon „an", hört aber nichts) oder geht sie unbemerkt aus, startet die App sie selbst neu',
+    '🔇 Weniger Fehlauslöser beim Dazwischenreden: unsichere Erkennungen während die Figur spricht zählen nicht mehr, und ihr eigenes Echo aus den Ohrhörern wird früher erkannt',
+    '🎧 Körpergeräusche pausieren im Anruf mit Bluetooth-Kopfhörer - zwei Mikrofone gleichzeitig ließen die Spracherkennung taub werden',
+    '📱 Bildschirm aus oder kurz in eine andere App: der Anruf endet nicht mehr, die App hört weiter zu, sobald du zurück bist',
+    '📋 Protokoll: zeigt jetzt von selbst, welches Mikrofon und welche Kopfhörer erkannt sind, ob Körpergeräusche und Dazwischenreden an sind, wann das Mikrofon an/aus geht, Geräusche ohne Wörter, Fehler und Zähler',
+  ] },
   { v: '3.86', date: '2026-10-31', items: [
     '🌐 Sprache Deutsch / English: umschaltbar ganz oben in den Einstellungen und im ersten Schritt der Einrichtung. Auf Englisch sprechen und schreiben die Figuren Englisch, Spracherkennung und Android-Stimme hören bzw. sprechen Englisch, „I came" / „I\'m close" werden erkannt. Einrichtung, Menü und Einstellungs-Gruppen sind fest übersetzt; den Rest der Oberfläche übersetzt die App beim ersten Anzeigen einmal mit der KI und merkt es sich',
   ] },
@@ -4970,7 +4978,8 @@ function buildSessionExport() {
     `Geräusche zur Handlung: ${sfxEnabled() ? 'an' : 'aus'}; Steuerfläche: ${motionWish.active ? wishWords().sp + ', ' + wishWords().st : 'nicht benutzt'}`,
     `Geräuschkulisse: ${ambienceEnabled() ? (amb.key ? AMBIENCES[amb.key].label : 'an, noch kein Ort') + ', Lautstärke ' + Math.round(ambVolume() * 100) + ' %' : 'aus'}`,
     `Nähe-Regler: ${arousalEnabled() ? `an (jetzt ${arousal}, Höchstwert ${arousalPeak}, ${edgeCount}x kurz davor)` : 'aus'}; Hinhalten: ${edgingEnabled() ? `an, Ziel ${edgeGoal()}` : 'aus'}`,
-    `Anruf: ${headphoneMode() ? 'Kopfhörer' : 'Lautsprecher'}; Sprechpause ${speechGapMs()} ms; Mikrofonauswertung: ${micSenseEnabled() ? 'an' : 'aus'}`,
+    `Anruf/Mikrofon: ${micStateLine()}`,
+    `Mikrofon-Zähler (diese Sitzung): ${micStatsLine()}`,
     `Figuren: ${characters.map(c => c.name + (c.isUser ? ' [ich]' : '')).join(', ')}`,
     deviceInfo(1),
     deviceInfo(2),
@@ -6435,38 +6444,146 @@ if (SpeechRecognition) {
   recognizer.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE';
   recognizer.interimResults = false;
   recognizer.maxAlternatives = 1;
+  recognizer.onstart = () => {
+    mic.running = true; mic.startReqAt = 0; mic.sessionAt = Date.now(); mic.lastEvtAt = Date.now(); mic.starts++;
+    mic.speechAt = 0; mic.gotResult = false;
+    micLog(`an${recognizer.continuous ? ' (dauerhaft)' : ''}${localSpeechState !== 'unbekannt' ? ', Erkennung ' + localSpeechState : ''}`);
+  };
+  recognizer.onaudiostart = () => { mic.lastEvtAt = Date.now(); };
+  // Die Erkennung hört etwas, das nach Sprache klingt - kommen danach keine Wörter, war es ein Geräusch
+  recognizer.onspeechstart = () => { mic.lastEvtAt = Date.now(); mic.speechAt = Date.now(); mic.gotResult = false; };
   recognizer.onresult = (event) => {
-    const text = (event.results[0][0].transcript || '').trim();
-    if (!text) return;
-    try { bodyForgetSpeech(text); } catch (e) {}
-    if (callActive) { collectSpoken(text); return; }
-    if (looksLikeEcho(text)) { logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); return; }
-    addUserMsg(text);
-    askActive(text);
+    mic.lastEvtAt = Date.now(); mic.gotResult = true;
+    // Im Anruf läuft die Erkennung dauerhaft und liefert mehrere Stücke - nur die fertigen, neuen nehmen
+    for (let i = event.resultIndex || 0; i < event.results.length; i++) {
+      const r = event.results[i];
+      if (r.isFinal === false) continue;
+      const text = (r[0].transcript || '').trim();
+      if (!text) continue;
+      const conf = typeof r[0].confidence === 'number' ? r[0].confidence : 0;
+      mic.results++;
+      try { bodyForgetSpeech(text); } catch (e) {}
+      if (callActive) { collectSpoken(text, conf); continue; }
+      if (looksLikeEcho(text)) { logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); continue; }
+      addUserMsg(text);
+      askActive(text);
+    }
   };
   recognizer.onerror = (e) => {
+    mic.lastEvtAt = Date.now();
+    mic.errors[e.error] = (mic.errors[e.error] || 0) + 1;
     // 'no-speech' and 'aborted' happen constantly during a call and mean
     // nothing; announcing them would fill the transcript with noise.
     if (e.error === 'no-speech' || e.error === 'aborted') return;
+    mic.errRun++;
+    micLog('Fehler: ' + e.error + (e.message ? ' (' + e.message + ')' : '') + (document.hidden ? ' - App im Hintergrund' : ''));
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      // 3.87: Bildschirm aus oder App gewechselt - Chrome verweigert dann das Mikrofon. Das beendet den Anruf nicht mehr;
+      // sobald die App wieder sichtbar ist, hört sie weiter zu.
+      if (callActive && (document.hidden || mic.hiddenAt)) { mic.pausedHidden = true; micLog('pausiert, bis die App wieder sichtbar ist'); return; }
       endCall('Mikrofonzugriff verweigert - Anruf beendet. Bitte die Berechtigung erteilen.');
       return;
     }
-    addMsg('system', 'Spracherkennung-Fehler: ' + e.error);
+    // Im Gespräch nur einmal je Fehlerart und halbe Minute anzeigen, im Protokoll steht jeder
+    if (Date.now() - (mic.shownErr[e.error] || 0) > 30000) { mic.shownErr[e.error] = Date.now(); addMsg('system', 'Spracherkennung-Fehler: ' + e.error); }
   };
   recognizer.onend = () => {
+    const was = mic.running; mic.running = false; mic.startReqAt = 0; mic.lastEvtAt = Date.now(); mic.ends++;
     setMicStatus(false);
+    if (mic.speechAt && !mic.gotResult) {
+      // Geräusch oder Sprache gehört, aber keine Wörter daraus geworden
+      mic.noiseOnly++;
+      if (Date.now() - mic.noiseLogAt > 15000) { mic.noiseLogAt = Date.now(); micLog(`Ton gehört, aber keine Wörter erkannt (bisher ${mic.noiseOnly}×) - Hintergrundgeräusch?`); }
+    }
+    mic.speechAt = 0;
+    if (was) micLog(`aus nach ${((Date.now() - mic.sessionAt) / 1000).toFixed(1)} s${callActive ? '' : ' (kein Anruf)'}`);
     // Recognition stops on its own after every utterance and after silence, so
     // in a call it simply gets started again - that is what keeps the line open.
     // Während ich noch rede (Teile gesammelt, Pause läuft), sofort wieder zuhören.
-    if (callActive && (!callBusy || speechTimer || bargeAllowed())) {
+    if (callActive && !mic.pausedHidden && (!callBusy || speechTimer || bargeAllowed())) {
       clearTimeout(restartTimer);
-      restartTimer = setTimeout(startListening, speechTimer ? 80 : 300);
+      // Mehrere Fehler hintereinander: langsamer neu starten statt im Kreis
+      const back = mic.errRun >= 3 ? Math.min(5000, 600 * mic.errRun) : 0;
+      restartTimer = setTimeout(startListening, back || (speechTimer ? 80 : 300));
     }
   };
 } else {
   addMsg('system', 'Dieser Browser unterstützt keine Spracherkennung. Bitte Chrome auf Android nutzen.');
 }
+
+// ---------- 3.87: Mikrofon-Zustand, Protokoll und Wächter ----------
+// Alles, was das Mikrofon im Anruf tut, steht mit Uhrzeit im Protokoll: an/aus, Fehler, Geräusche ohne Wörter,
+// welches Mikrofon (Kopfhörer/Handy) und ob die Körpergeräusche mitlaufen. So lässt sich ein Problem ohne Nachfragen
+// aus dem Protokoll ablesen.
+const mic = {
+  running: false, startReqAt: 0, sessionAt: 0, lastEvtAt: 0, hiddenAt: 0, pausedHidden: false,
+  starts: 0, ends: 0, results: 0, noiseOnly: 0, noiseLogAt: 0, errRun: 0, errors: {}, shownErr: {},
+  ignored: { echo: 0, filler: 0, unsure: 0, whileSpeaking: 0 }, watchdog: 0, gateCloses: 0, gateLogAt: 0,
+  inputs: [], outputs: [], tick: null,
+};
+function micLog(text) { try { logEvent('msg', { role: 'system', text: '🎙 Mikrofon: ' + text }); } catch (e) {} }
+async function micDevices() {
+  try {
+    const ds = await navigator.mediaDevices.enumerateDevices();
+    mic.inputs = ds.filter(d => d.kind === 'audioinput').map(d => (d.deviceId === 'default' ? '[Standard] ' : d.deviceId === 'communications' ? '[Telefonat] ' : '') + (d.label || '(ohne Namen)'));
+    mic.outputs = ds.filter(d => d.kind === 'audiooutput').map(d => (d.deviceId === 'default' ? '[Standard] ' : '') + (d.label || '(ohne Namen)'));
+  } catch (e) {}
+}
+function btMicPresent() { return mic.inputs.some(l => /bluetooth|hands-?free|\bbt\b|\bsco\b|airpods|buds/i.test(l)); }
+// Eine Zeile mit dem ganzen Zustand - fürs Protokoll beim Anrufstart, bei Gerätewechsel und im Kopf des Protokolls
+function micStateLine() {
+  const sense = !micSenseEnabled() ? 'aus' : (micSense.analyser ? 'läuft (Mikrofon: ' + (micSense.label || '?') + ')' : micSense.blockedBt ? 'pausiert (Bluetooth im Anruf)' : 'an, läuft gerade nicht') + ', wann: ' + (bodySenseWhen() === 'always' ? 'immer' : 'nur mit Kopfhörern');
+  return `Anruf ${callActive ? 'aktiv' : 'aus'} · Modus ${headphoneMode() ? 'Kopfhörer' : 'Lautsprecher'} · Dazwischenreden ${bargeAllowed() ? 'an' : 'aus'} · Sprechpause ${speechGapMs()} ms`
+    + ` · Erkennung ${localSpeechState}${localSpeechOnly() ? ' (nur auf dem Gerät erlaubt)' : ''} · Spracherkennung ${mic.running ? 'hört zu' : 'aus'}`
+    + ` · Kopfhörer erkannt ${headsetDetected ? 'ja' : 'nein'} · Bluetooth-Mikrofon ${btMicPresent() ? 'ja' : 'nein'} · Körpergeräusche ${sense}`
+    + ` · Eingänge: ${mic.inputs.join(' | ') || '?'} · Ausgänge: ${mic.outputs.join(' | ') || '?'}`;
+}
+function micStatsLine() {
+  const errs = Object.entries(mic.errors).map(([k, v]) => k + ' ' + v + '×').join(', ') || 'keine';
+  return `Starts ${mic.starts}, Enden ${mic.ends}, erkannte Stücke ${mic.results}, Ton ohne Wörter ${mic.noiseOnly}, ignoriert: Echo ${mic.ignored.echo}, Füllwort ${mic.ignored.filler}, unsicher ${mic.ignored.unsure}, während sie sprach ${mic.ignored.whileSpeaking}; Wächter-Neustarts ${mic.watchdog}; Mikro zu, weil sie sprach ${mic.gateCloses}×; Fehler: ${errs}`;
+}
+// Soll das Mikrofon gerade zuhören? (gleiche Regeln wie startListening)
+function micWanted() {
+  if (!recognizer || !callActive || mic.pausedHidden || document.hidden) return false;
+  if (callBusy && !headphoneMode()) return false;
+  if (!bargeAllowed() && !speechTimer && callVoiceBusy()) return false;
+  return true;
+}
+function micTick() {
+  if (!callActive) return;
+  const now = Date.now();
+  // Abwechselnd sprechen: spricht sie, Mikrofon zu (die Erkennung läuft im Anruf dauerhaft und würde sie sonst mithören)
+  if (mic.running && !bargeAllowed() && !speechTimer && callVoiceBusy()) {
+    mic.gateCloses++;
+    if (now - mic.gateLogAt > 20000) { mic.gateLogAt = now; micLog('zu, solange sie spricht (abwechselnd sprechen)'); }
+    try { recognizer.abort(); } catch (e) {}
+    return;
+  }
+  if (!micWanted()) return;
+  // Wächter 1: start() verlangt, aber die Erkennung meldet sich nicht
+  if (!mic.running && mic.startReqAt && now - mic.startReqAt > 6000) {
+    mic.watchdog++; micLog('Wächter: Start kam nicht an - neu versuchen'); mic.startReqAt = 0;
+    try { recognizer.abort(); } catch (e) {}
+    clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 400); return;
+  }
+  // Wächter 2: sollte zuhören, tut es aber nicht und es ist auch kein Neustart geplant
+  if (!mic.running && !mic.startReqAt && now - mic.lastEvtAt > 7000) {
+    mic.watchdog++; micLog('Wächter: Mikrofon war aus, obwohl es zuhören sollte - neu gestartet'); mic.lastEvtAt = now;
+    startListening(); return;
+  }
+  // Wächter 3: läuft angeblich, aber seit 40 s kein einziges Lebenszeichen - hängt (z. B. nach Bluetooth-Umschalten)
+  if (mic.running && now - mic.lastEvtAt > 40000) {
+    mic.watchdog++; micLog('Wächter: seit 40 s kein Lebenszeichen - Erkennung hängt, neu gestartet'); mic.lastEvtAt = now;
+    try { recognizer.abort(); } catch (e) {}
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (typeof callActive === 'undefined' || !callActive) return;
+  if (document.hidden) { mic.hiddenAt = Date.now(); micLog('App im Hintergrund / Bildschirm aus'); return; }
+  const away = mic.hiddenAt ? Math.round((Date.now() - mic.hiddenAt) / 1000) : 0;
+  mic.hiddenAt = 0;
+  if (mic.pausedHidden || !mic.running) { mic.pausedHidden = false; micLog(`App wieder sichtbar (nach ${away} s) - hört wieder zu`); clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 500); }
+});
 
 // ---------- Spracherkennung nur auf dem Gerät ----------
 // Chrome kann seit Version 139 die Spracherkennung vollständig auf dem Gerät
@@ -6575,7 +6692,10 @@ function bodySenseAllowed() {
 try {
   navigator.mediaDevices && navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', async () => {
     await detectHeadset();
+    await micDevices();
+    if (callActive) micLog('Audiogeräte geändert - ' + micStateLine());
     if (micSense.ctx && !bodySenseAllowed()) { stopMicSense(); logEvent('msg', { role: 'system', text: 'Körpergeräusche: Kopfhörer getrennt - Auswertung pausiert.' }); }
+    else if (micSense.ctx && callActive && btMicPresent()) { stopMicSense(); micSense.blockedBt = true; micLog('Körpergeräusche pausiert - Bluetooth-Mikrofon im Anruf'); }
     else if (!micSense.ctx && bodySenseAllowed() && (callActive || history.length)) startMicSense();
   });
 } catch (e) {}
@@ -6602,6 +6722,15 @@ async function startMicSense() {
     await detectHeadset();
     if (!bodySenseAllowed()) return;
     const pick = await pickMicDevice();
+    // 3.87: Im Anruf mit Bluetooth-Kopfhörer liefen zwei Aufnahmen gleichzeitig (Spracherkennung übers Headset,
+    // Körpergeräusche übers Handy-Mikrofon) - Android gibt dann einer davon oft nur Stille, und die Spracherkennung
+    // verstand nichts mehr. Im Anruf hat die Spracherkennung Vorrang.
+    await micDevices();
+    if (typeof callActive !== 'undefined' && callActive && (pick || btMicPresent())) {
+      if (!micSense.blockedBt) micLog('Körpergeräusche pausiert - Bluetooth-Kopfhörer im Anruf, zwei Mikrofone gleichzeitig stören die Spracherkennung');
+      micSense.blockedBt = true; return;
+    }
+    micSense.blockedBt = false;
     const hp = headphonesOn();
     micSense.stream = await navigator.mediaDevices.getUserMedia({
       audio: Object.assign({ echoCancellation: !hp, noiseSuppression: false, autoGainControl: false }, pick ? { deviceId: { exact: pick.id } } : {})
@@ -6619,7 +6748,7 @@ async function startMicSense() {
     micSense.label = (micSense.stream.getAudioTracks()[0] || {}).label || '';
     micSense.timer = setInterval(sampleMicLevel, 60);
     micSense.tick = setInterval(bodyTick, 1000);
-    logEvent('msg', { role: 'system', text: `Körpergeräusche: Auswertung läuft${micSense.label ? ' (Mikrofon: ' + micSense.label + ')' : ''}${hp ? ', Kopfhörer' : ', Lautsprecher - hört nur zu, wenn gerade niemand spricht'}. Erste 45 Sekunden: Ruhepegel messen.` });
+    logEvent('msg', { role: 'system', text: `Körpergeräusche: Auswertung läuft${micSense.label ? ' (Mikrofon: ' + micSense.label + ')' : ''}${hp ? ', Kopfhörer' : ', Lautsprecher - hört nur zu, wenn gerade niemand spricht'}. Erste 45 Sekunden: Ruhepegel messen.${typeof callActive !== 'undefined' && callActive ? ' Achtung: läuft parallel zur Spracherkennung (zwei Mikrofone).' : ''}` });
   } catch (err) {
     addMsg('system', 'Mikrofonauswertung nicht möglich: ' + err.message);
     stopMicSense();
@@ -6912,11 +7041,17 @@ function startListening() {
     if (Date.now() - listenIdleSince < 600) { clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 200); return; }   // kurz nachklingen lassen
   }
   listenIdleSince = 0;
+  if (mic.running || mic.pausedHidden || document.hidden) return;
   try {
+    // 3.87: Im Anruf läuft die Erkennung dauerhaft, statt nach jedem Satz neu zu starten - jeder Neustart schaltete
+    // Bluetooth-Kopfhörer ins Telefon-Profil um (Lücke, Knacken, abgeschnittene Wörter).
+    recognizer.continuous = true;
+    mic.startReqAt = Date.now();
     recognizer.start();
     setMicStatus(true);
   } catch (e) {
     // start() throws if recognition is already running - harmless here.
+    if (!/already|InvalidState/i.test(String(e && (e.name + ' ' + e.message)))) micLog('Start fehlgeschlagen: ' + (e && e.message));
   }
 }
 
@@ -6933,8 +7068,13 @@ function endCall(reason) {
   speechTimer = null;
   speechBuffer = [];
   clearTimeout(restartTimer);
+  clearInterval(mic.tick); mic.tick = null;
+  mic.pausedHidden = false;
   stopMicSense();
+  micSense.blockedBt = false;
   stopListening();
+  try { recognizer.continuous = false; } catch (e) {}
+  micLog('Anruf beendet - ' + micStatsLine());
   setCallButton();
   if (reason) addMsg('system', reason);
 }
@@ -6964,15 +7104,28 @@ function hasRealWord(text) {
 const spokenRecent = [];
 function noteSpokenText(text) { spokenRecent.push({ t: Date.now(), w: echoWords(text) }); while (spokenRecent.length > 30) spokenRecent.shift(); }
 function echoWords(t) { return String(t || '').replace(/\[[^\]]*\]/g, ' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(w => w.length > 1); }
+// 3.87: Spricht sie gerade, reicht schon die Hälfte gleicher Wörter (ab zwei Wörtern) - ein verzerrtes Echo aus den
+// Ohrhörern hat selten 70 % Treffer, war aber trotzdem ihre Stimme.
 function looksLikeEcho(text) {
-  const w = echoWords(text); if (w.length < 3) return false;
+  const w = echoWords(text);
+  const live = typeof callVoiceBusy === 'function' && callVoiceBusy();
+  if (w.length < (live ? 2 : 3)) return false;
   const now = Date.now();
-  return spokenRecent.some(s => { if (now - s.t > 30000 || !s.w.length) return false; const set = new Set(s.w); const hit = w.filter(x => set.has(x)).length; return hit / w.length >= 0.7; });
+  return spokenRecent.some(s => { if (now - s.t > 30000 || !s.w.length) return false; const set = new Set(s.w); const hit = w.filter(x => set.has(x)).length; return hit / w.length >= (live && now - s.t < 15000 ? 0.5 : 0.7); });
 }
-function collectSpoken(text) {
-  if (looksLikeEcho(text)) { logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); return; }
+function collectSpoken(text, conf) {
+  if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); return; }
   if (!hasRealWord(text)) {
+    mic.ignored.filler++;
     logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (nur Füllwort): ' + text });
+    return;
+  }
+  mic.errRun = 0;
+  // 3.87: Während sie spricht, zählen unsichere Erkennungen nicht - das sind meist Geräusche oder ihr eigenes Echo.
+  // (Manche Handys liefern gar keinen Sicherheitswert, dann 0 - das wird nicht als unsicher gewertet.)
+  if (conf > 0 && conf < 0.55 && callVoiceBusy() && !/\b(stopp?|warte|halt|moment)\b/i.test(text)) {
+    mic.ignored.unsure++;
+    logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (unsicher ${Math.round(conf * 100)} %, während sie sprach): ` + text });
     return;
   }
   const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -6980,12 +7133,12 @@ function collectSpoken(text) {
   if (last && norm(text).startsWith(norm(last))) speechBuffer[speechBuffer.length - 1] = text; // längere Fassung desselben
   else if (last && norm(last).startsWith(norm(text))) { /* kürzere Wiederholung - verwerfen */ }
   else speechBuffer.push(text);
-  logEvent('msg', { role: 'system', text: 'Erkannt (Teil): ' + text });
+  logEvent('msg', { role: 'system', text: 'Erkannt (Teil' + (conf > 0 ? ', sicher ' + Math.round(conf * 100) + ' %' : '') + '): ' + text });
   // Mit Kopfhörern darf ich dazwischenreden - aber erst ab zwei echten Wörtern oder einem klaren „stopp/warte"; ein einzelnes
   // aufgeschnapptes Wort (Atmen, „ja", Geräusch) schnitt ihr sonst ständig das Wort ab.
   const realWords = String(speechBuffer.join(' ')).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
   if (callVoiceBusy() && bargeAllowed() && (realWords.length >= 3 || /\b(stopp?|warte|halt|moment)\b/i.test(text))) interruptPlayback();
-  else if (callVoiceBusy() && !bargeAllowed()) { speechBuffer = []; logEvent('msg', { role: 'system', text: 'Erkannt, während sie sprach - ignoriert (abwechselnd sprechen): ' + text }); return; }
+  else if (callVoiceBusy() && !bargeAllowed()) { speechBuffer = []; mic.ignored.whileSpeaking++; logEvent('msg', { role: 'system', text: 'Erkannt, während sie sprach - ignoriert (abwechselnd sprechen): ' + text }); return; }
   clearTimeout(speechTimer);
   speechTimer = setTimeout(flushSpoken, speechGapMs());
 }
@@ -7040,6 +7193,12 @@ function beginCall() {
   addMsg('system', headphoneMode()
     ? 'Anruf läuft - du kannst jederzeit dazwischenreden.'
     : 'Anruf läuft - sprich einfach los. Nach jeder Antwort hört das Mikrofon von selbst wieder zu.');
+  Object.assign(mic, { starts: 0, ends: 0, results: 0, noiseOnly: 0, errRun: 0, errors: {}, watchdog: 0, gateCloses: 0, pausedHidden: false, lastEvtAt: Date.now(), ignored: { echo: 0, filler: 0, unsure: 0, whileSpeaking: 0 } });
+  clearInterval(mic.tick); mic.tick = setInterval(micTick, 1000);
+  Promise.all([detectHeadset(), micDevices()]).then(() => {
+    if (micSense.ctx && btMicPresent()) { stopMicSense(); micSense.blockedBt = true; micLog('Körpergeräusche pausiert - Bluetooth-Kopfhörer im Anruf, zwei Mikrofone gleichzeitig stören die Spracherkennung'); }
+    micLog('Anruf beginnt - ' + micStateLine());
+  }).catch(() => {});
   startMicSense();
   startListening();
 };
