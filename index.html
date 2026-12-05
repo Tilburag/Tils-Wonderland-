@@ -1194,10 +1194,11 @@
       <p class="hint">Das Mikrofon bleibt im Anruf offen, auch während sie spricht. Piept dein Handy dabei ständig, schalte es aus - dann kannst du nur in den ersten Sekunden einer Antwort dazwischenreden.</p>
       <label for="speechMic">Mikrofon für die Spracherkennung</label>
       <select id="speechMic">
-        <option value="phone">Handy-Mikrofon - empfohlen mit Bluetooth-Kopfhörern</option>
+        <option value="headset">Kopfhörer-Mikrofon, immer offen - dazwischenreden wie im Telefonat</option>
+        <option value="phone">Handy-Mikrofon</option>
         <option value="system">Wie Android es wählt</option>
       </select>
-      <p class="hint">Handy-Mikrofon: Die App gibt der Spracherkennung selbst das Mikrofon des Handys, mit Echo- und Rauschunterdrückung. Die Kopfhörer müssen dann nicht in den Telefonmodus schalten (Musik setzt nicht aus, Stimmen bleiben klar). Klappt es damit schlechter, auf „Wie Android es wählt" stellen.</p>
+      <p class="hint">Kopfhörer-Mikrofon: Die App öffnet das Mikrofon der Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (wie ein Telefonat, mit Echounterdrückung) - du kannst jederzeit reinreden. Dabei klingt über Bluetooth alles in Telefonqualität. Handy-Mikrofon: Die App gibt der Spracherkennung selbst das Mikrofon des Handys, mit Echo- und Rauschunterdrückung. Die Kopfhörer müssen dann nicht in den Telefonmodus schalten (Musik setzt nicht aus, Stimmen bleiben klar). Klappt es damit schlechter, auf „Wie Android es wählt" stellen.</p>
       <label for="speechGap">Sprechpause bis zum Absenden</label>
       <select id="speechGap">
         <option value="900">Kurz (0,9 s)</option>
@@ -3027,7 +3028,7 @@ if (localStorage.getItem('companion_bodySenseInit') !== 'true') {
   safeSet('companion_micSense', 'true'); safeSet('companion_bodySenseWhen', 'headphones'); safeSet('companion_bodySenseInit', 'true');
 }
 els.micSenseEnabled.checked = localStorage.getItem('companion_micSense') === 'true';
-{ const sm = document.getElementById('speechMic'); sm.value = localStorage.getItem('companion_speechMic') || 'phone'; sm.onchange = () => safeSet('companion_speechMic', sm.value); }
+{ const sm = document.getElementById('speechMic'); sm.value = localStorage.getItem('companion_speechMic') || 'phone'; sm.onchange = () => { safeSet('companion_speechMic', sm.value); if (sm.value === 'headset') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); els.callMode.value = 'kopfhoerer'; document.getElementById('bargeIn').checked = true; } try { applyMicSettingsNow('Mikrofon: ' + sm.value); } catch (e) {} }; }
 { const bi = document.getElementById('bargeIn'); bi.checked = localStorage.getItem('companion_bargeIn') !== 'false'; bi.onchange = () => safeSet('companion_bargeIn', bi.checked ? 'true' : 'false'); }
 {
   const w = document.getElementById('bodySenseWhen'), e = document.getElementById('bodyEdge'), info = document.getElementById('bodySenseInfo');
@@ -3705,8 +3706,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.89';
+const APP_VERSION = '3.90';
 const CHANGELOG = [
+  { v: '3.90', date: '2026-12-05', items: [
+    '📞 Dazwischenreden wie im Telefonat: neue Wahl „Kopfhörer-Mikrofon, immer offen" - die App öffnet das Mikrofon deiner Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (mit Echounterdrückung). Redest du rein, hält die Figur an, sobald zwei Wörter von dir erkannt sind - nicht erst, wenn dein Satz fertig ist',
+    '🎧 Oben auf die Statuszeile (Gerät · Gurt · 🎧) tippen → „Kopfhörer & Mikrofon": dort direkt einstellen, wo du die Figuren hörst, womit du sprichst und ob du dazwischenreden willst - wirkt sofort, auch mitten im Anruf',
+  ] },
   { v: '3.89', date: '2026-12-05', items: [
     '🎧 Anruf mit Bluetooth-Kopfhörern: die App gibt der Spracherkennung jetzt selbst das Handy-Mikrofon (mit Echo- und Rauschunterdrückung), statt Android wählen zu lassen. Die Kopfhörer müssen dadurch nicht mehr bei jedem Zuhören in den Telefonmodus schalten - Musik und Kulisse sollten nicht mehr aussetzen. Umstellbar unter Einstellungen → „Mikrofon für die Spracherkennung"',
     '📋 Protokoll: zeigt, über welches Mikrofon die Spracherkennung hört und ob das System es stumm schaltet',
@@ -6477,11 +6482,11 @@ if (SpeechRecognition) {
     // Im Anruf läuft die Erkennung dauerhaft und liefert mehrere Stücke - nur die fertigen, neuen nehmen
     for (let i = event.resultIndex || 0; i < event.results.length; i++) {
       const r = event.results[i];
-      if (r.isFinal === false) continue;
+      if (r.isFinal === false) { try { interimBarge((r[0] && r[0].transcript) || ''); } catch (e) {} continue; }
       const text = (r[0].transcript || '').trim();
       if (!text) continue;
       const conf = typeof r[0].confidence === 'number' ? r[0].confidence : 0;
-      mic.results++;
+      mic.results++; mic.trackTries = 0;
       try { bodyForgetSpeech(text); } catch (e) {}
       if (callActive) { collectSpoken(text, conf); continue; }
       if (looksLikeEcho(text)) { logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); continue; }
@@ -6540,7 +6545,7 @@ const mic = {
   starts: 0, ends: 0, results: 0, noiseOnly: 0, noiseLogAt: 0, errRun: 0, errors: {}, shownErr: {},
   ignored: { echo: 0, filler: 0, unsure: 0, whileSpeaking: 0 }, watchdog: 0, gateCloses: 0, gateLogAt: 0,
   inputs: [], outputs: [], tick: null,
-  stream: null, track: null, trackLabel: '', trackFailed: false, trackPending: false,
+  stream: null, track: null, trackLabel: '', trackFailed: false, trackPending: false, trackMode: '',
 };
 function audioPlayState() {
   const st = (name, list) => { const a = list && list[list.length - 1]; return a ? name + ' ' + (a.paused ? 'pausiert' : 'läuft') : ''; };
@@ -6552,21 +6557,32 @@ function audioPlayState() {
 // Ohne sie wählt Android selbst - mit Bluetooth-Kopfhörern meist deren Mikrofon, und jedes Öffnen schaltet sie in den
 // Telefonmodus (Musik setzt aus, Stimmen dumpf). Die Spur bleibt den ganzen Anruf offen, mit Echo- und Rauschunterdrückung.
 function speechMicMode() { return localStorage.getItem('companion_speechMic') || 'phone'; }
+const SPEECH_MIC_LABELS = { headset: 'Kopfhörer-Mikrofon (immer offen)', phone: 'Handy-Mikrofon', system: 'wie Android es wählt' };
+function micTrackLive() { return !!(mic.track && mic.track.readyState === 'live' && !mic.track.muted); }
 async function ensureMicTrack() {
-  if (speechMicMode() !== 'phone' || mic.trackFailed || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
-  if (mic.track && mic.track.readyState === 'live') return mic.track;
+  const mode = speechMicMode();
+  if (mode === 'system' || mic.trackFailed || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+  if (micTrackLive() && mic.trackMode === mode) return mic.track;
+  if (mic.track) releaseMicTrack();
+  // Nicht im Kreis neu holen, wenn das System die Spur immer wieder stumm schaltet
+  mic.trackTries = (mic.trackTries || 0) + 1;
+  if (mic.trackTries > 4) { micLog('eigene Mikrofonspur klappt nicht dauerhaft (4 Versuche) - Android wählt das Mikrofon'); mic.trackFailed = true; return null; }
   try {
     await micDevices();
     const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
     const isBt = l => /bluetooth|hands-?free|\bbt\b|\bsco\b|airpods|buds/i.test(l || '');
-    const pick = ds.find(d => /speakerphone|built-?in|internal|handy|unten|bottom/i.test(d.label || '') && !isBt(d.label))
-      || ds.find(d => !isBt(d.label) && !/^(default|communications)$/.test(d.deviceId) && !/earpiece/i.test(d.label || ''));
+    // 3.90: Kopfhörer-Mikrofon - das Bluetooth-Mikrofon selbst öffnen und den ganzen Anruf offen halten (wie ein Telefonat)
+    const pick = mode === 'headset'
+      ? (ds.find(d => isBt(d.label)) || ds.find(d => /headset|kopfh/i.test(d.label || '') && !/earpiece/i.test(d.label || '')) || null)
+      : (ds.find(d => /speakerphone|built-?in|internal|handy|unten|bottom/i.test(d.label || '') && !isBt(d.label))
+        || ds.find(d => !isBt(d.label) && !/^(default|communications)$/.test(d.deviceId) && !/earpiece/i.test(d.label || '')));
+    if (mode === 'headset' && !pick) micLog('kein Bluetooth-Mikrofon sichtbar - nehme das Standard-Mikrofon');
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     if (pick && pick.deviceId) audio.deviceId = { exact: pick.deviceId };
     const stream = await navigator.mediaDevices.getUserMedia({ audio });
     if (!callActive) { stream.getTracks().forEach(t => t.stop()); return null; }
-    mic.stream = stream; mic.track = stream.getAudioTracks()[0] || null;
-    if (!mic.track) return null;
+    mic.stream = stream; mic.track = stream.getAudioTracks()[0] || null; mic.trackMode = mode;
+    if (!mic.track) { mic.trackFailed = true; return null; }
     mic.trackLabel = mic.track.label || (pick && pick.label) || 'Standard';
     mic.track.addEventListener('ended', () => { micLog('eigene Mikrofonspur beendet (' + mic.trackLabel + ')'); mic.track = null; });
     mic.track.addEventListener('mute', () => micLog('eigene Mikrofonspur stumm geschaltet (vom System)'));
@@ -6597,7 +6613,7 @@ function micStateLine() {
   const sense = !micSenseEnabled() ? 'aus' : (micSense.analyser ? 'läuft (Mikrofon: ' + (micSense.label || '?') + ')' : micSense.blockedBt ? 'pausiert (Bluetooth im Anruf)' : 'an, läuft gerade nicht') + ', wann: ' + (bodySenseWhen() === 'always' ? 'immer' : 'nur mit Kopfhörern');
   return `Anruf ${callActive ? 'aktiv' : 'aus'} · Modus ${headphoneMode() ? 'Kopfhörer' : 'Lautsprecher'} · Dazwischenreden ${bargeAllowed() ? 'an' : 'aus'} · Sprechpause ${speechGapMs()} ms`
     + ` · Erkennung ${localSpeechState}${localSpeechOnly() ? ' (nur auf dem Gerät erlaubt)' : ''} · Spracherkennung ${mic.running ? 'hört zu' : 'aus'}`
-    + ` · Mikrofon für Erkennung: ${speechMicMode() === 'system' ? 'wie Android es wählt' : mic.track && mic.track.readyState === 'live' ? 'eigene Spur (' + mic.trackLabel + (mic.track.muted ? ', stumm' : '') + ')' : mic.trackFailed ? 'Handy-Mikrofon gewünscht, ging nicht - Android wählt' : 'Handy-Mikrofon gewünscht, noch keine Spur'}`
+    + ` · Mikrofon für Erkennung: ${SPEECH_MIC_LABELS[speechMicMode()] || speechMicMode()}${speechMicMode() === 'system' ? '' : mic.track && mic.track.readyState === 'live' ? ' - eigene Spur (' + mic.trackLabel + (mic.track.muted ? ', stumm' : '') + ')' : mic.trackFailed ? ' - ging nicht, Android wählt' : ' - noch keine Spur'}`
     + ` · Kopfhörer erkannt ${headsetDetected ? 'ja' : 'nein'} · Bluetooth-Mikrofon ${btMicPresent() ? 'ja' : 'nein (Chrome sieht keins - Bluetooth-Kopfhörer können trotzdem verbunden sein)'} · Körpergeräusche ${sense}`
     + ` · Eingänge: ${mic.inputs.join(' | ') || '?'} · Ausgänge: ${mic.outputs.join(' | ') || '?'}`;
 }
@@ -7110,8 +7126,15 @@ function startListening() {
     // 3.87: Im Anruf läuft die Erkennung dauerhaft, statt nach jedem Satz neu zu starten - jeder Neustart schaltete
     // Bluetooth-Kopfhörer ins Telefon-Profil um (Lücke, Knacken, abgeschnittene Wörter).
     recognizer.continuous = true;
+    // Im Dazwischenreden-Modus Zwischenstände mitnehmen: so merkt die App schon beim Sprechen, dass du reinredest
+    recognizer.interimResults = bargeAllowed();
+    if (speechMicMode() !== 'system' && !mic.trackFailed && !(micTrackLive() && mic.trackMode === speechMicMode())) {
+      if (!mic.trackPending) { mic.trackPending = true; ensureMicTrack().finally(() => { mic.trackPending = false; }); }
+      clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 250);
+      return;
+    }
     mic.startReqAt = Date.now();
-    const tr = mic.track && mic.track.readyState === 'live' && !mic.track.muted && !mic.trackFailed ? mic.track : null;
+    const tr = micTrackLive() && !mic.trackFailed ? mic.track : null;
     if (tr) {
       try { recognizer.start(tr); }
       catch (e2) {
@@ -7122,8 +7145,6 @@ function startListening() {
       }
     } else {
       recognizer.start();
-      // Spur fehlt noch oder ist weg (z. B. nach Bildschirm aus): für den nächsten Start im Hintergrund holen
-      if (speechMicMode() === 'phone' && !mic.trackFailed && !mic.trackPending) { mic.trackPending = true; ensureMicTrack().finally(() => { mic.trackPending = false; }); }
     }
     setMicStatus(true);
   } catch (e) {
@@ -7210,6 +7231,20 @@ function looksLikeEcho(text) {
     if (run >= need) { lastEchoWhy = `${run} von ${w.length} Wörtern in derselben Reihenfolge wie ihr Satz`; return true; }
     return false;
   });
+}
+// 3.90: Redest du rein, während sie spricht, hält sie an, sobald zwei echte Wörter von dir erkannt sind - nicht erst,
+// wenn dein Satz fertig ist (wie in einem Telefonat). Dein ganzer Satz wird danach wie immer geschickt.
+let interimBargeAt = 0;
+function interimBarge(text) {
+  if (!callActive || !bargeAllowed() || !callVoiceBusy()) return;
+  const t = String(text || '').trim(); if (!t) return;
+  if (looksLikeEcho(t)) return;
+  const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
+  if (words.length < 2 && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
+  if (Date.now() - interimBargeAt < 1500) return;
+  interimBargeAt = Date.now();
+  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie hält an (noch während du sprichst erkannt): ' + t });
+  interruptPlayback();
 }
 function collectSpoken(text, conf) {
   if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
@@ -7298,11 +7333,18 @@ function beginCall() {
     micLog('Anruf beginnt - ' + micStateLine());
   }).catch(() => {});
   startMicSense();
-  mic.trackFailed = false;
-  const go = () => { if (callActive) startListening(); };
-  if (speechMicMode() === 'phone') { mic.trackPending = true; ensureMicTrack().finally(() => { mic.trackPending = false; go(); }); }
-  else go();
+  mic.trackFailed = false; mic.trackTries = 0;
+  startListening();
 };
+// 3.90: Kopfhörer-Einstellungen während des Anrufs ändern - Mikrofon sofort neu aufsetzen
+function applyMicSettingsNow(why) {
+  micLog('Einstellung geändert (' + why + ') - ' + micStateLine());
+  if (!callActive) return;
+  mic.trackFailed = false; mic.trackTries = 0;
+  releaseMicTrack();
+  try { recognizer.abort(); } catch (e) {}
+  clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 400);
+}
 
 setCallButton();
 
@@ -24421,6 +24463,7 @@ function renderStatusChip() {
 }
 setInterval(renderStatusChip, 1000); renderStatusChip();
 function openStatusSheet() {
+  if (!openStatusSheet.devLoaded) { openStatusSheet.devLoaded = true; micDevices().then(() => { try { if (document.getElementById('statusSheet') && document.getElementById('statusSheet').style.display !== 'none') openStatusSheet(); } catch (e) {} }); }
   const wrap = sheetWrap('statusSheet', 'Verbindungen');
   const body = wrap.querySelector('.sheet-body');
   const row = (icon, title, sub, on, btnLabel, act) => {
@@ -24445,6 +24488,39 @@ function openStatusSheet() {
       startMicSense();
     }));
     body.appendChild(row('🎙', 'Mikrofon (Spracherkennung)', els.micStatus.textContent.replace(/^Mikrofon:\s*/, ''), /an/.test(els.micStatus.textContent)));
+    // 3.90: Kopfhörer & Mikrofon hier direkt einstellen, ohne in die Einstellungen zu wechseln
+    const hp = document.createElement('details'); hp.className = 'conn-row'; hp.style.display = 'block'; hp.open = !!openStatusSheet.hpOpen;
+    hp.ontoggle = () => { openStatusSheet.hpOpen = hp.open; };
+    const bt = btMicPresent();
+    hp.innerHTML = `<summary style="cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px;"><span class="conn-ic">🎧</span><span class="conn-tx"><b>Kopfhörer &amp; Mikrofon ▾</b><s>${esc((headphoneMode() ? 'Ton: Kopfhörer' : 'Ton: Lautsprecher') + ' · Sprechen: ' + (SPEECH_MIC_LABELS[speechMicMode()] || '') + ' · Dazwischenreden ' + (bargeAllowed() ? 'an' : 'aus'))}</s></span></summary>
+      <div style="padding:8px 2px 2px;">
+        <label for="hpSound" style="margin-top:4px;">Wo hörst du die Figuren?</label>
+        <select id="hpSound"><option value="kopfhoerer">Kopfhörer</option><option value="lautsprecher">Lautsprecher des Handys</option></select>
+        <label for="hpMic">Womit sprichst du?</label>
+        <select id="hpMic"><option value="headset">Kopfhörer-Mikrofon - immer offen, jederzeit reinreden</option><option value="phone">Handy-Mikrofon</option><option value="system">Wie Android es wählt</option></select>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0;"><input type="checkbox" id="hpBarge" style="width:auto;"><span>Dazwischenreden, während sie spricht</span></label>
+        <p class="hint" id="hpHint" style="margin:8px 0 0;"></p>
+      </div>`;
+    const snd = hp.querySelector('#hpSound'), hm = hp.querySelector('#hpMic'), hb = hp.querySelector('#hpBarge'), hint = hp.querySelector('#hpHint');
+    snd.value = headphoneMode() ? 'kopfhoerer' : 'lautsprecher'; hm.value = speechMicMode(); hb.checked = localStorage.getItem('companion_bargeIn') !== 'false';
+    const paint = () => {
+      hb.disabled = snd.value !== 'kopfhoerer';
+      const sub = hp.querySelector('summary s'); if (sub) sub.textContent = (headphoneMode() ? 'Ton: Kopfhörer' : 'Ton: Lautsprecher') + ' · Sprechen: ' + (SPEECH_MIC_LABELS[speechMicMode()] || '') + ' · Dazwischenreden ' + (bargeAllowed() ? 'an' : 'aus');
+      hint.textContent = (snd.value !== 'kopfhoerer' ? 'Über Lautsprecher spricht ihr abwechselnd - sonst hört das Mikrofon die Figuren mit. ' : '')
+        + (hm.value === 'headset' ? 'Über Bluetooth klingt dabei alles in Telefonqualität - das ist bei jedem Telefonat so. ' : '')
+        + (bt ? 'Bluetooth-Mikrofon erkannt.' : 'Chrome sieht gerade kein Bluetooth-Mikrofon - sind die Kopfhörer verbunden?');
+    };
+    const sync = () => { try { els.callMode.value = localStorage.getItem('companion_callMode') || 'lautsprecher'; const a = document.getElementById('speechMic'); if (a) a.value = speechMicMode(); const b = document.getElementById('bargeIn'); if (b) b.checked = localStorage.getItem('companion_bargeIn') !== 'false'; } catch (e) {} };
+    snd.onchange = () => { safeSet('companion_callMode', snd.value); sync(); paint(); applyMicSettingsNow('Ton: ' + snd.value); };
+    hm.onchange = () => {
+      safeSet('companion_speechMic', hm.value);
+      // Kopfhörer-Mikrofon heißt: wie ein Telefonat - Ton über Kopfhörer, jederzeit reinreden
+      if (hm.value === 'headset') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); snd.value = 'kopfhoerer'; hb.checked = true; }
+      sync(); paint(); applyMicSettingsNow('Mikrofon: ' + hm.value);
+    };
+    hb.onchange = () => { safeSet('companion_bargeIn', hb.checked ? 'true' : 'false'); sync(); paint(); applyMicSettingsNow('Dazwischenreden ' + (hb.checked ? 'an' : 'aus')); };
+    paint();
+    body.appendChild(hp);
     const btns = document.createElement('div'); btns.className = 'btn-row'; btns.style.marginTop = '6px';
     const mute = document.createElement('button'); mute.type = 'button'; mute.className = 'btn-secondary'; mute.textContent = els.muteBtn.textContent;
     mute.onclick = () => { els.muteBtn.click(); mute.textContent = els.muteBtn.textContent; };
