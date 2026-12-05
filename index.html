@@ -1904,9 +1904,15 @@
           <option value="puls">nach meinen Vorlieben (Puls)</option>
         </select>
       </div>
+      <!-- 4.01: Durchswipen bleibt sichtbar, die Werkzeuge für alle Figuren liegen eingeklappt in „Werkzeuge" -->
       <div style="display:flex; gap:8px; margin:0 0 10px;">
         <button class="btn-primary" id="swipeOpenBtn" type="button" style="flex:1; min-width:0; height:46px; padding:0 12px; white-space:nowrap;">💘 Durchswipen</button>
-        <button class="btn-secondary" id="upgradeAllBtn" type="button" style="flex:1; min-width:0; height:46px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">⟳ Alle auf aktuellen Stand</button>
+      </div>
+      <details id="figToolsBox" style="margin:0 0 12px;">
+        <summary style="cursor:pointer; padding:10px 12px; border:1px solid var(--border, rgba(255,255,255,0.15)); border-radius:12px; font-size:14px;">🧰 Werkzeuge für alle Figuren</summary>
+        <div style="padding-top:10px;">
+      <div style="display:flex; gap:8px; margin:0 0 10px;">
+        <button class="btn-secondary" id="upgradeAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">⟳ Alle auf aktuellen Stand</button>
       </div>
       <div style="display:flex; gap:8px; margin:0 0 10px;">
         <button class="btn-secondary" id="deriveAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🖼️ Aussehen aus Bildern</button>
@@ -1928,6 +1934,8 @@
         <input type="checkbox" id="autoPortfolio" style="width:auto;">
         <span style="font-size:13.5px;">Neue Figuren bekommen automatisch ein Portfolio (3 Bilder)</span>
       </label>
+        </div>
+      </details>
       <div id="figureList"></div>
       <div class="btn-row">
         <button class="btn-secondary" id="newFigureBtn">＋ Leere Figur</button>
@@ -3659,8 +3667,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.00';
+const APP_VERSION = '4.01';
 const CHANGELOG = [
+  { v: '4.01', date: '2026-12-05', items: [
+    'Figuren-Seite aufgeräumt: Die neun Knöpfe für alle Figuren (aktueller Stand, Aussehen, Galerien, Stimmen, Markenzeichen, Charakter-Karte, Beziehungen, Schärfen, Bewegungsmuster) liegen jetzt eingeklappt unter „🧰 Werkzeuge". Die Figuren stehen dadurch gleich oben.',
+  ] },
   { v: '4.00', date: '2026-12-05', items: [
     'Aufgeräumt: Die Einstellung „Woher die Bewegungswerte kommen" ist weg. Die App macht es jetzt immer so: Schreibt die Figur Bewegungen in ihren Text, gelten die ab dem ersten Wort. Fehlen sie, leitet ein zweiter Schritt sie ab. Wörter wie „hoch" oder „langsam" setzt das Gerät immer genau zum Wort um. Mit Gerät 2 übernimmt immer der zweite Schritt.',
     'Behoben: Hatte die Figur selbst keine Bewegung geschrieben, aber Wörter wie „hoch" benutzt, fiel die Bewegungs-KI für diese Antwort aus - zwischen den Wörtern lief das Gerät dann einfach weiter. Jetzt springt sie ein.',
