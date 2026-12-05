@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.28';
+const APP_VERSION = '4.29';
 const CHANGELOG = [
+  { v: '4.29', date: '2026-12-05', items: [
+    'Dazwischenreden klingt natürlicher: Fängst du an zu sprechen, wird die Figur erst bei einem richtigen Satz und nur ein wenig leiser (nicht mehr fast stumm) und redet weiter, bis ihre neue Antwort fertig ist. Fehlen ihrem Satz nur noch ein paar Sekunden, spricht sie ihn aus; sonst blendet sie sanft aus statt mitten im Wort abzubrechen.',
+    'Kurze Zwischenrufe wie „geil", „oh ja" oder „wow" unterbrechen sie nicht mehr: Sie spricht ihren Abschnitt zu Ende und geht danach kurz darauf ein. „Stopp", „warte", „halt" und „Moment" halten sie wie bisher sofort an.',
+  ] },
   { v: '4.28', date: '2026-12-05', items: [
     'Ob du gekommen bist, sagst nur du: Die Figuren dürfen jetzt nicht mehr selbst beschließen, dass es vorbei ist („komplett leer", „ich milch dich aus", „ab ins Bett"), solange du es nicht ausdrücklich gesagt hast. Sagst du „mach weiter", „nicht aufhören" oder „bring mich zum Kommen", bleiben sie dran.',
     'Zerlegt die Spracherkennung einen Namen („El na Vance" statt „Elena Vance"), erkennt die App die Figur beim Dazuholen jetzt trotzdem.',
@@ -7589,6 +7593,9 @@ function interimBarge(text) {
   if (looksLikeEcho(t)) return;
   const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
   if (words.length < 2 && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
+  // 4.29: Kurze Reaktionen („geil", „ja, genau") lassen sie ganz in Ruhe; für einen echten Satz wird sie erst ab
+  // vier Wörtern etwas leiser (nicht mehr fast stumm) und redet weiter, bis die neue Antwort bereit ist.
+  if (!hardBargeWords(t) && (shortAside(t) || words.length < 4)) return;
   if (Date.now() - interimBargeAt < 1500) return;
   interimBargeAt = Date.now();
   // 4.02: Sie verstummt nicht mehr sofort - sonst entstanden bis zur neuen Antwort 5-6 s Stille. Sie wird leiser und
@@ -7598,16 +7605,48 @@ function interimBarge(text) {
     interruptPlayback();
     return;
   }
-  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird leiser und redet weiter, bis die Antwort bereit ist: ' + t });
+  if (voiceDuck.on) return;
+  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird etwas leiser und redet weiter, bis die Antwort bereit ist: ' + t });
   voiceDuck(true);
   const at = interimBargeAt;
   setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 9000);   // doch nichts gesagt: wieder lauter
+}
+// 4.29: Kurze Zwischenrufe („geil", „ja", „oh ja", „wow, krass") - die Figur spricht ihren Abschnitt zu Ende und geht
+// erst danach darauf ein. Fragen, Befehle, Namen, Tempo-Wünsche und „ich komme" zählen nie dazu.
+const ASIDE_WORD = /^(geil\w*|ja+|jo|jep|jaha|oh+|ah+|aah\w*|wow|krass|hammer|mega|super|gut|sehr|schön|genau|stimmt|okay|ok|mhm+|lecker|heiß|sexy|nice|cool|boah?|wahnsinn|toll|richtig|perfekt|herrlich|wunderbar|hübsch|süß|haha+|hihi+|uh+|uff|oha|ui+|yes|yeah|fuck|shit|damn|verdammt|voll|echt|total|so|das|ist|bist|du|ihr|seid|mein|gott|aber|auch|schon|ganz|einfach|wirklich|danke|stark|heftig|unglaublich|traumhaft|scharf|lecker)$/i;
+function shortAside(text) {
+  const t = String(text || '').trim(); if (!t || /\?/.test(t)) return false;
+  const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
+  if (!words.length || words.length > 3 || !words.every(w => ASIDE_WORD.test(w))) return false;
+  if (hardBargeWords(t) || CAME_RE.test(t)) return false;
+  try { if (curtainCommand(t)) return false; } catch (e) {}
+  try { if (quickTempoWish(t)) return false; } catch (e) {}
+  try { if (duelOffer.state === 'offered' || (game.running && game.phase === 'vote')) return false; } catch (e) {}
+  return true;
+}
+// 4.29: Übergabe an die neue Antwort - fehlen dem laufenden Satz höchstens noch ein paar Sekunden, spricht sie ihn aus;
+// sonst wird sie kurz ausgeblendet statt mitten im Wort abgeschnitten.
+async function softHandover(maxWaitMs) {
+  const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null;
+  if (!a || a.paused || a.ended) return 'still';
+  let rest = NaN;
+  try { const d = a.duration; if (isFinite(d) && d > 0) rest = (d - a.currentTime) * 1000 / (a.playbackRate || 1); } catch (e) {}
+  if (rest > 0 && rest <= (maxWaitMs || 3500)) {
+    await new Promise(r => { const t = setTimeout(r, rest + 150); const done = () => { clearTimeout(t); r(); }; a.addEventListener('ended', done, { once: true }); a.addEventListener('pause', done, { once: true }); });
+    return 'satzende';
+  }
+  try {
+    if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node]) => { try { node.gain.setTargetAtTime(0, ctx.currentTime, 0.1); } catch (e) {} }); }
+    else { const v0 = a.volume; for (let i = 1; i <= 6; i++) setTimeout(() => { try { a.volume = Math.max(0, v0 * (1 - i / 6)); } catch (e) {} }, i * 60); }
+  } catch (e) {}
+  await new Promise(r => setTimeout(r, 400));
+  return 'ausgeblendet';
 }
 function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(String(t || '')); }
 // Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
 function voiceDuck(on) {
   const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null; if (!a) return;
-  const f = on ? 0.3 : 1;
+  const f = on ? 0.7 : 1;   // 4.29: nur etwas leiser (vorher 0.3 - klang wie abgewürgt)
   if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * f, ctx.currentTime, 0.12); } catch (e) {} }); }
   else { try { a.volume = f; } catch (e) {} }
   a.__ducked = !!on;
@@ -7636,8 +7675,9 @@ function collectSpoken(text, conf) {
   logEvent('msg', { role: 'system', text: 'Erkannt (Teil' + (conf > 0 ? ', sicher ' + Math.round(conf * 100) + ' %' : '') + '): ' + text });
   // Mit Kopfhörern darf ich dazwischenreden - aber erst ab zwei echten Wörtern oder einem klaren „stopp/warte"; ein einzelnes
   // aufgeschnapptes Wort (Atmen, „ja", Geräusch) schnitt ihr sonst ständig das Wort ab.
-  const realWords = String(speechBuffer.join(' ')).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
-  if (callVoiceBusy() && bargeAllowed() && (realWords.length >= 3 || /\b(stopp?|warte|halt|moment)\b/i.test(text))) interruptPlayback();
+  // 4.29: Ab drei Wörtern wurde sie hier sofort abgeschnitten - dadurch entstand die lange Pause bis zur neuen Antwort.
+  // Jetzt nur noch bei „stopp/warte/halt/moment"; sonst redet sie weiter, bis die neue Antwort steht (weiche Übergabe).
+  if (callVoiceBusy() && bargeAllowed() && hardBargeWords(text)) interruptPlayback();
   else if (callVoiceBusy() && !bargeAllowed()) { speechBuffer = []; mic.ignored.whileSpeaking++; logEvent('msg', { role: 'system', text: 'Erkannt, während sie sprach - ignoriert (abwechselnd sprechen): ' + text }); return; }
   clearTimeout(speechTimer);
   speechTimer = setTimeout(flushSpoken, speechGapMs());
@@ -7653,9 +7693,17 @@ async function handleSpokenTurn(text) {
   if (!bargeAllowed() && callVoiceBusy()) { logEvent('msg', { role: 'system', text: 'Nicht geschickt, sie spricht noch (abwechselnd sprechen): ' + text }); return; }
   // 4.02: Mit Kopfhörern läuft ihre Stimme (leiser) weiter, bis deine Antwort fertig ist - askEnsemble schneidet dann ab.
   // Gilt auch, wenn sie gerade im Selbstlauf spricht (dann ist callBusy noch false).
+  // 4.29: Kurzer Zwischenruf, während sie spricht: nicht leiser, nicht abbrechen. Er wird hinten angestellt -
+  // sie spricht ihre Antwort zu Ende und geht danach kurz darauf ein (im Selbstlauf statt der vorbereiteten Fortsetzung).
+  if (headphoneMode() && bargeAllowed() && callVoiceBusy() && shortAside(text)) {
+    logEvent('msg', { role: 'system', text: 'Kurzer Zwischenruf - sie spricht zu Ende und geht danach darauf ein: ' + text });
+    addUserMsg(text);
+    try { await askActive(text, { aside: true }); } catch (e) {}
+    return;
+  }
   const softBarge = headphoneMode() && bargeAllowed() && !hardBargeWords(text) && callVoiceBusy();
   const bargeIn = (callBusy && headphoneMode()) || softBarge;
-  if (softBarge) { window.__softBargeTurnAt = Date.now(); voiceDuck(true); }
+  if (softBarge) { window.__softBargeTurnAt = Date.now(); if (!voiceDuck.on) voiceDuck(true); }
   else if (callBusy) interruptPlayback(); // spoken over a running reply
   callBusy = true;
   if (!headphoneMode()) stopListening();
@@ -19143,7 +19191,7 @@ async function askEnsemble(userText, options) {
   if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
   const myStartAt = Date.now();
   if (userText && !(options && (options.silent || options.autoStep))) window.__lastUserAskAt = myStartAt;
-  const queueMode = !(options && options.interrupt) && activeReplies > 0;
+  const queueMode = !(options && options.interrupt) && (activeReplies > 0 || !!(options && options.aside));
   // 4.02: weiches Dazwischenreden - die laufende Stimme spricht (leiser) weiter, bis diese Antwort fertig geschrieben ist.
   // Nur vorbereitete Fortsetzungen werden sofort ungültig (chainEpoch).
   const softCut = !!(options && options.interrupt === 'soft');
@@ -19240,9 +19288,11 @@ async function askEnsemble(userText, options) {
     early.playP = (async () => {
       try {
         if (softCut) {
+          const how = await softHandover(3500);
+          if (chainEpoch !== myEpoch) return;
           const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
           generation = playbackGeneration;
-          logEvent('msg', { role: 'system', text: 'Erster Satz steht - die vorige Stimme hört jetzt auf.' });
+          logEvent('msg', { role: 'system', text: 'Erster Satz steht - die vorige Stimme hört jetzt auf' + (how === 'satzende' ? ' (Satz noch ausgesprochen).' : how === 'ausgeblendet' ? ' (sanft ausgeblendet).' : '.') });
         }
         const gen = generation;
         const pr = prepareSpeech(early.text, role, false, { stream: true, whisper: false, level: voiceFollowsMotion() ? (holdNow ? 0 : currentMotionLevel()) : null, previous: '', next: '' });
@@ -19315,9 +19365,11 @@ async function askEnsemble(userText, options) {
       generation = playbackGeneration;
     } else if (softCut && !early.started) {
       // Jetzt erst die alte Stimme abschneiden - die neue Antwort steht. chainEpoch bleibt, damit diese Antwort gilt.
+      const how = await softHandover(3500);
+      if (chainEpoch !== myEpoch) return false;
       const e = chainEpoch; interruptPlayback(); chainEpoch = e; voiceDuck.on = false;
       generation = playbackGeneration;
-      logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf.' });
+      logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf' + (how === 'satzende' ? ' (Satz noch ausgesprochen).' : how === 'ausgeblendet' ? ' (sanft ausgeblendet).' : '.') });
     }
     try { if (applyLocationMove(replyText)) turnImage('ort'); } catch (e) {}
     try { updateAmbience(); } catch (e) {}
