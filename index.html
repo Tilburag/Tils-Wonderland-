@@ -1426,6 +1426,10 @@
         <span style="font-size:13px;">kurz davor</span>
       </div>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveSecretGoals" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveHerCall" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">👑 Sie entscheidet über das Ende</span>
       </label>
@@ -3676,8 +3680,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.17';
+const APP_VERSION = '4.18';
 const CHANGELOG = [
+  { v: '4.18', date: '2026-12-05', items: [
+    '🎭 Heimliche Ziele: Zu Beginn eines Live-Abends bekommt jede Figur verdeckt ein Ziel, passend zu ihrem Charakter und ihren Beziehungen (z. B. dich ganz für sich haben, dich zum Betteln bringen, eine andere eifersüchtig machen, heimlich mit einer anderen flirten). Sie verfolgen es beiläufig. Nach deinem Höhepunkt oder wenn du fragst („verratet eure Ziele"), lösen sie auf, wer was vorhatte und ob es geklappt hat. Abschaltbar im Einrichtungsblatt unter den Regeln. Nicht in „Zu zweit" und „Wünsche ansprechen".',
+  ] },
   { v: '4.17', date: '2026-12-05', items: [
     'Atmen in der Stille: Spricht gerade niemand (etwa während die Antwort entsteht), hörst du die Figur, die dir am nächsten ist oder das Gerät führt, ganz nah und leise atmen - ruhig, schneller oder keuchend, je nach Tempo. Sobald jemand spricht, blendet der Atem aus. Nur im Live-Gespräch mit Kopfhörern, Raumklang und ElevenLabs. Abschaltbar im Live-Bereich unter „Atmen in der Stille".',
   ] },
@@ -18286,7 +18293,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -18798,6 +18805,57 @@ function spaceBlock() {
   if (!spatialEnabled() || typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
   return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt. Wechselt ihr die Stellung, sagt kurz, wo ihr jetzt seid (über ihm, zwischen seinen Beinen, neben ihm, hinter ihm, vor ihm) - seine Ohren folgen euch. Wer passend zur Szene um ihn herumgeht, spricht dabei weiter.`;
 }
+// 4.18: Heimliche Ziele - jede Figur bekommt zu Beginn eines Abends verdeckt ein Ziel, passend zu ihrem Charakter.
+// Aufgelöst wird nach dem Höhepunkt oder wenn Til fragt („verratet eure Ziele"). Nicht in „Zu zweit"/„Ansprechen".
+const SG_POOL = [
+  { t: 'Til heute ganz für dich allein haben und die anderen geschickt ausstechen.', need: 2, dom: 1 },
+  { t: '{o} und Til näher zusammenbringen - und dabei genüsslich zusehen.', need: 2, soft: 1 },
+  { t: 'Til dazu bringen, dich ausdrücklich anzubetteln.', dom: 2 },
+  { t: 'Til so lange hinhalten wie irgend möglich, bevor er darf.', dom: 2 },
+  { t: 'Til ein Geständnis entlocken - etwas, das er noch nie laut gesagt hat.', soft: 1.5 },
+  { t: '{o} eifersüchtig machen.', need: 2 },
+  { t: 'Heimlich mit {o} flirten, bis es zwischen euch knistert - Til soll es erst spät merken.', need: 2, rel: 1 },
+  { t: 'Die Führung übernehmen und sie bis zum Ende behalten.', dom: 1.5 },
+  { t: 'Til zum Lachen bringen, bevor es heiß wird.', soft: 1 },
+  { t: 'Dass Til am Ende bei dir kommt - nicht bei einer anderen.', need: 2 },
+  { t: 'Til dazu bringen, dir vor allen ein ehrliches Kompliment zu machen.', soft: 1 },
+  { t: 'Til etwas ausprobieren lassen, das er sich bisher nicht getraut hat.' },
+];
+const sg = { conv: -1, goals: {}, reveal: false, revealed: false };
+function secretGoalsOn() { return localStorage.getItem('companion_secretGoals') !== '0'; }
+function sgPick(c, cs, taken) {
+  const f = c.figureId && getFigure(c.figureId); let st = { dom: 0, soft: 0 };
+  try { if (f) st = figureStats(f); } catch (e) {}
+  const others = cs.filter(x => x.name !== c.name);
+  const flirt = others.find(o => /Flirt|verknallt|Affäre|heimlich verliebt|Dreieck/.test(relText(relGet(c, o) || {})));
+  const opts = SG_POOL.filter(g => (!g.need || cs.length >= g.need) && !taken.has(g.t));
+  const w = g => 1 + (g.dom || 0) * Math.min(3, st.dom || 0) / 2 + (g.soft || 0) * Math.min(3, st.soft || 0) / 2 + (g.rel && flirt ? 3 : 0);
+  let r = Math.random() * opts.reduce((a, g) => a + w(g), 0), g = opts[0];
+  for (const x of opts) { if ((r -= w(x)) <= 0) { g = x; break; } }
+  if (!g) return '';
+  taken.add(g.t);
+  const o = (g.rel && flirt) || others[Math.floor(Math.random() * others.length)];
+  return g.t.replace('{o}', o ? o.name.split(' ')[0] : 'eine andere');
+}
+function secretGoalsBlock() {
+  try {
+    if (!secretGoalsOn() || currentMode !== 'live' || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
+    const cs = characters.filter(c => !c.isUser && !c.isNarrator); if (!cs.length) return '';
+    if (sg.conv !== convId) { sg.conv = convId; sg.goals = {}; sg.reveal = false; sg.revealed = false; }
+    const taken = new Set(Object.values(sg.goals));
+    cs.forEach(c => { if (!sg.goals[c.name]) { const g = sgPick(c, cs, taken); if (g) { sg.goals[c.name] = g; logEvent('msg', { role: 'system', text: `Heimliches Ziel vergeben (${c.name.split(' ')[0]}) - wird erst bei der Auflösung gezeigt.` }); } } });
+    const list = cs.filter(c => sg.goals[c.name]).map(c => `- ${c.name}: ${sg.goals[c.name]}`).join('\n');
+    if (!list) return '';
+    if (sg.reveal && !sg.revealed) {
+      sg.revealed = true; sg.reveal = false;
+      logEvent('msg', { role: 'system', text: 'Heimliche Ziele aufgelöst: ' + cs.filter(c => sg.goals[c.name]).map(c => `${c.name.split(' ')[0]}: ${sg.goals[c.name]}`).join(' | ') });
+      return `\n\nAUFLÖSUNG DER HEIMLICHEN ZIELE (jetzt, in dieser Antwort): Jede verrät Til mit einem, zwei Sätzen in ihrer Art, was ihr heimliches Ziel heute war und ob sie es erreicht hat - stolz, kokett, schmollend oder ertappt. Die anderen reagieren darauf.\n${list}`;
+    }
+    if (sg.revealed) return '';
+    return `\n\nHEIMLICHE ZIELE für diesen Abend - jede kennt NUR ihr eigenes und verrät es nicht, auch nicht auf Nachfrage (Til darf höchstens etwas ahnen). Verfolgt es beiläufig und geschickt, in eurem Charakter, ohne dass es jede Antwort beherrscht. Kommen sich Ziele in die Quere, entsteht Reibung - gut so:\n${list}`;
+  } catch (e) { return ''; }
+}
+function secretGoalsReveal() { if (Object.keys(sg.goals).length && !sg.revealed) sg.reveal = true; }
 // 4.15: Ortswechsel - wenn es zur Geschichte passt, darf die Gruppe den Ort wechseln (Geräusche und Raumklang ziehen mit)
 function placeMoveBlock() {
   if (typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
@@ -18849,7 +18907,8 @@ async function askEnsemble(userText, options) {
   // Kopfhörern) schneidet ab.
   if (typeof music !== 'undefined') music.suspended = false;
   if (!(options && options.silent)) { try { applyEnvironmentWishes(userText); } catch (e) {} } else envNote = '';
-  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} }
+  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} try { secretGoalsReveal(); } catch (e) {} }
+  if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) {} }
   if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
   const myStartAt = Date.now();
   if (userText && !(options && (options.silent || options.autoStep))) window.__lastUserAskAt = myStartAt;
@@ -24987,6 +25046,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveSecretGoals'); if (g) { g.checked = secretGoalsOn(); g.onchange = () => safeSet('companion_secretGoals', g.checked ? '1' : '0'); } }
 { const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
 { const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }
 els.showStage.onchange = () => { safeSet('companion_liveStage', els.showStage.checked ? 'true' : 'false'); if (currentMode === 'live' && els.livePanel.style.display !== 'none') els.liveStage.style.display = els.showStage.checked ? 'flex' : 'none'; };
@@ -25216,6 +25276,7 @@ function updateSessionTitle() {
   els.topbarWhere.textContent = currentMode === 'story' ? ' · Geschichte' : (castNames().length ? ' · ' + castNames().slice(0, 3).join(', ') : ' · Live');
 }
 function leaveSession() {
+  try { if (Object.keys(sg.goals).length && !sg.revealed) logEvent('msg', { role: 'system', text: 'Heimliche Ziele (nicht aufgelöst): ' + Object.entries(sg.goals).map(([n, g]) => `${n.split(' ')[0]}: ${g}`).join(' | ') }); } catch (e) {}
   try { if (typeof callActive !== 'undefined' && callActive) endCall(); } catch (e) {}
   try { autoPlaying = false; setAutoStatus(false); } catch (e) {}
   try { if (game.running) endGame('verlassen'); } catch (e) {}
