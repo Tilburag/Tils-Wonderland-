@@ -1719,7 +1719,6 @@
     </div>
     <button class="btn-primary" id="homeRouletteBtn" type="button" style="width:100%; margin-top:10px; height:52px;">📹 Zufallsbegegnung</button>
     <div class="btn-row" style="margin-top:10px;">
-      <button class="btn-secondary" id="homePhotoBtn" type="button">📸 Fotoshooting</button>
       <button class="btn-secondary" id="homeSpeedBtn" type="button">⏱️ Speed-Dating</button>
     </div>
     <div id="homeRecap" style="display:none; margin-top:16px; background:var(--bg-panel); border:1px solid var(--gold); border-radius:20px; padding:16px;">
@@ -3661,8 +3660,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.97';
+const APP_VERSION = '3.98';
 const CHANGELOG = [
+  { v: '3.98', date: '2026-12-05', items: [
+    'Behoben: Scheiterte eine Antwort im Selbstlauf (etwa bei einem Fehler von Venice), fragte die App sofort wieder und wieder an, bis sie einfror. Jetzt hält der Selbstlauf beim ersten Fehler an.',
+    'Aufgeräumt: Nachtjagd und Fotoshooting sind entfernt. Unter Arcade bleiben Versuchung und Im Takt, unter Begegnungen Zufallsbegegnung, Speed-Dating und Durchswipen.',
+  ] },
   { v: '3.97', date: '2026-12-05', items: [
     'Spiele im Live-Gespräch: Im Einrichtungsblatt unter „Spiel" gibt es jetzt auch „Auf die Minute" (Zielzeit und Kanten) und „Wahrheit oder Pflicht" (sanft/frech/heiß). Sie laufen mit der Besetzung und Szene, die du gerade eingestellt hast. Die Kacheln unter „Spielen" bleiben als Abkürzung.',
   ] },
@@ -12727,9 +12730,13 @@ async function runAutoLoop() {
     let nearResolve;
     const near = new Promise(r => { nearResolve = r; });
     const run = askActive(prompt, { silent: true, autoStep: autoStepCount, onNearEnd: nearResolve });
+    let failed = false; run.then(ok => { if (!ok) failed = true; }, () => { failed = true; });
     const outcome = await Promise.race([near.then(() => 'near'), run.then(ok => (ok ? 'done' : 'fail'))]);
     if (myLoop !== autoLoopToken) return;   // durch einen Zugwechsel ersetzt
-    if (outcome === 'fail') break; // stop the loop on error instead of spamming failed requests
+    // 3.98: Auch bei einem Fehler meldet die Antwort „gleich fertig" - dann lief die nächste Anfrage sofort los,
+    // scheiterte wieder, und so weiter, bis die App einfror. Kurz nachsehen, ob die Antwort gescheitert ist.
+    if (outcome === 'near') await new Promise(r => setTimeout(r, 0));
+    if (outcome === 'fail' || failed) break; // stop the loop on error instead of spamming failed requests
     if (!autoPlaying) break;
     if (outcome === 'done') await new Promise(r => setTimeout(r, 300));
   }
@@ -18354,7 +18361,7 @@ ${placeRule()}
 
 Bleib bei klarem, einfachem Deutsch. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen Wörter.
 
-${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${photo || autoStep ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${photoshootBlock()}`;
+${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${photo || autoStep ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}`;
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:
@@ -22057,183 +22064,9 @@ function pickFigures(n) {
 }
 function meFigure() { return archiveMeFigure(); }
 
-// ======================= 📸 FOTOSHOOTING =======================
-// Du bist der Fotograf. Jede Anweisung wird zu einem Foto, sie reagiert darauf
-// - willig, frech, verhandelnd. Das Gerät ist ihr Dankeschön für gute Ideen.
-const ps = { active: false, fig: null, shots: [], backup: null, busy: false, token: 0 };
-const PS_CHIPS = ['Lächeln', 'Über die Schulter', 'Ans Fenster', 'Haare offen', 'Träger runter', 'Auf dem Bett', 'Mehr zeigen', 'Oben ohne', 'Ganz nackt', 'Sieh mich an', 'Überrasch mich'];
-// Wer ins Shooting kommt: Auswahl mit Bildern, bis zu drei Models, oder Zufall.
-function psChoose() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
-  const pool = pickFigures(999).sort((a, b) => latestVersion(a).name.localeCompare(latestVersion(b).name));
-  if (!pool.length) { alert('Keine Figur zum Fotografieren.'); return; }
-  openFigurePicker({
-    title: '📸 Wer steht vor der Kamera?', hint: 'Bis zu drei Models - mehrere stehen gemeinsam im Bild.',
-    items: pool.map(f => figurePickItem(f)), multi: true, max: 3,
-    selected: (ps.figs || []).map(f => f.id).filter(id => pool.some(f => f.id === id)),
-    random: () => [pickFigures(1)[0]].filter(Boolean).map(f => f.id),
-    onDone: ids => { const figs = ids.map(getFigure).filter(Boolean); if (figs.length) openPhotoshoot(figs); },
-  });
-}
-async function openPhotoshoot(figure) {
-  if (ps.active || ps.opening) return;   // Doppeltipp überschrieb sonst die Sicherung des Live-Gesprächs
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
-  const figs = (Array.isArray(figure) ? figure : [figure || pickFigures(1)[0]]).filter(Boolean).slice(0, 3);
-  const f = figs[0];
-  if (!f) { alert('Keine Figur zum Fotografieren.'); return; }
-  try { interruptPlayback(); } catch (e) {}
-  ps.backup = stageBackup(); ps.active = true; ps.fig = f; ps.figs = figs; ps.shots = []; ps.token++; ps.dress = 0; ps.again = false; ps.busy = false;
-  const v = latestVersion(f), me = meFigure();
-  const names = figs.map(x => latestVersion(x).name);
-  ps.names = names.length > 1 ? names.slice(0, -1).join(', ') + ' und ' + names[names.length - 1] : names[0];
-  ps.multi = figs.length > 1;
-  characters = [me ? characterFromVersion(me) : null, ...figs.map(x => characterFromVersion(x))].filter(Boolean);
-  memFlush();
-  history = []; sceneStep = INTRO_STEPS + 1; readyGate = 'ready';
-  ps.opening = true;
-  const places = await portfolioPlaces(f).catch(() => []).finally(() => { ps.opening = false; });
-  ps.place = places[0] || 'a bright photo studio with soft light';
-  safeSet('companion_sceneDesc', ps.multi
-    ? `Fotoshooting: Til ist der Fotograf, ${ps.names} seine Models - gemeinsam vor der Kamera, an einem Ort, der zu ihnen passt (${ps.place}). Er gibt Anweisungen, sie setzen sie um, posieren miteinander, kommentieren, verhandeln, stacheln sich gegenseitig an und wollen gute Bilder. Für gute Ideen belohnen sie ihn mit dem Gerät.`
-    : `Fotoshooting: Til ist der Fotograf, ${v.name} sein Model - bei ihr, an einem Ort, der zu ihr passt (${ps.place}). Er gibt Anweisungen, sie setzt sie um, kommentiert, verhandelt, provoziert und will gute Bilder. Für gute Ideen belohnt sie ihn mit dem Gerät.`);
-  const st = ps.st = stageView('photoView', `
-    <button type="button" class="rl-round ps-shot" aria-label="Auslösen" style="width:64px; height:64px; background:#1d1719; border:3px solid #fff; font-size:26px;">📸</button>
-    <button type="button" class="rl-round ps-live" aria-label="Ins Gespräch" style="width:52px; height:52px; background:#1d1719; border:2px solid #d9b26b; font-size:22px;">💬</button>
-    <button type="button" class="rl-round ps-next" aria-label="Anderes Model" style="width:52px; height:52px; background:#1d1719; border:2px solid #e0526b; font-size:20px;">↻</button>`);
-  st.q('.st-name').textContent = names.join(' & '); st.q('.st-tag').textContent = '● REC'; st.q('.st-meta').textContent = 'Fotoshooting · 0 Fotos';
-  st.q('.st-input').placeholder = 'Deine Anweisung …';
-  st.q('.st-chips').innerHTML = PS_CHIPS.map(c => `<button type="button" class="btn-secondary" style="flex:0 0 auto; width:auto; height:40px; padding:0 14px; font-size:13.5px; border-radius:20px;">${c}</button>`).join('');
-  st.q('.st-chips').querySelectorAll('button').forEach(b => b.onclick = () => psDirect(b.textContent));
-  const send = () => { const t = st.q('.st-input').value.trim(); if (!t) return; st.q('.st-input').value = ''; psDirect(t); };
-  st.q('.st-send').onclick = send; st.q('.st-input').onkeydown = e => { if (e.key === 'Enter') send(); };
-  st.q('.ps-shot').onclick = () => psDirect('(Er drückt einfach ab - zeig dich von deiner besten Seite.)', true);
-  st.q('.st-close').onclick = () => closePhotoshoot(false);
-  st.q('.ps-live').onclick = () => closePhotoshoot(true);
-  st.q('.ps-next').onclick = () => { closePhotoshoot(false, true); psChoose(); };
-  const first = galleryFor(f.id).filter(g => g.type === 'image')[0];
-  if (first) { const b = await dbGet(STORE_IMAGES, first.key).catch(() => null); if (b) st.show(URL.createObjectURL(b)); }
-  else { const u = await hiResUrl(v); if (u) st.show(u); }
-  askActive(ps.multi
-    ? `(FOTOSHOOTING beginnt. Til ist euer Fotograf, ihr seid gemeinsam seine Models: ${ps.names}. Begrüßt ihn, zeigt euch bereit, frotzelt kurz miteinander, fragt nach seiner ersten Idee - oder schlagt selbst eine vor. Kurz.)`
-    : `(FOTOSHOOTING beginnt. Til ist dein Fotograf, du bist das Model. Begrüße ihn, zeig dich bereit, frag nach seiner ersten Idee - oder schlag selbst eine vor. Kurz.)`, { silent: true, autoStep: 1, speak: true });
-}
-// Fotoshooting, überarbeitet nach dem ersten Test:
-// - Jede Anweisung unterbricht, was sie gerade noch sagt. Vorher stauten sich
-//   die Antworten („wartet, bis die Figur ausgesprochen hat"), und sie reagierte
-//   erst zwei Anweisungen später.
-// - Das Foto entsteht erst aus IHRER Antwort (was sie tatsächlich tut), nicht
-//   aus meiner Anweisung - vorher passten Bild und Beschreibung nicht zusammen.
-// - Die Kleidung folgt dem Verlauf (oben ohne, nackt …) und geht ausdrücklich
-//   vor dem Vorlagenbild - sonst übernahm das Bild immer das Outfit des Porträts.
-// - Feste Fotografen-Perspektiven: nie POV, nie Beine oder Hände des Fotografen.
-const PS_FRAMES = [
-  ['ps-full', 'ein Ganzkörperfoto auf Augenhöhe, wie ein Fotograf es mit etwas Abstand schießt - nur das Model im Bild'],
-  ['ps-medium', 'ein halbnahes Foto von der Hüfte aufwärts, Blick in die Kamera - nur das Model im Bild'],
-  ['ps-low', 'ein Foto leicht von unten, das Model wirkt groß und selbstbewusst - nur das Model im Bild'],
-  ['ps-close', 'ein nahes Porträt von Gesicht, Schultern und Dekolleté - nur das Model im Bild'],
-  ['ps-pose', 'ein Foto, das genau die beschriebene Pose zeigt, vollständig im Bildausschnitt - nur das Model im Bild'],
-  ['ps-pov', 'ein Foto aus Tils eigener Sicht als Fotograf (POV), von oben oder auf Augenhöhe - seine Hände, Knie oder Beine dürfen am Bildrand zu sehen sein, sie ist das Motiv und schaut in seine Kamera'],
-];
-const PS_DRESS = [
-  '',
-  'KLEIDUNG JETZT (verbindlich, gilt vor dem Vorlagenbild): nur noch Unterwäsche - Jacke, Oberteil und Hose sind aus.',
-  'KLEIDUNG JETZT (verbindlich, gilt vor dem Vorlagenbild): oben ohne - Jacke, Oberteil und BH sind aus, nackte Brüste deutlich sichtbar; unten trägt sie noch etwas.',
-  'KLEIDUNG JETZT (verbindlich, gilt vor dem Vorlagenbild): vollständig nackt - kein einziges Kleidungsstück mehr am Körper.',
-];
-const PS_DRESS_EN = [
-  'no text, letters or logos on her clothes',
-  'she is in her underwear only, jacket, top and trousers removed, no text or logos',
-  'she is topless, jacket, top and bra removed, bare breasts fully visible, no text or logos',
-  'she is completely naked, all clothing removed, nothing on her body',
-];
-function photoshootBlock() {
-  if (typeof ps === 'undefined' || !ps.active) return '';
-  return '\n\nFOTOSHOOTING - SO KLINGT ES NATÜRLICH: Antworte knapp, höchstens drei kurze Zeilen. Eine Pose pro Antwort: Nimm sie ein, beschreibe sie in EINER Zeile, und halte sie dann - kein Abspulen mehrerer Posen hintereinander. Danach höchstens ein kurzer Satz an ihn (ein Blick, eine Frage, ein „jetzt"). Lass Pausen: kurze Sätze, Punkte, auch mal nur „Mmh." oder „So?". Auf seine Anweisung reagierst du zuerst, sofort und genau.';
-}
-function psDressFrom(t) {
-  t = String(t || '').toLowerCase();
-  if (/(zieh (dich|dir alles) (ganz |komplett )?aus|ganz nackt|splitternackt|völlig nackt|komplett nackt|\bnackt\b|alles aus|nichts mehr an|letzte(s|n)? (stück|höschen) (fällt|aus|weg))/.test(t)) return 3;
-  if (/(oben ohne|oberteil (aus|weg|ab|hoch)|shirt (aus|weg|ab|hoch)|top (aus|weg)|bh (aus|weg|ab|öffn)|brüste (frei|zeig|raus)|da sind sie|zeig (mir )?(deine )?brüste)/.test(t)) return 2;
-  if (/(unterwäsche|dessous|höschen|\bslip\b|nur noch (im|in)|hose (aus|runter|weg)|rock (aus|runter|gleiten|fällt)|jeans (aus|runter))/.test(t)) return 1;
-  return 0;
-}
-// Sichtbar machen, dass gerade ein Foto entsteht - vorher drückte man
-// mehrfach auf den Auslöser, weil nichts zu sehen war.
-function psStatus(text) {
-  const st = ps.st; if (!st) return;
-  const c = st.q('.st-center'); if (!c) return;
-  if (!text) { c.innerHTML = ''; st.q('.ps-shot') && (st.q('.ps-shot').style.opacity = '1'); return; }
-  if (!document.getElementById('psPulseCss')) document.head.insertAdjacentHTML('beforeend', '<style id="psPulseCss">@keyframes psPulse{0%,100%{opacity:.55}50%{opacity:1}}</style>');
-  c.innerHTML = `<span style="display:inline-block; font-family:var(--font-body, sans-serif); font-size:15px; padding:10px 16px; border-radius:999px; background:rgba(0,0,0,0.6); animation:psPulse 1.4s ease-in-out infinite;">${esc(text)} …</span>`;
-  st.q('.ps-shot') && (st.q('.ps-shot').style.opacity = '0.6');
-}
-function psWaitReply(fromLen, my, ms) {
-  return new Promise(resolve => {
-    const t0 = Date.now();
-    const iv = setInterval(() => {
-      if (my !== ps.token) { clearInterval(iv); resolve(null); return; }
-      const m = history.slice(fromLen).reverse().find(x => x.role === 'assistant');
-      if (m) { clearInterval(iv); resolve(m); return; }
-      if (Date.now() - t0 > ms) { clearInterval(iv); resolve(null); }
-    }, 300);
-  });
-}
-async function psDirect(text, isShutter) {
-  if (!ps.active) return;
-  const my = ps.token;
-  const st = ps.st, v = latestVersion(ps.fig);
-  // Neue Anweisung hat Vorrang: laufende und wartende Antworten verwerfen
-  try { interruptPlayback(); } catch (e) {}
-  if (!isShutter) { addUserMsg(text); }
-  const n = ps.shots.length + 1;
-  const before = history.length;
-  ps.dress = Math.max(ps.dress || 0, psDressFrom(isShutter ? '' : text));
-  askActive(isShutter ? text : `${text}`, isShutter ? { silent: true, autoStep: n + 1, speak: true } : undefined);
-  if (ps.busy) { ps.again = true; psStatus('📸 Foto wird entwickelt · nächstes ist vorgemerkt'); return; }
-  ps.busy = true; st.q('.st-tag').textContent = '● POSE';
-  psStatus(isShutter ? '📸 Sie nimmt eine Pose ein' : '📸 Sie setzt deine Anweisung um');
-  try {
-    // Ihre Antwort abwarten - das Foto zeigt, was SIE tut
-    const reply = await psWaitReply(before, my, 30000);
-    if (my !== ps.token) return;
-    const said = reply ? String(reply.content || '').replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').trim() : '';
-    ps.dress = Math.max(ps.dress || 0, psDressFrom(said));
-    st.q('.st-tag').textContent = '● KLICK';
-    const frame = PS_FRAMES[(ps.shots.length + Math.floor(Math.random() * 2)) % PS_FRAMES.length];
-    const pov = frame[0] === 'ps-pov';
-    sceneImageMemory.forceFraming = frame;
-    makeSceneImage.extra = pov
-      ? `POV photo from the photographer's own eyes: he holds the camera, his hands, knees or legs may appear at the edge of the frame; ${ps.multi ? 'the models are' : 'she is'} the subject, looking into his camera. ${PS_DRESS_EN[ps.dress || 0]}.`
-      : `Professional photo shoot picture taken by a photographer who is NOT in the frame: only ${ps.multi ? 'the models' : 'the model'} visible, no other person, no hands, legs or body parts of the photographer, not a POV shot. ${PS_DRESS_EN[ps.dress || 0]}.`;
-    psStatus('📸 Foto wird entwickelt');
-    const res = await makeSceneImage(`Foto aus einem Fotoshooting von ${ps.names || v.name}, ${ps.place}. ${PS_DRESS[ps.dress || 0]} Was ${ps.multi ? 'sie gerade tun' : 'sie gerade tut'} (genau DAS zeigt das Foto): ${said ? said.slice(0, 650) : 'Anweisung des Fotografen: „' + text + '"'}. ${ps.multi ? 'Alle sind gemeinsam im Bild und schauen in die Kamera.' : 'Sie schaut in die Kamera.'} ${pov ? 'Aufnahme aus seiner Sicht - seine Hände oder Beine dürfen am Rand zu sehen sein.' : 'Der Fotograf ist nicht im Bild - keine Hände, Beine oder anderen Körperteile von ihm.'} Keine Schrift und keine Logos auf der Kleidung.`, characters.filter(c => !c.isUser));
-    if (my !== ps.token) return;
-    if (res && res.dataUrl) {
-      ps.shots.push(res.dataUrl); st.show(res.dataUrl);
-      st.q('.st-strip').insertAdjacentHTML('beforeend', `<img src="${res.dataUrl}" alt="" style="flex:0 0 auto; width:44px; height:62px; object-fit:cover; border-radius:6px; border:1px solid rgba(255,255,255,0.5);">`);
-      const imgs = st.q('.st-strip').querySelectorAll('img'); imgs.forEach((im, k) => im.onclick = () => st.show(ps.shots[k]));
-    }
-  } catch (e) { logEvent('msg', { role: 'system', text: 'Fotoshooting: Foto ging nicht (' + e.message + ').' }); }
-  finally {
-    sceneImageMemory.forceFraming = null; makeSceneImage.extra = '';
-    if (my === ps.token) psStatus('');
-    if (my === ps.token) {
-      ps.busy = false; st.q('.st-tag').textContent = '● REC'; st.q('.st-meta').textContent = `Fotoshooting · ${ps.shots.length} Foto${ps.shots.length === 1 ? '' : 's'}`;
-      // Kam während des Fotos eine neue Anweisung, gleich noch ein Foto dazu
-      if (ps.again) { ps.again = false; psDirect('(Er drückt wieder ab.)', true); }
-    }
-  }
-}
-function closePhotoshoot(toLive, quiet) {
-  if (!ps.active) return;
-  ps.active = false; ps.token++;
-  const v = latestVersion(ps.fig);
-  if (ps.st) ps.st.v.remove();
-  const who = ps.names || v.name;
-  if (!quiet && ps.shots.length) addMsg('system', `📸 Fotoshooting mit ${who}: ${ps.shots.length} Fotos - alle in der Galerie.`);
-  if (toLive) { stageToLive(ps.figs || [ps.fig], `Nach dem Fotoshooting: Til und ${who} sind noch zusammen am Set (${ps.place}), die Kamera liegt beiseite.`); ps.backup = null; return; }
-  stageRestore(ps.backup); ps.backup = null;
-}
+// 3.98: Das Fotoshooting wurde entfernt. Das leere Zustandsobjekt bleibt, weil Prompt und Wiedergabe noch
+// „ps.active" abfragen (ist immer false).
+const ps = { active: false };
 
 // ======================= ⏱️ SPEED-DATING =======================
 // Fünf Figuren, je ein paar Minuten. Jede will dich überzeugen und weiß, wer
@@ -24333,7 +24166,6 @@ els.homeSurpriseBtn.onclick = rollSurprise;
   rm.oninput = rm.onchange = () => safeSet('companion_refModel', rm.value.trim()); }
 document.getElementById('homePitchBtn').onclick = () => openPitches(false);
 document.getElementById('homeRouletteBtn').onclick = () => openRoulette();
-document.getElementById('homePhotoBtn').onclick = () => psChoose();
 [['recapFigure', 'Wessen Rückblick?'], ['liveAddFigure', 'Wer kommt dazu?'], ['liveNarrator', 'Erzähler'], ['storyAddFigure', 'Wer kommt dazu?'], ['storyNarrator', 'Erzähler']].forEach(([id, t]) => {
   const s = document.getElementById(id); if (s) { s.dataset.pickTitle = t; enhanceFigureSelect(s); }
 });
@@ -24781,7 +24613,6 @@ function castNames(list) { return (list || characters).filter(c => !c.isUser && 
     };
   };
   wrap('openRoulette', 'roulette', () => 'Zufallsbegegnung');
-  wrap('openPhotoshoot', 'photo', () => 'Fotoshooting' + (ps.names ? ' mit ' + ps.names : ''));
   wrap('openSpeedDating', 'speed', () => 'Speed-Dating');
 }
 
@@ -25015,7 +24846,7 @@ document.querySelectorAll('.drawer-item[data-mode]').forEach(b => { b.style.disp
 {
   // Was nach „Spielen" umzieht, verschwindet von Start (Knöpfe bleiben für ihre Handler erhalten)
   ['homeTiles'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
-  ['homePitchBtn', 'homeRouletteBtn', 'homePhotoBtn'].forEach(id => { const el = document.getElementById(id); const row = el && (el.closest('.btn-row') || el); if (row) row.style.display = 'none'; });
+  ['homePitchBtn', 'homeRouletteBtn'].forEach(id => { const el = document.getElementById(id); const row = el && (el.closest('.btn-row') || el); if (row) row.style.display = 'none'; });
   els.homeHr.style.display = 'none';
   const cont = document.createElement('div'); cont.id = 'homeContinue';
   els.homeCast.parentNode.insertBefore(cont, els.homeCast.previousElementSibling);
@@ -25029,7 +24860,6 @@ const GAME_INFO = {
   hoerspiel: { icon: '🎧', title: 'Hörspiel', go: () => openHoerspielPicker() },
   salon: { icon: '🌙', title: 'Abendbegleitung', go: () => { const hf = hostFigure(); if (hf) startHostEvening(hf); } },
   roulette: { icon: '📹', title: 'Zufallsbegegnung', go: () => openRoulette() },
-  photo: { icon: '📸', title: 'Fotoshooting', go: () => psChoose() },
   speed: { icon: '⏱', title: 'Speed-Dating', go: () => openSpeedDating() },
   swipe: { icon: '💘', title: 'Durchswipen', go: () => openSwipe() },
   hercall: { icon: '👑', title: 'Sie entscheidet', go: () => pickGame('hercall') },
@@ -25049,7 +24879,6 @@ function gameSub(key) {
   try {
     const r = gameRecords();
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
-    if (key === 'photo') return 'du führst Regie';
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
     if (key === 'hoerspiel') return 'mitten in einer Geschichte';
@@ -25135,7 +24964,7 @@ function renderHomeExtras() {
     rec.innerHTML = '<div class="home-label">Zuletzt gespielt</div>';
     const grid = document.createElement('div'); grid.className = 'home-tiles';
     keys.forEach(k => grid.appendChild(gameTile(k)));
-    if (keys.length === 1) grid.appendChild(gameTile('roulette' === keys[0] ? 'photo' : 'roulette'));
+    if (keys.length === 1) grid.appendChild(gameTile('roulette' === keys[0] ? 'speed' : 'roulette'));
     rec.appendChild(grid);
   }
 }
@@ -25148,7 +24977,7 @@ els.homeStoryBtn.onclick = () => enterStory();
 
 // ---------- Spielen ----------
 const PLAY_GROUPS = [
-  ['Begegnungen', ['roulette', 'photo', 'speed', 'swipe']],
+  ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Mit Gerät', ['hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
@@ -26092,7 +25921,6 @@ const OV_DEFS = [
   ['figCard', () => els.figCard.style.display === 'block', () => { els.figCard.style.display = 'none'; }],
   ['editorSheet', () => els.figureEditor.classList.contains('as-sheet'), () => { const b = document.getElementById('feSheetBack'); if (b) b.click(); }],
   ['rouletteView', () => vis('rouletteView'), () => closeRoulette(false)],
-  ['photoView', () => vis('photoView'), () => closePhotoshoot(false)],
   ['sdView', () => vis('sdView'), () => closeSpeedDating()],
   ['swipeView', () => vis('swipeView'), () => document.getElementById('swBack').click()],
   ['pitchView', () => vis('pitchView'), () => document.getElementById('ptBack').click()],
@@ -26999,7 +26827,7 @@ GAME_INFO.arcade = { icon: '🌠', title: 'Versuchung', go: () => arChoose() };
 OV_DEFS.push(['arcadeView', () => ar.active, () => { if (ar.over || ar.paused) closeArcade(); else arPause(); }]);
 
 // =====================================================================
-// ============ 🎮 Spiele-Hülle für Nachtjagd und Im Takt ============
+// ============ 🎮 Spiele-Hülle für Im Takt ============
 // =====================================================================
 // Alle drei Spiele teilen sich eine Vollbild-Bühne: Leinwand, Kopfzeile,
 // Sprechblase, „Kurz davor" / „Gekommen" unten und ein Blatt für Pause und
@@ -27358,881 +27186,6 @@ const g3Sfx = {
 };
 // Zurück-Taste: erst das Spiel fragen (z. B. Bezirk → Karte), sonst Pause
 OV_DEFS.push(['g3View', () => g3.active, () => { if (g3.over || g3.paused) { g3Close(); return; } if (g3.G && g3.G.back && g3.G.back()) return; g3Pause(); }]);
-
-// =====================================================================
-// ======================= 🗺️ NACHTJAGD =======================
-// =====================================================================
-// Eine nächtliche Stadt mit sechs Vierteln. In jedem treiben sich Figuren
-// eines bestimmten Typs herum. Streif umher, sprich sie an und gewinn sie im
-// Duell für dich: Du füllst ihr Verlangen mit Komplimenten, Necken und
-// Verführung - sie greift mit dem Gerät an und zehrt an deiner Ausdauer.
-// Wer gewonnen ist, kommt ins Team. Champions der Viertel geben Abzeichen,
-// mit drei Abzeichen öffnet sich der Palast der Königin der Nacht.
-const NJ_TYPES = {
-  dom:  { name: 'Dominant',   icon: '👑', col: '#c45cff' },
-  soft: { name: 'Zärtlich',   icon: '🌸', col: '#ff8fb8' },
-  play: { name: 'Verspielt',  icon: '🎀', col: '#ffd24d' },
-  wild: { name: 'Wild',       icon: '🔥', col: '#ff6a3c' },
-  shy:  { name: 'Schüchtern', icon: '🌙', col: '#7fb8ff' },
-};
-// Wer schlägt wen (für Verbündete): Dominant > Wild > Verspielt > Schüchtern > Zärtlich > Dominant
-const NJ_BEATS = { dom: 'wild', wild: 'play', play: 'shy', shy: 'soft', soft: 'dom' };
-const NJ_DISTRICTS = [
-  { k: 'bar',     name: 'Bar-Meile',  icon: '🍸', type: 'play', x: 0.25, y: 0.33, col: '#ff4fa3', desc: 'Neonlicht, Cocktails, freche Blicke.' },
-  { k: 'beach',   name: 'Strand',     icon: '🌊', type: 'soft', x: 0.76, y: 0.28, col: '#4fd2ff', desc: 'Mondlicht auf dem Wasser, warmer Sand.' },
-  { k: 'club',    name: 'Club',       icon: '🎶', type: 'wild', x: 0.52, y: 0.50, col: '#a855ff', desc: 'Bass, Laser, keine Zurückhaltung.' },
-  { k: 'harbor',  name: 'Hafen',      icon: '⚓', type: 'dom',  x: 0.22, y: 0.70, col: '#ffb34f', desc: 'Kräne, Nebel - hier hat jemand das Sagen.' },
-  { k: 'forest',  name: 'Elfenwald',  icon: '🌲', type: 'shy',  x: 0.78, y: 0.68, col: '#5dff9a', desc: 'Glühwürmchen und scheue Blicke zwischen den Bäumen.' },
-  { k: 'library', name: 'Bibliothek', icon: '📚', type: null,   x: 0.50, y: 0.82, col: '#ffd98a', desc: 'Kerzenlicht, Flüstern - jeder Typ verirrt sich hierher.' },
-];
-const NJ_PALACE = { k: 'palace', name: 'Palast', icon: '🏰', type: null, x: 0.5, y: 0.15, col: '#ffcf4d', desc: 'Die Königin der Nacht erwartet dich.' };
-const NJ_RAR = [
-  { name: 'Gewöhnlich', col: '#cfc6cc', hp: 1,    stars: 1 },
-  { name: 'Selten',     col: '#5fb8ff', hp: 1.15, stars: 2 },
-  { name: 'Episch',     col: '#c26bff', hp: 1.3,  stars: 3 },
-  { name: 'Legendär',   col: '#ffcf4d', hp: 1.5,  stars: 4 },
-];
-const NJ_MOVES = {
-  compliment: { icon: '💬', name: 'Kompliment', sub: 'stark gg. 🌸 🌙', base: 18, eff: { soft: 2, shy: 2, dom: 0.5 }, fx: 'hearts' },
-  tease:      { icon: '😏', name: 'Necken',     sub: 'stark gg. 🎀 👑', base: 18, eff: { play: 2, dom: 2, shy: 0.5 }, fx: 'sparks' },
-  steady:     { icon: '🧊', name: 'Standhaft',  sub: '+Ausdauer, Schutz', base: 8, eff: { wild: 2.5 }, fx: 'shield', heal: 12, guard: true },
-  seduce:     { icon: '🔥', name: 'Verführen',  sub: 'stark, kostet Kraft', base: 31, eff: { wild: 2, play: 1.5, soft: 0.6 }, fx: 'flames', cost: 10 },
-};
-// Ihre Angriffe: jeweils eine Bewegung des Geräts
-const NJ_HER = {
-  dom:  [{ n: 'Strenger Takt', m: L => ({ low: 40, high: 960, bpm: Math.min(190, 70 + L * 9), texture: 'smooth' }) },
-         { n: 'Kontrolle',     m: L => ({ low: 250, high: 900, bpm: Math.min(170, 60 + L * 8), texture: 'pulse' }) },
-         { n: 'Kein Entkommen', m: L => ({ low: 30, high: 990, bpm: Math.min(210, 95 + L * 10), texture: 'accel' }) }],
-  soft: [{ n: 'Zärtliche Hände', m: L => ({ low: 120, high: 940, bpm: Math.min(120, 34 + L * 6), texture: 'smooth' }) },
-         { n: 'Küsse',          m: L => ({ low: 700, high: 980, bpm: Math.min(150, 55 + L * 8), texture: 'smooth' }) },
-         { n: 'Langsames Glühen', m: L => ({ low: 300, high: 960, bpm: Math.min(130, 40 + L * 7), texture: 'pulse' }) }],
-  play: [{ n: 'Kitzeln',     m: L => ({ low: 820, high: 990, bpm: Math.min(220, 140 + L * 8), texture: 'tremor' }) },
-         { n: 'Hin und her', m: L => ({ low: 400, high: 900, bpm: Math.min(180, 80 + L * 9), texture: 'pulse' }) },
-         { n: 'Fang mich',   m: L => ({ low: 200, high: 980, bpm: Math.min(190, 70 + L * 10), texture: 'accel' }) }],
-  wild: [{ n: 'Vollgas',  m: L => ({ low: 30, high: 990, bpm: Math.min(225, 120 + L * 10), texture: 'smooth' }) },
-         { n: 'Ritt',     m: L => ({ low: 100, high: 980, bpm: Math.min(210, 100 + L * 10), texture: 'accel' }) },
-         { n: 'Beben',    m: L => ({ low: 500, high: 990, bpm: Math.min(230, 150 + L * 8), texture: 'tremor' }) }],
-  shy:  [{ n: 'Vorsichtig', m: L => ({ low: 600, high: 900, bpm: Math.min(110, 30 + L * 6), texture: 'smooth' }) },
-         { n: 'Mutprobe',   m: L => ({ low: 200, high: 950, bpm: Math.min(160, 45 + L * 9), texture: 'accel' }) },
-         { n: 'Heimlich',   m: L => ({ low: 750, high: 990, bpm: Math.min(140, 50 + L * 8), texture: 'pulse' }) }],
-};
-const NJ_LINES = {
-  meet: { dom: ['Du sprichst mich an? Mutig.', 'Hier gebe ich den Ton an.'], soft: ['Komm her, setz dich zu mir.', 'Du siehst aus, als bräuchtest du Gesellschaft.'], play: ['Fang mich doch!', 'Na, wen haben wir denn da?'], wild: ['Ich hoffe, du hast Ausdauer.', 'Du siehst hungrig aus. Ich auch.'], shy: ['Oh … hallo. Meinst du mich?', 'Ich … hab dich schon gesehen.'] },
-  eff: ['Oh … das wirkt.', 'Du weißt, was du tust.', 'Mmh. Weiter so.', 'Das hat gesessen.', 'Hör nicht auf.'],
-  weak: ['Das zieht bei mir nicht.', 'Netter Versuch.', 'Mehr hast du nicht?'],
-  attack: ['Jetzt bin ich dran.', 'Halt still.', 'Spür das.', 'Mal sehen, wie lange du durchhältst.', 'Meine Runde.'],
-  join: ['Okay … du hast mich. Ich komme mit.', 'Du gefällst mir. Nimm mich mit.', 'Heute Nacht gehöre ich zu dir.'],
-  won: ['Zu schwach. Jetzt gehörst du mir.', 'Ich hab gewonnen. Und jetzt genieß es.', 'Lehn dich zurück. Ich mach das.'],
-  champ: ['Du willst meinen Titel? Dann verdien ihn dir.', 'Das hier ist mein Revier.'],
-  queen: ['Du bist also bis zu mir gekommen.', 'Knie nieder. Oder versuch es.'],
-  phase: ['Jetzt nehme ich die Krone ab.', 'Genug gespielt.'],
-  edge: ['Schon so weit? Ich warte.', 'Atme. Wir sind noch nicht fertig.'],
-  ally: ['Lass mich mal.', 'Darf ich mitmachen?', 'Ich übernehme.'],
-};
-const NJ_ITEMS = {
-  drink: { icon: '🍹', name: 'Drink', sub: '+35 Ausdauer' },
-  rose:  { icon: '🌹', name: 'Rose',  sub: 'nächster Zug ×2' },
-};
-const NJ_KEY = 'companion_hunt';
-function njLoad() { try { const o = JSON.parse(localStorage.getItem(NJ_KEY) || 'null'); if (o && o.team) return Object.assign({ badges: [], wins: 0, losses: 0, queen: 0, dWins: {}, inv: { drink: 1, rose: 0 }, nights: 0 }, o); } catch (e) {} return { team: {}, badges: [], wins: 0, losses: 0, queen: 0, dWins: {}, inv: { drink: 1, rose: 0 }, nights: 0 }; }
-function njSaveData() { try { safeSet(NJ_KEY, JSON.stringify(nj.data)); } catch (e) {} }
-const nj = { data: null };
-
-function njType(f) {
-  const v = latestVersion(f) || {}; const T = new Set(v.traits || []); const notes = String(v.notes || '').toLowerCase();
-  const sc = { dom: 0, soft: 0, play: 0, wild: 0, shy: 0 };
-  const add = (k, ids) => ids.forEach(id => { if (T.has(id)) sc[k] += 2; });
-  add('dom', ['fuehrt', 'selbstbewusst', 'direkt']); add('soft', ['warm', 'fuersorglich', 'ruhig']);
-  add('play', ['verspielt', 'humorvoll', 'spannung', 'redselig']); add('wild', ['ungeduldig', 'deutlich', 'rivalitaet']);
-  add('shy', ['zurueckhaltend', 'folgt', 'leise', 'beobachtet']);
-  const kw = { dom: ['dominant', 'streng', 'befiehl', 'herrin', 'fordernd'], soft: ['zärtlich', 'sanft', 'liebevoll', 'kuschel'], play: ['frech', 'neck', 'verspielt', 'lach'], wild: ['wild', 'gierig', 'leidenschaft', 'hemmungslos'], shy: ['schüchtern', 'scheu', 'unsicher', 'zurückhaltend'] };
-  Object.entries(kw).forEach(([k, ws]) => ws.forEach(w => { if (notes.includes(w)) sc[k] += 1; }));
-  const keys = Object.keys(sc); keys.forEach((k, i) => { if (g3Hash(f.id) % 5 === i) sc[k] += 0.5; });
-  return keys.sort((a, b) => sc[b] - sc[a])[0];
-}
-function njRarity(f) { const h = g3Hash(f.id + '·r') % 100; return h < 50 ? 0 : h < 78 ? 1 : h < 94 ? 2 : 3; }
-function njHome(f) {
-  if (g3Hash(f.id + '·lib') % 100 < 22) return 'library';
-  const t = njType(f); return (NJ_DISTRICTS.find(d => d.type === t) || NJ_DISTRICTS[5]).k;
-}
-function njPool(k) { return nj.all.filter(f => njHome(f) === k); }
-function njTeamLvl() { return Object.values(nj.data.team).reduce((a, x) => a + (x.lvl || 1), 0); }
-function njPower() { return Math.min(2.1, 1 + njTeamLvl() * 0.05); }
-function njCast(f) {
-  if (!f) return;
-  if (!characters.some(c => c && c.figureId === f.id)) { const c = characterFromVersion(f); if (c) characters.push(c); }
-}
-function njName(f) { return g3First((latestVersion(f) || {}).name); }
-function njLater(sec, fn) { nj.timers.push({ at: g3.t + sec, fn }); }
-
-function njChoose() {
-  const all = pickFigures(999);
-  if (!all.length) { alert('Keine Figuren für die Nachtjagd.'); return; }
-  nj.all = all;
-  nj.data = njLoad();
-  g3Open({
-    key: 'hunt', title: 'Nachtjagd', figs: [], quitLabel: 'Nacht beenden',
-    init: njInit, step: njStep, draw: njDraw, down: njDown, back: njBack, end: njEndGame, edge: njEdge, resume: njResume,
-    cleanup: () => { nj.timers = []; },
-  });
-}
-async function njInit() {
-  Object.assign(nj, { screen: 'map', dist: null, enc: null, bat: null, timers: [], imgs: {}, stars: [], sky: null, fire: [], tAt: 0, cameIn: 0, hover: null, mapT: 0 });
-  nj.data.nights = (nj.data.nights || 0) + 1; njSaveData();
-  for (let i = 0; i < 120; i++) nj.stars.push({ x: Math.random(), y: Math.random() * 0.55, s: Math.random() * 1.6 + 0.3, p: Math.random() * 6 });
-  for (let i = 0; i < 26; i++) nj.fire.push({ x: Math.random(), y: 0.3 + Math.random() * 0.6, p: Math.random() * 6, s: 0.5 + Math.random() });
-  njSkyline();
-  nj.all.forEach(f => g3Img(f).then(im => { nj.imgs[f.id] = im; }));
-  if (g3.meFig) g3Img(g3.meFig).then(im => { nj.meImg = im; });
-  noteSession('hunt', 'Nachtjagd', []);
-  njShowMap();
-  g3Toast('Die Stadt erwacht …', 1600);
-}
-function njSkyline() {
-  const b = []; let x = -10;
-  while (x < 1.1) { const w = g3Rand(0.05, 0.12); b.push({ x, w, h: g3Rand(0.08, 0.26), win: Array.from({ length: 30 }, () => Math.random() < 0.35), ant: Math.random() < 0.2 }); x += w + g3Rand(0, 0.015); if (x < 0) x = 0; }
-  nj.sky = b;
-}
-function njUpdHud() {
-  const d = nj.data; const team = Object.keys(d.team).length;
-  g3Hud(`🌙 Nachtjagd`, `👥 ${team} im Team · 🏅 ${d.badges.length}/6 · ${d.wins} gewonnen${g3HrText()}`);
-  const r = document.getElementById('g3Right');
-  if (r && !r.querySelector('#njTeamBtn')) { r.innerHTML = '<button type="button" id="njTeamBtn" class="g3-chip">👥 Team</button>'; r.querySelector('#njTeamBtn').onclick = () => njShowTeam(); }
-}
-
-// ---------- Bildschirme ----------
-function njShowMap() {
-  nj.screen = 'map'; nj.dist = null; nj.enc = null; nj.bat = null;
-  g3Actions('');
-  njUpdHud();
-}
-function njShowDistrict(d) {
-  nj.screen = 'district'; nj.dist = d; nj.enc = null; nj.bat = null;
-  const isPal = d.k === 'palace';
-  const pool = isPal ? [] : njPool(d.k);
-  const dw = nj.data.dWins[d.k] || 0;
-  const hasBadge = nj.data.badges.includes(d.k);
-  const champOk = !isPal && !hasBadge && dw >= 2;
-  const el = g3Actions(`<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-    ${isPal ? `<button type="button" class="g3-btn hot" data-a="queen" style="grid-column:1/-1; height:58px; font-size:16px;">👑 Vor die Königin treten<small>der letzte, härteste Kampf</small></button>`
-      : `<button type="button" class="g3-btn hot" data-a="roam" style="grid-column:1/-1; height:58px; font-size:16px;">🚶 Herumstreifen<small>wer läuft dir heute über den Weg?</small></button>
-         <button type="button" class="g3-btn" data-a="champ" ${champOk ? '' : 'disabled'}>👑 Champion<small>${hasBadge ? 'Abzeichen ✓' : champOk ? 'fordern!' : `noch ${Math.max(0, 2 - dw)} Siege hier`}</small></button>`}
-    <button type="button" class="g3-btn" data-a="map" ${isPal ? 'style="grid-column:1/-1;"' : ''}>🗺️ Zur Karte<small>${pool.length ? pool.length + ' Figuren hier' : 'Stadtplan'}</small></button>
-  </div>`);
-  el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-    const a = b.dataset.a; g3Sfx.tap();
-    if (a === 'map') njShowMap();
-    else if (a === 'roam') njRoam(d);
-    else if (a === 'champ') njChampion(d);
-    else if (a === 'queen') njQueen();
-  });
-  njUpdHud();
-}
-function njBack() {
-  if (nj.screen === 'district') { njShowMap(); return true; }
-  if (nj.screen === 'encounter') { njShowDistrict(nj.dist); return true; }
-  return false;
-}
-function njResume() { if (nj.bat && nj.bat.attack) { const a = nj.bat.attack; const rest = Math.max(0.6, a.end - g3.t); g3Move(a.req, rest * 1000); } }
-
-function njRoam(d) {
-  // Manchmal liegt nur etwas auf dem Weg
-  if (Math.random() < 0.16) {
-    const k = Math.random() < 0.65 ? 'drink' : 'rose';
-    nj.data.inv[k] = (nj.data.inv[k] || 0) + 1; njSaveData();
-    g3Sfx.key();
-    g3Toast(`${NJ_ITEMS[k].icon} ${NJ_ITEMS[k].name} gefunden (${NJ_ITEMS[k].sub})`, 1800);
-    g3Burst(g3.W / 2, g3.H * 0.45, ['#ffe9a8', '#ff9ec0'], 26, { max: 260 });
-    return;
-  }
-  let pool = njPool(d.k);
-  if (!pool.length || Math.random() < 0.18) pool = nj.all;
-  // Wer noch nicht im Team ist, taucht öfter auf
-  const weighted = pool.flatMap(f => nj.data.team[f.id] ? [f] : [f, f, f]);
-  const f = weighted[Math.floor(Math.random() * weighted.length)];
-  njEncounter(f, { kind: 'wild' });
-}
-function njEncounter(f, o) {
-  njCast(f);
-  nj.screen = 'encounter';
-  nj.enc = { f, t0: g3.t, kind: o.kind, type: njType(f), rar: njRarity(f), flipped: false };
-  g3Actions('');
-  g3Sfx.flip();
-  njLater(1.25, () => { if (nj.enc && nj.enc.f === f) { nj.enc.flipped = true; g3Sfx.flip(); if (nj.enc.rar >= 2) g3Burst(g3.W / 2, g3.H * 0.38, [NJ_RAR[nj.enc.rar].col, '#fff'], 50, { max: 320, life: 1.4 }); } });
-  njLater(1.9, () => {
-    if (!nj.enc || nj.enc.f !== f) return;
-    const t = nj.enc.type;
-    g3Say(njName(f), g3Pick(NJ_LINES.meet[t]), { force: true });
-    const inTeam = nj.data.team[f.id];
-    const el = g3Actions(`<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button type="button" class="g3-btn hot" data-a="talk" style="height:58px; font-size:16px;">💬 Ansprechen<small>${inTeam ? 'Revanche - sie levelt auf' : 'gewinn sie für dich'}</small></button>
-      <button type="button" class="g3-btn" data-a="leave" style="height:58px;">🚶 Weitergehen<small>zurück ins Viertel</small></button></div>`);
-    el.querySelector('[data-a=talk]').onclick = () => { g3Sfx.tap(); njBattle(f, { kind: 'wild' }); };
-    el.querySelector('[data-a=leave]').onclick = () => { g3Sfx.tap(); njShowDistrict(nj.dist); };
-  });
-}
-function njChampion(d) {
-  const pool = njPool(d.k).length ? njPool(d.k) : nj.all;
-  const f = pool.slice().sort((a, b) => njRarity(b) - njRarity(a) || (g3Hash(b.id + d.k) - g3Hash(a.id + d.k)))[0];
-  njCast(f);
-  g3Toast(`👑 Champion: ${njName(f)}`, 1600);
-  njLater(0.3, () => njBattle(f, { kind: 'champ' }));
-  nj.screen = 'intro'; g3Actions('');
-}
-function njQueen() {
-  const scored = nj.all.map(f => { let p = null; try { p = figureStats(f).pref; } catch (e) {} return { f, p: p == null ? -99 : p, r: njRarity(f) }; });
-  scored.sort((a, b) => b.p - a.p || b.r - a.r);
-  const f = scored[0].f;
-  njCast(f);
-  nj.screen = 'intro'; g3Actions('');
-  g3Toast('Die Königin der Nacht', 1800);
-  njLater(0.4, () => njBattle(f, { kind: 'queen' }));
-}
-
-// ---------- Kampf ----------
-function njBattle(f, o) {
-  const kind = o.kind;
-  const type = njType(f), rar = njRarity(f);
-  const L = 1 + Math.floor(nj.data.wins / 3) + (kind === 'champ' ? 2 : kind === 'queen' ? 4 : 0) + (nj.data.team[f.id] ? nj.data.team[f.id].lvl : 0);
-  const maxV = Math.round(100 * NJ_RAR[rar].hp * (kind === 'champ' ? 1.4 : kind === 'queen' ? 2.2 : 1));
-  nj.screen = 'battle';
-  nj.bat = { f, kind, type, rar, L, v: 0, maxV, sta: 100, guard: false, rose: false, allyUsed: false, busy: false, attack: null, wob: 0, glow: 0, phase: 1, t0: g3.t, turn: 0, shown: { v: 0, sta: 100 }, log: '' };
-  noteSession('hunt', `Nachtjagd mit ${njName(f)}`, [njName(f)]);
-  const line = kind === 'champ' ? g3Pick(NJ_LINES.champ) : kind === 'queen' ? g3Pick(NJ_LINES.queen) : null;
-  if (line) g3Say(njName(f), line, { force: true });
-  njMoveButtons();
-}
-function njMoveButtons() {
-  const b = nj.bat; if (!b) return;
-  const team = Object.entries(nj.data.team).filter(([id]) => id !== b.f.id).map(([id, x]) => ({ f: getFigure(id), x })).filter(a => a.f);
-  const inv = nj.data.inv || {};
-  const dis = b.busy ? 'disabled' : '';
-  const effTag = k => { const e = NJ_MOVES[k].eff[b.type]; return e >= 2 ? ' hot' : ''; };
-  const el = g3Actions(`<div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
-    ${Object.entries(NJ_MOVES).map(([k, m]) => `<button type="button" class="g3-btn${effTag(k)}" data-m="${k}" ${dis} style="height:54px;">${m.icon} ${m.name}<small>${m.sub}</small></button>`).join('')}
-    <button type="button" class="g3-btn" data-m="ally" ${dis || (b.allyUsed || !team.length ? 'disabled' : '')} style="height:46px;">👥 Verbündete<small>${b.allyUsed ? 'schon gerufen' : team.length ? team.length + ' im Team' : 'Team leer'}</small></button>
-    <button type="button" class="g3-btn" data-m="bag" ${dis || ((inv.drink || 0) + (inv.rose || 0) ? '' : 'disabled')} style="height:46px;">🎒 Tasche<small>🍹${inv.drink || 0} · 🌹${inv.rose || 0}</small></button>
-  </div>`);
-  el.querySelectorAll('[data-m]').forEach(bt => bt.onclick = () => {
-    const k = bt.dataset.m;
-    if (k === 'ally') njAllyPick(team); else if (k === 'bag') njBag(); else njPlayer(k);
-  });
-}
-function njAllyPick(team) {
-  const b = nj.bat; if (!b || b.busy) return;
-  const el = g3Actions(`<div style="background:rgba(10,6,14,0.92); border:1px solid rgba(255,255,255,0.15); border-radius:18px; padding:10px; max-height:46vh; overflow-y:auto;">
-    <div style="font-size:12px; color:#d8c2cc; margin:0 4px 8px;">Wer hilft dir? Typen-Vorteil verdoppelt ihre Wirkung.</div>
-    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
-    ${team.map(({ f, x }) => { const t = njType(f); const v = latestVersion(f) || {}; const adv = NJ_BEATS[t] === b.type;
-      return `<button type="button" class="g3-btn${adv ? ' hot' : ''}" data-id="${f.id}" style="padding:6px; display:flex; flex-direction:column; align-items:center; gap:4px;">
-        <span style="width:54px; height:54px; border-radius:50%; overflow:hidden; display:block; border:2px solid ${NJ_TYPES[t].col}; background:#2a1a2a;">${v.image ? `<img src="${v.image}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</span>
-        <span style="font-size:12px;">${esc(njName(f))}</span><small>${NJ_TYPES[t].icon} Lv ${x.lvl}${adv ? ' ✦' : ''}</small></button>`; }).join('')}
-    </div><button type="button" class="g3-btn" data-id="" style="width:100%; margin-top:8px; height:40px;">Zurück</button></div>`);
-  el.querySelectorAll('[data-id]').forEach(bt => bt.onclick = () => { const id = bt.dataset.id; if (!id) { njMoveButtons(); return; } njAlly(getFigure(id)); });
-}
-function njBag() {
-  const b = nj.bat; if (!b || b.busy) return;
-  const inv = nj.data.inv;
-  const el = g3Actions(`<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-    ${Object.entries(NJ_ITEMS).map(([k, it]) => `<button type="button" class="g3-btn" data-i="${k}" ${(inv[k] || 0) ? '' : 'disabled'} style="height:56px;">${it.icon} ${it.name} ×${inv[k] || 0}<small>${it.sub}</small></button>`).join('')}
-    <button type="button" class="g3-btn" data-i="" style="grid-column:1/-1; height:40px;">Zurück</button></div>`);
-  el.querySelectorAll('[data-i]').forEach(bt => bt.onclick = () => {
-    const k = bt.dataset.i; if (!k) { njMoveButtons(); return; }
-    inv[k]--; njSaveData(); g3Sfx.key();
-    if (k === 'drink') { b.sta = Math.min(100, b.sta + 35); g3Float(g3.W * 0.3, g3.H * 0.62, '+35 Ausdauer', '#7fe8ff', '700 17px sans-serif'); g3Burst(g3.W * 0.18, njMeY(), ['#7fe8ff', '#fff'], 24, { max: 160 }); }
-    else { b.rose = true; g3Toast('🌹 Nächster Zug zählt doppelt', 1400); }
-    njMoveButtons();
-  });
-}
-function njCardRect() {
-  const W = g3.W, H = g3.H;
-  const w = Math.min(W * 0.54, 232, Math.max(120, (H - 470) / 1.32));
-  const h = w * 1.32;
-  return { x: (W - w) / 2, y: 92, w, h };
-}
-function njMeY() { return g3.H - 66 - 200 - 34; }
-function njPlayer(k) {
-  const b = nj.bat; if (!b || b.busy) return;
-  const m = NJ_MOVES[k];
-  b.busy = true; njMoveButtons();
-  g3Sfx.tap();
-  const R = njCardRect(); const tx = R.x + R.w / 2, ty = R.y + R.h * 0.45;
-  const sx = g3.W * 0.2, sy = njMeY();
-  // Effekt vom Spieler zur Karte
-  const cols = { hearts: ['#ff6b9a', '#ffb3c9'], sparks: ['#ffe066', '#fff'], shield: ['#7fe8ff', '#c9f6ff'], flames: ['#ff7a2f', '#ffcf4d'] }[m.fx];
-  if (m.fx === 'shield') { g3Ring(sx, sy, '#7fe8ff', { r0: 10, vr: 120, life: 0.9, w: 4 }); g3Burst(sx, sy, cols, 20, { max: 140 }); }
-  for (let i = 0; i < 16; i++) {
-    const delay = i * 0.025;
-    njLater(delay, () => { const a = Math.atan2(ty - sy, tx - sx); g3.parts.push({ x: sx + g3Rand(-10, 10), y: sy + g3Rand(-10, 10), vx: Math.cos(a) * 520 + g3Rand(-40, 40), vy: Math.sin(a) * 520 + g3Rand(-40, 40), grav: 0, drag: 0, life: 0.62, max: 0.62, col: cols[i % 2], size: m.fx === 'hearts' ? 5 : 3.5, heart: m.fx === 'hearts' }); });
-  }
-  njLater(0.62, () => {
-    if (!nj.bat) return;
-    let eff = m.eff[b.type] || 1;
-    let dmg = m.base * eff * njPower() * g3Rand(0.85, 1.15);
-    const crit = Math.random() < 0.1; if (crit) dmg *= 1.5;
-    if (b.rose) { dmg *= 2; b.rose = false; }
-    if (b.kind === 'queen' && b.phase === 2) dmg *= 0.85;
-    dmg = Math.round(dmg);
-    b.v = Math.min(b.maxV, b.v + dmg);
-    if (m.heal) b.sta = Math.min(100, b.sta + m.heal);
-    if (m.guard) b.guard = true;
-    if (m.cost) b.sta = Math.max(1, b.sta - m.cost);
-    b.wob = 1; b.glow = 1;
-    g3Burst(tx, ty, cols, 30, { max: 280, heart: m.fx === 'hearts' });
-    g3Ring(tx, ty, cols[0], { r0: 20, vr: 300, life: 0.6 });
-    g3Float(tx, R.y + R.h + 6, `+${dmg} Verlangen${crit ? ' ✦' : ''}`, '#ffb3c9', '800 19px sans-serif', 1.4);
-    if (eff >= 2) { g3Toast('Sehr effektiv!', 1100); g3Sfx.good(); if (Math.random() < 0.6) g3Say(njName(b.f), g3Pick(NJ_LINES.eff), { gap: 6 }); }
-    else if (eff < 1) { g3Toast('Kaum Wirkung …', 1000); if (Math.random() < 0.5) g3Say(njName(b.f), g3Pick(NJ_LINES.weak), { gap: 6 }); }
-    else g3Sfx.good();
-    b.turn++;
-    njAfterPlayer();
-  });
-}
-function njAlly(af) {
-  const b = nj.bat; if (!b || b.busy || !af) return;
-  b.busy = true; b.allyUsed = true; njMoveButtons();
-  njCast(af);
-  const at = njType(af); const lvl = (nj.data.team[af.id] || {}).lvl || 1;
-  const adv = NJ_BEATS[at] === b.type;
-  b.ally = { f: af, t0: g3.t };
-  g3Say(njName(af), g3Pick(NJ_LINES.ally), { force: true, ms: 1500 });
-  const R = njCardRect();
-  njLater(1.0, () => {
-    if (!nj.bat) return;
-    const dmg = Math.round((22 + lvl * 4) * (adv ? 2 : 1) * g3Rand(0.9, 1.1));
-    b.v = Math.min(b.maxV, b.v + dmg); b.wob = 1; b.glow = 1;
-    g3Burst(R.x + R.w / 2, R.y + R.h / 2, [NJ_TYPES[at].col, '#fff'], 46, { max: 320 });
-    g3Ring(R.x + R.w / 2, R.y + R.h / 2, NJ_TYPES[at].col, { r0: 30, vr: 380, life: 0.8, w: 5 });
-    g3Float(R.x + R.w / 2, R.y + R.h + 6, `${njName(af)}: +${dmg}`, NJ_TYPES[at].col, '800 19px sans-serif', 1.5);
-    if (adv) g3Toast('Typen-Vorteil!', 1100);
-    g3Sfx.win();
-  });
-  njLater(1.9, () => { if (nj.bat) { nj.bat.ally = null; njAfterPlayer(); } });
-}
-function njAfterPlayer() {
-  const b = nj.bat; if (!b) return;
-  if (b.kind === 'queen' && b.phase === 1 && b.v >= b.maxV * 0.5) {
-    b.phase = 2; b.L += 2;
-    g3.flash = 1; g3.flashCol = '255,200,80'; g3.shake = 0.8;
-    g3Toast('👑 Zweite Phase', 1600);
-    g3Say(njName(b.f), g3Pick(NJ_LINES.phase), { force: true });
-  }
-  if (b.v >= b.maxV) { njLater(0.7, () => njWin()); return; }
-  njLater(1.0, () => njHerAttack());
-}
-function njHerAttack() {
-  const b = nj.bat; if (!b) return;
-  const list = NJ_HER[b.type];
-  let mv = list[Math.min(list.length - 1, Math.floor(Math.random() * Math.min(list.length, 1 + Math.floor(b.L / 2))))];
-  // In Phase 2 nimmt die Königin, was sie will
-  if (b.kind === 'queen' && b.phase === 2) { const any = Object.values(NJ_HER).flat(); mv = g3Pick(any); }
-  const req = mv.m(b.L);
-  const dur = Math.min(9, 3.6 + b.L * 0.35 + (b.kind === 'queen' ? 1.5 : 0)) * (b.guard ? 0.7 : 1);
-  let dmg = (12 + b.L * 2.6) * g3HrFactor() * (b.guard ? 0.5 : 1) * g3Rand(0.85, 1.15);
-  if (g3.edgeUntil > Date.now()) dmg *= 0.5;
-  b.guard = false;
-  b.attack = { name: mv.n, req, t0: g3.t, end: g3.t + dur, dmg, done: 0 };
-  g3Toast(`${njName(b.f)}: ${mv.n}!`, 1500);
-  if (Math.random() < 0.55) njLater(0.2, () => g3Say(njName(b.f), g3Pick(NJ_LINES.attack), { gap: 7, silentToast: true, level: Math.min(2, Math.floor(b.L / 3)) }));
-  g3Move(req, dur * 1000, `${njName(b.f)} - ${mv.n} (Lv ${b.L})`);
-  g3Sfx.hit();
-  try { navigator.vibrate && navigator.vibrate([40, 60, 80]); } catch (e) {}
-  njLater(dur, () => {
-    const bb = nj.bat; if (!bb || !bb.attack) return;
-    bb.sta = Math.max(0, bb.sta - (bb.attack.dmg - bb.attack.done)); bb.attack = null;
-    if (bb.sta <= 0) { njLose(); return; }
-    bb.busy = false; njMoveButtons();
-  });
-}
-function njWin() {
-  const b = nj.bat; if (!b) return;
-  const d = nj.data; const f = b.f;
-  g3Stop();
-  b.over = 'win';
-  d.wins++;
-  const dk = nj.dist ? nj.dist.k : njHome(f);
-  d.dWins[dk] = (d.dWins[dk] || 0) + 1;
-  const isNew = !d.team[f.id];
-  const T = d.team[f.id] || (d.team[f.id] = { lvl: 1, xp: 0, t: Date.now() });
-  T.xp += 30 * (b.rar + 1) + (b.kind === 'champ' ? 60 : b.kind === 'queen' ? 150 : 0);
-  let ups = 0; while (T.xp >= T.lvl * 50) { T.xp -= T.lvl * 50; T.lvl++; ups++; }
-  let badge = null;
-  if (b.kind === 'champ' && nj.dist && !d.badges.includes(nj.dist.k)) { d.badges.push(nj.dist.k); badge = nj.dist; }
-  if (b.kind === 'queen') d.queen = (d.queen || 0) + 1;
-  // Belohnung: manchmal ein Fundstück
-  if (Math.random() < 0.35) d.inv.drink = (d.inv.drink || 0) + 1;
-  njSaveData();
-  g3Sfx.win();
-  g3.flash = 0.8; g3.flashCol = '255,150,200';
-  const R = njCardRect();
-  for (let i = 0; i < 4; i++) njLater(i * 0.18, () => g3Burst(R.x + R.w / 2 + g3Rand(-60, 60), R.y + R.h / 2 + g3Rand(-60, 60), ['#ff6b9a', '#ffcf4d', '#fff'], 30, { max: 340, heart: true, life: 1.5 }));
-  g3Say(njName(f), g3Pick(NJ_LINES.join), { force: true });
-  const lines = [isNew ? `${njName(f)} ist jetzt in deinem Team!` : `${njName(f)} steigt auf!`, ups ? `Level ${T.lvl}` : `${T.xp}/${T.lvl * 50} EP`];
-  if (badge) lines.push(`🏅 Abzeichen: ${badge.name}`);
-  if (b.kind === 'queen') lines.push('👑 Du bist König der Nacht');
-  nj.banner = { lines, t0: g3.t, col: NJ_RAR[b.rar].col };
-  try { logEvent('msg', { role: 'system', text: `Nachtjagd: ${njName(f)} gewonnen (${NJ_TYPES[b.type].name}, ${NJ_RAR[b.rar].name}${badge ? ', Abzeichen ' + badge.name : ''}).` }); } catch (e) {}
-  g3Actions(`<button type="button" class="g3-btn hot" id="njOn" style="width:100%; height:54px; font-size:16px;">Weiter ▸</button>`).querySelector('#njOn').onclick = () => { nj.banner = null; if (b.kind === 'queen') njShowMap(); else njShowDistrict(nj.dist || NJ_DISTRICTS[0]); };
-  njUpdHud();
-}
-function njLose() {
-  const b = nj.bat; if (!b) return;
-  b.over = 'lose';
-  nj.data.losses++; njSaveData();
-  g3Say(njName(b.f), g3Pick(NJ_LINES.won), { force: true, level: 2 });
-  g3.flash = 1; g3.shake = 1;
-  // Sie hat gewonnen - und nimmt sich ihren Preis
-  const fin = { low: 40, high: 990, bpm: Math.min(220, 110 + b.L * 8), texture: g3Pick(['smooth', 'accel', 'pulse']) };
-  const ms = 15000;
-  b.finale = { t0: g3.t, end: g3.t + ms / 1000 };
-  g3Move(fin, ms, `${njName(b.f)} gewinnt - Siegerrunde`);
-  g3Actions(`<div style="text-align:center; font-size:13px; color:#ffd1dc; text-shadow:0 1px 4px #000; padding:8px;">${esc(njName(b.f))} hat gewonnen und holt sich ihren Preis …</div>`);
-  njLater(ms / 1000, () => {
-    if (!nj.bat) return;
-    g3Toast(`${njName(b.f)} verschwindet in der Nacht`, 1800);
-    njShowDistrict(nj.dist || NJ_DISTRICTS[0]);
-  });
-}
-function njEdge() {
-  const b = nj.bat;
-  if (b && !b.over) { b.sta = Math.min(100, b.sta + 15); g3Float(g3.W * 0.3, njMeY() - 30, '+15 Ausdauer', '#7fe8ff'); if (b.attack) { b.attack.dmg *= 0.6; } g3Say(njName(b.f), g3Pick(NJ_LINES.edge), { force: true }); }
-}
-
-// ---------- Schleife ----------
-function njStep(dt) {
-  // Zeitgesteuerte Abläufe (pausieren mit dem Spiel)
-  const due = nj.timers.filter(x => x.at <= g3.t); nj.timers = nj.timers.filter(x => x.at > g3.t);
-  due.forEach(x => { try { x.fn(); } catch (e) { console.error(e); } });
-  const b = nj.bat;
-  if (b) {
-    b.wob = Math.max(0, b.wob - dt * 2.2); b.glow = Math.max(0, b.glow - dt * 1.2);
-    if (b.attack) {
-      const a = b.attack; const dur = a.end - a.t0; const step = a.dmg * dt / dur;
-      a.done += step; b.sta = Math.max(0, b.sta - step);
-      if (Math.random() < dt * 5) { const R = njCardRect(); g3Ring(R.x + R.w / 2, R.y + R.h * 0.55, NJ_TYPES[b.type].col, { r0: R.w * 0.4, vr: 420, life: 0.9, w: 3, a: 0.6 }); }
-      if (Math.random() < dt * 14) { const R = njCardRect(); const a2 = Math.atan2(njMeY() - (R.y + R.h), g3.W * 0.2 - g3.W / 2); g3.parts.push({ x: R.x + R.w / 2 + g3Rand(-30, 30), y: R.y + R.h, vx: Math.cos(a2) * 300, vy: Math.sin(a2) * 300, grav: 0, life: 0.8, max: 0.8, col: NJ_TYPES[b.type].col, size: 3 }); }
-    }
-    if (b.finale && Math.random() < dt * 20) g3Burst(g3Rand(0, g3.W), g3Rand(g3.H * 0.2, g3.H * 0.7), ['#ff4f7a', '#ff9ec0'], 2, { max: 80, heart: true });
-    b.shown.v += (b.v - b.shown.v) * Math.min(1, dt * 6);
-    b.shown.sta += (b.sta - b.shown.sta) * Math.min(1, dt * 6);
-  }
-  nj.tAt += dt;
-  if (nj.tAt > 1) { nj.tAt = 0; njUpdHud(); }
-}
-
-// ---------- Eingabe auf der Karte ----------
-function njNodes() {
-  const W = g3.W, H = g3.H; const top = 70, bot = H - 80;
-  const pos = d => ({ d, x: d.x * W, y: top + d.y * (bot - top) });
-  return NJ_DISTRICTS.map(pos).concat([pos(NJ_PALACE)]);
-}
-function njPalaceOpen() { return nj.data.badges.length >= Math.min(3, NJ_DISTRICTS.filter(d => d.type).length); }
-function njDown(x, y) {
-  if (nj.screen !== 'map') return;
-  const n = njNodes().find(n => Math.hypot(n.x - x, n.y - y) < 44);
-  if (!n) return;
-  g3Sfx.tap();
-  if (n.d.k === 'palace' && !njPalaceOpen()) { g3Toast(`🔒 Erst ${3 - nj.data.badges.length} Abzeichen mehr`, 1500); return; }
-  g3Ring(n.x, n.y, n.d.col, { r0: 30, vr: 160, life: 0.5 });
-  njShowDistrict(n.d);
-}
-
-// ---------- Zeichnen ----------
-function njDraw(c, W, H) {
-  const t = g3.t;
-  if (nj.screen === 'map') return njDrawMap(c, W, H, t);
-  const d = nj.dist || NJ_DISTRICTS[0];
-  njBg(c, d.k, W, H, t);
-  if (nj.screen === 'district') njDrawDistrict(c, W, H, d, t);
-  if (nj.screen === 'encounter' && nj.enc) njDrawEncounter(c, W, H, t);
-  if (nj.screen === 'battle' && nj.bat) njDrawBattle(c, W, H, t);
-}
-function njSkyGrad(c, W, H, a, b2, mid) {
-  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, a); if (mid) g.addColorStop(0.55, mid); g.addColorStop(1, b2);
-  c.fillStyle = g; c.fillRect(-10, -10, W + 20, H + 20);
-}
-function njStars(c, W, H, t, k) {
-  nj.stars.forEach(s => { c.globalAlpha = (0.35 + 0.65 * Math.abs(Math.sin(t * 0.8 + s.p))) * (k || 1); c.fillStyle = '#fff'; c.fillRect(s.x * W, s.y * H, s.s, s.s); });
-  c.globalAlpha = 1;
-}
-function njMoon(c, x, y, r) {
-  c.save();
-  const g = c.createRadialGradient(x, y, r * 0.2, x, y, r * 3.2); g.addColorStop(0, 'rgba(255,240,210,0.35)'); g.addColorStop(1, 'rgba(255,240,210,0)');
-  c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 3.2, 0, Math.PI * 2); c.fill();
-  const m = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r); m.addColorStop(0, '#fffaf0'); m.addColorStop(1, '#e8d9b8');
-  c.fillStyle = m; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-  c.fillStyle = 'rgba(160,140,110,0.25)';
-  [[-0.3, -0.2, 0.22], [0.25, 0.15, 0.16], [-0.05, 0.4, 0.12], [0.35, -0.35, 0.1]].forEach(([dx, dy, rr]) => { c.beginPath(); c.arc(x + dx * r, y + dy * r, rr * r, 0, Math.PI * 2); c.fill(); });
-  c.restore();
-}
-function njDrawMap(c, W, H, t) {
-  njSkyGrad(c, W, H, '#0b0820', '#1a0c22', '#160d33');
-  njStars(c, W, H, t);
-  njMoon(c, W * 0.84, H * 0.1, 26);
-  // Skyline
-  const base = H * 0.98;
-  nj.sky.forEach((b, i) => {
-    const x = b.x * W, w = b.w * W, h = b.h * H;
-    const g = c.createLinearGradient(0, base - h, 0, base); g.addColorStop(0, '#1d1236'); g.addColorStop(1, '#0a0614');
-    c.fillStyle = g; c.fillRect(x, base - h, w, h);
-    const cols = Math.max(2, Math.floor(w / 9)), rows = Math.floor(h / 13);
-    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
-      const on = b.win[(r * cols + q) % 30]; if (!on) continue;
-      const fl = 0.55 + 0.45 * Math.sin(t * 0.7 + i + r * 1.3 + q);
-      c.fillStyle = `rgba(255,${200 + ((i * 7) % 40)},140,${0.25 + 0.4 * fl})`;
-      c.fillRect(x + 3 + q * (w - 6) / cols, base - h + 6 + r * 13, Math.max(2, (w - 6) / cols - 3), 6);
-    }
-    if (b.ant) { c.fillStyle = Math.sin(t * 3 + i) > 0 ? '#ff4f6a' : '#5a1020'; c.beginPath(); c.arc(x + w / 2, base - h - 10, 2.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1d1236'; c.fillRect(x + w / 2 - 1, base - h - 10, 2, 10); }
-  });
-  // Nebel
-  const fog = c.createLinearGradient(0, H * 0.55, 0, H); fog.addColorStop(0, 'rgba(120,60,160,0)'); fog.addColorStop(1, 'rgba(120,60,160,0.22)');
-  c.fillStyle = fog; c.fillRect(0, H * 0.55, W, H * 0.45);
-  const nodes = njNodes();
-  // Wege zwischen den Vierteln
-  const links = [['bar', 'club'], ['beach', 'club'], ['club', 'harbor'], ['club', 'forest'], ['harbor', 'library'], ['forest', 'library'], ['bar', 'harbor'], ['beach', 'forest'], ['bar', 'palace'], ['beach', 'palace']];
-  c.save(); c.lineWidth = 2; c.setLineDash([4, 8]); c.lineDashOffset = -t * 20;
-  links.forEach(([a, b2]) => {
-    const A = nodes.find(n => n.d.k === a), B = nodes.find(n => n.d.k === b2); if (!A || !B) return;
-    const locked = (a === 'palace' || b2 === 'palace') && !njPalaceOpen();
-    c.strokeStyle = locked ? 'rgba(255,255,255,0.12)' : 'rgba(255,220,240,0.35)';
-    c.beginPath(); c.moveTo(A.x, A.y); c.quadraticCurveTo((A.x + B.x) / 2 + (A.y - B.y) * 0.15, (A.y + B.y) / 2, B.x, B.y); c.stroke();
-  });
-  c.restore();
-  // Glühwürmchen
-  nj.fire.forEach(f => { const x = (f.x + Math.sin(t * 0.3 * f.s + f.p) * 0.03) * W, y = (f.y + Math.cos(t * 0.4 * f.s + f.p) * 0.02) * H; c.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(t * 2 * f.s + f.p)); c.fillStyle = '#fff2a8'; c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill(); });
-  c.globalAlpha = 1;
-  // Viertel
-  nodes.forEach(n => {
-    const d = n.d; const pal = d.k === 'palace'; const locked = pal && !njPalaceOpen();
-    const badge = nj.data.badges.includes(d.k);
-    const R = pal ? 34 : 30; const pulse = 1 + Math.sin(t * 2 + n.x) * 0.05;
-    c.save();
-    const glow = c.createRadialGradient(n.x, n.y, R * 0.4, n.x, n.y, R * 2.4); glow.addColorStop(0, locked ? 'rgba(120,120,140,0.25)' : d.col + '66'); glow.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = glow; c.beginPath(); c.arc(n.x, n.y, R * 2.4, 0, Math.PI * 2); c.fill();
-    c.shadowColor = locked ? '#666' : d.col; c.shadowBlur = 18;
-    c.lineWidth = 3; c.strokeStyle = locked ? '#5a5560' : d.col;
-    c.fillStyle = 'rgba(14,8,22,0.88)';
-    c.beginPath(); c.arc(n.x, n.y, R * pulse, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.shadowBlur = 0;
-    c.font = `${pal ? 28 : 25}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.globalAlpha = locked ? 0.45 : 1; c.fillText(locked ? '🔒' : d.icon, n.x, n.y + 1); c.globalAlpha = 1;
-    c.font = '700 13px sans-serif'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.75)'; c.strokeText(d.name, n.x, n.y + R + 14); c.fillStyle = '#fff'; c.fillText(d.name, n.x, n.y + R + 14);
-    if (!pal) {
-      const pool = njPool(d.k); const got = pool.filter(f => nj.data.team[f.id]).length;
-      const sub = (d.type ? NJ_TYPES[d.type].icon + ' ' : '✨ ') + `${got}/${pool.length}`;
-      c.font = '12px sans-serif'; c.strokeText(sub, n.x, n.y + R + 30); c.fillStyle = '#e9d6dc'; c.fillText(sub, n.x, n.y + R + 30);
-    }
-    if (badge) { c.font = '18px sans-serif'; c.fillText('🏅', n.x + R * 0.8, n.y - R * 0.8); }
-    c.restore();
-  });
-  // Hinweis
-  c.font = '13px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,0.6)';
-  c.fillText('Tippe auf ein Viertel', W / 2, H - 92);
-}
-// Hintergrund der Viertel - je eine eigene Kulisse
-function njBg(c, k, W, H, t) {
-  const cache = nj.bgc || (nj.bgc = {});
-  const R = cache[k] || (cache[k] = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random(), p: Math.random() * 6, h: Math.random() })));
-  if (k === 'bar') {
-    njSkyGrad(c, W, H, '#14061c', '#05020a', '#200a26');
-    // Hauswände und Neonschilder
-    c.fillStyle = '#0d0612'; c.fillRect(0, H * 0.12, W * 0.32, H * 0.6); c.fillRect(W * 0.7, H * 0.08, W * 0.3, H * 0.64);
-    const neon = (txt, x, y, col, sz, fl) => { c.save(); c.font = `700 ${sz}px sans-serif`; c.textAlign = 'center'; c.shadowColor = col; c.shadowBlur = 22; c.fillStyle = col; c.globalAlpha = fl; c.fillText(txt, x, y); c.restore(); };
-    neon('BAR', W * 0.16, H * 0.22, '#ff4fa3', 34, Math.sin(t * 7) > -0.9 ? 1 : 0.3);
-    neon('♥', W * 0.85, H * 0.2, '#ff2d55', 44, 0.8 + 0.2 * Math.sin(t * 3));
-    neon('OPEN', W * 0.84, H * 0.32, '#4fd2ff', 22, 1);
-    neon('🍸', W * 0.16, H * 0.33, '#fff', 30, 1);
-    // Bokeh
-    R.slice(0, 26).forEach(b => { c.globalAlpha = 0.12 + 0.12 * Math.sin(t + b.p); c.fillStyle = ['#ff4fa3', '#4fd2ff', '#ffd24d'][Math.floor(b.h * 3)]; c.beginPath(); c.arc(b.x * W, b.y * H * 0.7, 8 + b.s * 26, 0, Math.PI * 2); c.fill(); });
-    c.globalAlpha = 1;
-    // Nasse Straße mit Spiegelungen
-    const st = c.createLinearGradient(0, H * 0.72, 0, H); st.addColorStop(0, '#1a0b22'); st.addColorStop(1, '#07030a'); c.fillStyle = st; c.fillRect(0, H * 0.72, W, H * 0.28);
-    [['#ff4fa3', 0.16], ['#ff2d55', 0.85], ['#4fd2ff', 0.84]].forEach(([col, x]) => { const g = c.createLinearGradient(0, H * 0.72, 0, H); g.addColorStop(0, col + '55'); g.addColorStop(1, col + '00'); c.fillStyle = g; c.fillRect(x * W - 18 + Math.sin(t * 2) * 2, H * 0.72, 36, H * 0.28); });
-    // Regen
-    c.strokeStyle = 'rgba(200,210,255,0.18)'; c.lineWidth = 1; c.beginPath();
-    R.forEach(r => { const x = r.x * W, y = ((r.y + t * (0.6 + r.s * 0.5)) % 1) * H; c.moveTo(x, y); c.lineTo(x - 2, y + 12); }); c.stroke();
-  } else if (k === 'beach') {
-    njSkyGrad(c, W, H, '#07122a', '#1b1a2c', '#0e1d3f');
-    njStars(c, W, H, t, 0.8);
-    njMoon(c, W * 0.5, H * 0.17, 34);
-    const sea = H * 0.42;
-    const g = c.createLinearGradient(0, sea, 0, H * 0.78); g.addColorStop(0, '#0a2346'); g.addColorStop(1, '#061226'); c.fillStyle = g; c.fillRect(0, sea, W, H * 0.36);
-    // Mondspur
-    for (let i = 0; i < 26; i++) { const y = sea + i * (H * 0.34 / 26); const w = 10 + i * 4 + Math.sin(t * 2 + i) * 8; c.fillStyle = `rgba(255,240,200,${0.5 - i * 0.017})`; c.fillRect(W / 2 - w / 2 + Math.sin(t * 1.5 + i * 0.7) * 6, y, w, 2); }
-    // Wellenlinien
-    c.strokeStyle = 'rgba(120,200,255,0.25)'; c.lineWidth = 1.5;
-    for (let i = 0; i < 8; i++) { const y = sea + 20 + i * 26; c.beginPath(); for (let x = 0; x <= W; x += 12) c.lineTo(x, y + Math.sin(x * 0.03 + t * 1.6 + i) * 3); c.stroke(); }
-    // Sand
-    const s = c.createLinearGradient(0, H * 0.76, 0, H); s.addColorStop(0, '#3a2c3a'); s.addColorStop(1, '#1a121a'); c.fillStyle = s;
-    c.beginPath(); c.moveTo(0, H * 0.78); for (let x = 0; x <= W; x += 20) c.lineTo(x, H * 0.77 + Math.sin(x * 0.02 + t * 0.8) * 5); c.lineTo(W, H); c.lineTo(0, H); c.fill();
-  } else if (k === 'club') {
-    njSkyGrad(c, W, H, '#0a0216', '#020005', '#12052a');
-    // Laser
-    c.save(); c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI / 2 + Math.sin(t * (0.7 + i * 0.13) + i) * 0.9; const col = ['#ff2df0', '#2dfff0', '#a855ff', '#ff4f6a'][i % 4];
-      c.strokeStyle = col; c.globalAlpha = 0.35 + 0.25 * Math.sin(t * 5 + i); c.lineWidth = 2;
-      c.beginPath(); c.moveTo(W * (0.1 + i * 0.13), 0); c.lineTo(W * (0.1 + i * 0.13) + Math.cos(a) * H * 1.2, Math.sin(a) * H * 1.2); c.stroke();
-    }
-    c.restore(); c.globalAlpha = 1;
-    // Discokugel
-    const bx = W / 2, by = H * 0.13, br = 22;
-    c.fillStyle = '#ccc'; c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
-    for (let i = 0; i < 30; i++) { const a = R[i].p + t * 0.8, rr = R[i].s * br; c.fillStyle = `hsla(${(i * 37 + t * 90) % 360},90%,75%,0.9)`; c.fillRect(bx + Math.cos(a) * rr - 2, by + Math.sin(R[i].h * 6) * rr * 0.9 - 2, 4, 4); }
-    R.slice(0, 30).forEach((r, i) => { c.globalAlpha = 0.5 * Math.abs(Math.sin(t * 3 + r.p)); c.fillStyle = `hsl(${(i * 47 + t * 60) % 360},90%,70%)`; c.fillRect(r.x * W, r.y * H * 0.8, 3, 3); });
-    c.globalAlpha = 1;
-    // Menge
-    const beat = Math.abs(Math.sin(t * Math.PI * 2.1));
-    c.fillStyle = '#05010a';
-    for (let i = 0; i < 14; i++) { const x = (i / 13) * W, h = H * (0.12 + (R[i].s * 0.06)) + (i % 2 ? beat : 1 - beat) * 8; c.beginPath(); c.arc(x, H - h, 16 + R[i].h * 6, 0, Math.PI * 2); c.fill(); c.fillRect(x - 20, H - h + 10, 40, h); }
-    if (Math.sin(t * 11) > 0.97) { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(0, 0, W, H); }
-  } else if (k === 'harbor') {
-    njSkyGrad(c, W, H, '#0e0a14', '#04060c', '#1c1420');
-    njMoon(c, W * 0.2, H * 0.12, 20);
-    // Kräne
-    c.strokeStyle = '#05040a'; c.fillStyle = '#05040a'; c.lineWidth = 6;
-    [[0.65, 0.5], [0.88, 0.46]].forEach(([x, top]) => { const X = x * W, T = top * H; c.fillRect(X - 5, T, 10, H * 0.6 - T); c.beginPath(); c.moveTo(X - 70, T); c.lineTo(X + 30, T); c.stroke(); c.lineWidth = 2; c.beginPath(); c.moveTo(X - 60, T); c.lineTo(X - 60, T + 50 + Math.sin(t) * 6); c.stroke(); c.lineWidth = 6; c.fillStyle = Math.sin(t * 2.5 + x * 9) > 0 ? '#ff4f4f' : '#401010'; c.beginPath(); c.arc(X + 30, T - 4, 3, 0, Math.PI * 2); c.fill(); c.fillStyle = '#05040a'; });
-    // Container
-    [['#6a2a2a', 0.04], ['#2a4a6a', 0.2], ['#6a5a2a', 0.36]].forEach(([col, x], i) => { c.fillStyle = col; c.fillRect(x * W, H * 0.5 + (i % 2) * 14, W * 0.15, H * 0.1); c.fillStyle = 'rgba(0,0,0,0.3)'; for (let j = 0; j < 6; j++) c.fillRect(x * W + 4 + j * W * 0.024, H * 0.5 + (i % 2) * 14 + 3, 2, H * 0.1 - 6); });
-    // Wasser
-    const g = c.createLinearGradient(0, H * 0.6, 0, H); g.addColorStop(0, '#0c1424'); g.addColorStop(1, '#03050a'); c.fillStyle = g; c.fillRect(0, H * 0.6, W, H * 0.4);
-    c.strokeStyle = 'rgba(255,180,80,0.25)'; c.lineWidth = 1.5;
-    for (let i = 0; i < 12; i++) { const y = H * 0.62 + i * 22; c.beginPath(); c.moveTo(W * 0.62 + Math.sin(t + i) * 20, y); c.lineTo(W * 0.72 + Math.sin(t * 1.3 + i) * 20, y); c.stroke(); }
-    // Nebel
-    for (let i = 0; i < 4; i++) { const x = ((t * 12 + i * 160) % (W + 300)) - 150; const fg = c.createRadialGradient(x, H * 0.6, 10, x, H * 0.6, 160); fg.addColorStop(0, 'rgba(180,170,200,0.12)'); fg.addColorStop(1, 'rgba(180,170,200,0)'); c.fillStyle = fg; c.fillRect(x - 160, H * 0.45, 320, 300); }
-  } else if (k === 'forest') {
-    njSkyGrad(c, W, H, '#03100c', '#010604', '#071a14');
-    njStars(c, W, H, t, 0.5);
-    const tree = (x, base, h, w, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, base - h); c.lineTo(x - w, base); c.lineTo(x + w, base); c.fill(); c.beginPath(); c.moveTo(x, base - h * 0.75); c.lineTo(x - w * 1.2, base - h * 0.15); c.lineTo(x + w * 1.2, base - h * 0.15); c.fill(); c.fillRect(x - 4, base - 4, 8, 30); };
-    R.slice(0, 9).forEach((r, i) => tree(r.x * W, H * 0.62, H * (0.3 + r.s * 0.14), 34 + r.h * 20, '#06231a'));
-    // Nebel
-    const m = c.createLinearGradient(0, H * 0.5, 0, H * 0.75); m.addColorStop(0, 'rgba(120,255,190,0)'); m.addColorStop(1, 'rgba(120,255,190,0.08)'); c.fillStyle = m; c.fillRect(0, H * 0.5, W, H * 0.25);
-    R.slice(10, 17).forEach(r => tree(r.x * W, H * 0.85, H * (0.36 + r.s * 0.12), 44 + r.h * 20, '#021309'));
-    c.fillStyle = '#010a05'; c.fillRect(0, H * 0.84, W, H * 0.16);
-    // Leuchtpilze
-    R.slice(20, 26).forEach(r => { const x = r.x * W, y = H * 0.86; c.save(); c.shadowColor = '#5dff9a'; c.shadowBlur = 16; c.fillStyle = '#5dff9a'; c.beginPath(); c.ellipse(x, y, 7, 4, 0, Math.PI, 0); c.fill(); c.fillRect(x - 1.5, y, 3, 6); c.restore(); });
-    // Glühwürmchen
-    R.forEach(r => { const x = (r.x + Math.sin(t * 0.4 + r.p) * 0.04) * W, y = (0.3 + r.y * 0.55 + Math.cos(t * 0.5 + r.p) * 0.03) * H; c.globalAlpha = Math.max(0, Math.sin(t * 2 + r.p * 3)); c.fillStyle = '#d6ff8a'; c.shadowColor = '#d6ff8a'; c.beginPath(); c.arc(x, y, 1.8, 0, Math.PI * 2); c.fill(); });
-    c.globalAlpha = 1;
-  } else if (k === 'library') {
-    njSkyGrad(c, W, H, '#1a0f08', '#080402', '#24150a');
-    // Regale
-    const shelfH = H * 0.11;
-    for (let row = 0; row < 6; row++) {
-      const y = H * 0.1 + row * shelfH;
-      c.fillStyle = '#2a1608'; c.fillRect(0, y + shelfH - 8, W, 8);
-      let x = 4; let i = 0;
-      while (x < W) { const r = R[(row * 11 + i) % 60]; const w = 8 + r.s * 10; const h = shelfH * (0.55 + r.h * 0.35); c.fillStyle = ['#5a1e1e', '#1e3a5a', '#3a5a1e', '#5a4a1e', '#3a1e5a'][(row + i) % 5]; c.fillRect(x, y + shelfH - 8 - h, w, h); c.fillStyle = 'rgba(255,220,150,0.15)'; c.fillRect(x + 2, y + shelfH - 8 - h + 4, w - 4, 2); x += w + 1; i++; }
-    }
-    c.fillStyle = 'rgba(10,5,2,0.45)'; c.fillRect(0, 0, W, H);
-    // Kerzen
-    [[0.15, 0.78], [0.85, 0.74], [0.5, 0.9]].forEach(([x, y], i) => {
-      const fl = 0.8 + 0.2 * Math.sin(t * 13 + i * 3) * Math.sin(t * 7 + i);
-      const g = c.createRadialGradient(x * W, y * H, 2, x * W, y * H, 150 * fl); g.addColorStop(0, 'rgba(255,190,90,0.45)'); g.addColorStop(1, 'rgba(255,190,90,0)');
-      c.fillStyle = g; c.beginPath(); c.arc(x * W, y * H, 150, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#efe2c8'; c.fillRect(x * W - 4, y * H, 8, 26);
-      c.fillStyle = '#ffd36b'; c.beginPath(); c.ellipse(x * W, y * H - 6, 3.5 * fl, 8 * fl, 0, 0, Math.PI * 2); c.fill();
-    });
-    // Staub
-    R.forEach(r => { c.globalAlpha = 0.15 + 0.2 * Math.sin(t + r.p); c.fillStyle = '#ffe2a8'; c.fillRect(r.x * W + Math.sin(t * 0.3 + r.p) * 10, ((r.y + t * 0.01 * r.s) % 1) * H, 1.5, 1.5); });
-    c.globalAlpha = 1;
-  } else if (k === 'palace') {
-    njSkyGrad(c, W, H, '#1a0a02', '#0a0402', '#2a1206');
-    // Teppich in die Tiefe
-    c.fillStyle = '#5a0a1a'; c.beginPath(); c.moveTo(W * 0.42, H * 0.35); c.lineTo(W * 0.58, H * 0.35); c.lineTo(W * 0.9, H); c.lineTo(W * 0.1, H); c.fill();
-    c.strokeStyle = '#ffcf4d'; c.lineWidth = 2; c.beginPath(); c.moveTo(W * 0.43, H * 0.35); c.lineTo(W * 0.13, H); c.moveTo(W * 0.57, H * 0.35); c.lineTo(W * 0.87, H); c.stroke();
-    // Säulen
-    [0.05, 0.22, 0.78, 0.95].forEach((x, i) => { const w = i === 0 || i === 3 ? 34 : 22; const g = c.createLinearGradient(x * W - w / 2, 0, x * W + w / 2, 0); g.addColorStop(0, '#3a2408'); g.addColorStop(0.5, '#c9a040'); g.addColorStop(1, '#3a2408'); c.fillStyle = g; c.fillRect(x * W - w / 2, H * 0.08, w, H * 0.9); });
-    // Kronleuchter
-    const cx = W / 2, cy = H * 0.1;
-    const g = c.createRadialGradient(cx, cy, 5, cx, cy, 220); g.addColorStop(0, 'rgba(255,220,140,0.5)'); g.addColorStop(1, 'rgba(255,220,140,0)'); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, 220, 0, Math.PI * 2); c.fill();
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + t * 0.2; c.fillStyle = '#fff3c8'; c.beginPath(); c.arc(cx + Math.cos(a) * 40, cy + Math.sin(a) * 10, 3, 0, Math.PI * 2); c.fill(); }
-    R.forEach(r => { c.globalAlpha = Math.max(0, Math.sin(t * 2 + r.p * 4)) * 0.8; c.fillStyle = '#ffe9a8'; c.fillRect(r.x * W, ((r.y + t * 0.03 * (0.3 + r.s)) % 1) * H, 2, 2); });
-    c.globalAlpha = 1;
-  }
-  // Vignette
-  const v = c.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.3, W / 2, H * 0.45, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.6)');
-  c.fillStyle = v; c.fillRect(0, 0, W, H);
-}
-function njDrawDistrict(c, W, H, d, t) {
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.save(); c.shadowColor = d.col; c.shadowBlur = 24; c.font = '600 34px ' + (getComputedStyle(document.body).getPropertyValue('--font-display') || 'serif'); c.fillStyle = '#fff';
-  c.fillText(d.icon + ' ' + d.name, W / 2, H * 0.2); c.restore();
-  c.font = '14px sans-serif'; c.fillStyle = '#e9d6dc'; c.fillText(d.desc, W / 2, H * 0.2 + 32);
-  if (d.type) { c.font = '13px sans-serif'; c.fillStyle = NJ_TYPES[d.type].col; c.fillText(`Hier triffst du vor allem ${NJ_TYPES[d.type].icon} ${NJ_TYPES[d.type].name}e`, W / 2, H * 0.2 + 54); }
-  if (d.k === 'palace') return;
-  // Wer hier wohnt: bekannte bunt, unbekannte als Schatten
-  const pool = njPool(d.k).slice(0, 8);
-  const sz = Math.min(64, (W - 40) / Math.max(4, pool.length) - 10);
-  const y = H * 0.42;
-  pool.forEach((f, i) => {
-    const x = W / 2 + (i - (pool.length - 1) / 2) * (sz + 10);
-    const got = nj.data.team[f.id];
-    const bob = Math.sin(t * 1.5 + i) * 3;
-    c.save();
-    c.shadowColor = got ? NJ_RAR[njRarity(f)].col : '#000'; c.shadowBlur = got ? 14 : 0;
-    g3DrawPortrait(c, nj.imgs[f.id], x - sz / 2, y - sz / 2 + bob, sz, sz, { round: true, letter: njName(f), tint: got ? null : 'rgba(5,3,10,0.86)' });
-    c.restore();
-    c.strokeStyle = got ? NJ_TYPES[njType(f)].col : 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.arc(x, y + bob, sz / 2, 0, Math.PI * 2); c.stroke();
-    c.font = '11px sans-serif'; c.fillStyle = got ? '#fff' : 'rgba(255,255,255,0.5)'; c.fillText(got ? njName(f) + ' · ' + got.lvl : '???', x, y + sz / 2 + 12);
-  });
-  if (!pool.length) { c.font = '13px sans-serif'; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText('Niemand wohnt hier - aber Fremde kommen vorbei.', W / 2, y); }
-}
-function njDrawCard(c, f, x, y, w, h, o) {
-  o = o || {};
-  const rar = njRarity(f), type = njType(f), R = NJ_RAR[rar], T = NJ_TYPES[type];
-  c.save();
-  c.shadowColor = o.glowCol || R.col; c.shadowBlur = 20 + (o.glow || 0) * 30;
-  g3RR(c, x - 4, y - 4, w + 8, h + 8, 18); c.fillStyle = R.col; c.fill();
-  c.restore();
-  g3DrawPortrait(c, nj.imgs[f.id], x, y, w, h, { radius: 14, letter: njName(f) });
-  // Schimmer bei Episch/Legendär
-  if (rar >= 2) {
-    c.save(); g3RR(c, x, y, w, h, 14); c.clip();
-    const sx = x - w + ((g3.t * 0.5) % 1.6) * w * 2;
-    const g = c.createLinearGradient(sx, y, sx + w * 0.5, y + h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, rar === 3 ? 'rgba(255,230,150,0.35)' : 'rgba(220,180,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g; c.fillRect(x, y, w, h); c.restore();
-  }
-  // Fußleiste: Name, Typ, Sterne
-  c.save(); g3RR(c, x, y, w, h, 14); c.clip();
-  const g = c.createLinearGradient(0, y + h * 0.62, 0, y + h); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.85)');
-  c.fillStyle = g; c.fillRect(x, y + h * 0.6, w, h * 0.4);
-  c.restore();
-  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-  c.font = `700 ${Math.round(w * 0.1)}px sans-serif`; c.fillStyle = '#fff'; c.fillText(njName(f) + (o.lvl ? ` · Lv ${o.lvl}` : ''), x + 10, y + h - 26);
-  c.font = `${Math.round(w * 0.065)}px sans-serif`; c.fillStyle = T.col; c.fillText(`${T.icon} ${T.name}`, x + 10, y + h - 10);
-  c.textAlign = 'right'; c.fillStyle = R.col; c.fillText('★'.repeat(R.stars), x + w - 10, y + h - 10);
-  if (o.crown) { c.textAlign = 'center'; c.font = `${Math.round(w * 0.22)}px sans-serif`; c.fillText('👑', x + w / 2, y - 4); }
-}
-function njDrawEncounter(c, W, H, t) {
-  const e = nj.enc; const age = g3.t - e.t0;
-  const w = Math.min(W * 0.62, 260), h = w * 1.36, cx = W / 2, cy = H * 0.4;
-  if (age < 1.25) {
-    // Silhouette nähert sich
-    const k = Math.min(1, age / 1.1);
-    const s = 0.4 + 0.6 * k;
-    c.save(); c.globalAlpha = 0.9;
-    const g = c.createRadialGradient(cx, cy, 10, cx, cy, h * 0.7 * s); g.addColorStop(0, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, h * 0.7 * s, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#020104';
-    const sy = cy + Math.sin(age * 9) * 3;
-    c.beginPath(); c.arc(cx, sy - h * 0.28 * s, w * 0.16 * s, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.ellipse(cx, sy + h * 0.06 * s, w * 0.24 * s, h * 0.3 * s, 0, 0, Math.PI * 2); c.fill();
-    c.restore();
-    c.font = '700 22px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,0.8)'; c.fillText('Jemand kommt auf dich zu …', cx, cy + h * 0.62);
-    return;
-  }
-  // Kartendrehung
-  const fa = Math.min(1, (age - 1.25) / 0.5);
-  const sx = Math.abs(Math.cos(fa * Math.PI));
-  const front = fa >= 0.5;
-  c.save(); c.translate(cx, cy); c.scale(Math.max(0.02, sx), 1); c.translate(-cx, -cy);
-  if (!front) {
-    g3RR(c, cx - w / 2, cy - h / 2, w, h, 16); const g = c.createLinearGradient(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2); g.addColorStop(0, '#2a0f3a'); g.addColorStop(1, '#0d0518'); c.fillStyle = g; c.fill();
-    c.strokeStyle = nj.dist ? nj.dist.col : '#ffcf4d'; c.lineWidth = 3; c.stroke();
-    c.font = `${Math.round(w * 0.35)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🌙', cx, cy);
-  } else {
-    njDrawCard(c, e.f, cx - w / 2, cy - h / 2, w, h, { lvl: nj.data.team[e.f.id] ? nj.data.team[e.f.id].lvl : 0 });
-  }
-  c.restore();
-  if (front) {
-    const R = NJ_RAR[e.rar];
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '700 15px sans-serif'; c.fillStyle = R.col; c.fillText(`${R.name}${nj.data.team[e.f.id] ? ' · schon im Team' : ' · neu'}`, cx, cy + h / 2 + 22);
-    if (e.rar === 3 && Math.random() < 0.3) g3Burst(cx + g3Rand(-w / 2, w / 2), cy - h / 2, ['#ffcf4d', '#fff'], 1, { max: 60, grav: 60 });
-  }
-}
-function njBar(c, x, y, w, h, frac, colA, colB, label, val) {
-  g3RR(c, x, y, w, h, h / 2); c.fillStyle = 'rgba(0,0,0,0.55)'; c.fill();
-  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.stroke();
-  const fw = Math.max(0, Math.min(1, frac)) * (w - 4);
-  if (fw > 1) { const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, colA); g.addColorStop(1, colB); g3RR(c, x + 2, y + 2, fw, h - 4, (h - 4) / 2); c.fillStyle = g; c.fill(); c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x + 6, y + 3, Math.max(0, fw - 8), 2); }
-  c.font = '700 11px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText(label, x + 8, y + h / 2 + 0.5);
-  c.textAlign = 'right'; c.fillText(val, x + w - 8, y + h / 2 + 0.5);
-}
-function njDrawBattle(c, W, H, t) {
-  const b = nj.bat;
-  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, W, H);
-  const R = njCardRect();
-  const wobX = Math.sin(t * 40) * 8 * b.wob;
-  const atk = b.attack ? 1 : 0;
-  const pulse = atk ? 1 + Math.sin(t * 10) * 0.025 : 1 + Math.sin(t * 2) * 0.01;
-  c.save();
-  c.translate(R.x + R.w / 2 + wobX, R.y + R.h / 2); c.scale(pulse, pulse); c.translate(-(R.x + R.w / 2), -(R.y + R.h / 2));
-  njDrawCard(c, b.f, R.x, R.y, R.w, R.h, { glow: Math.max(b.glow, atk * (0.5 + 0.5 * Math.sin(t * 10))), glowCol: atk ? NJ_TYPES[b.type].col : null, crown: b.kind !== 'wild', lvl: b.L });
-  c.restore();
-  // Ihr Verlangen
-  const by = R.y + R.h + 14;
-  njBar(c, W * 0.12, by, W * 0.76, 20, b.shown.v / b.maxV, '#ff4f8a', '#ffb3c9', '💗 Verlangen', `${Math.round(b.shown.v)}/${b.maxV}`);
-  if (b.kind === 'queen') { c.fillStyle = '#ffcf4d'; c.fillRect(W * 0.12 + W * 0.76 * 0.5 - 1, by - 3, 2, 26); }
-  // Angriff: Name und Wellen
-  if (b.attack) {
-    c.textAlign = 'center'; c.font = '700 16px sans-serif'; c.fillStyle = NJ_TYPES[b.type].col;
-    const left = Math.max(0, b.attack.end - g3.t);
-    c.fillText(`${b.attack.name} · ${left.toFixed(1)} s`, W / 2, by + 44);
-  } else if (!b.over && !b.busy) {
-    c.textAlign = 'center'; c.font = '14px sans-serif'; c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillText('Dein Zug', W / 2, by + 44);
-  }
-  if (b.finale) {
-    const left = Math.max(0, b.finale.end - g3.t);
-    c.textAlign = 'center'; c.font = '700 18px sans-serif'; c.fillStyle = '#ff9ec0'; c.fillText(`Sie holt sich ihren Preis … ${Math.ceil(left)} s`, W / 2, by + 44);
-  }
-  // Verbündete erscheint
-  if (b.ally) {
-    const a = g3.t - b.ally.t0; const k = Math.min(1, a / 0.35);
-    const s = 90; const x = W * 0.78 - (1 - k) * 80, y = by + 70;
-    c.save(); c.globalAlpha = k; c.shadowColor = NJ_TYPES[njType(b.ally.f)].col; c.shadowBlur = 24;
-    g3DrawPortrait(c, nj.imgs[b.ally.f.id], x - s / 2, y, s, s * 1.25, { radius: 12, letter: njName(b.ally.f) });
-    c.restore();
-  }
-  // Du
-  const my = njMeY();
-  const ps = 54;
-  c.save(); c.shadowColor = '#7fe8ff'; c.shadowBlur = b.attack ? 20 + Math.sin(t * 12) * 10 : 8;
-  g3DrawPortrait(c, nj.meImg, 14, my - ps / 2, ps, ps, { round: true, letter: g3.me || 'I' });
-  c.restore();
-  c.strokeStyle = '#7fe8ff'; c.lineWidth = 2; c.beginPath(); c.arc(14 + ps / 2, my, ps / 2, 0, Math.PI * 2); c.stroke();
-  njBar(c, 14 + ps + 10, my - 11, W - (14 + ps + 10) - 14, 22, b.shown.sta / 100, b.sta < 30 ? '#ff4f4f' : '#2fb8ff', b.sta < 30 ? '#ff9e6b' : '#7fe8ff', `⚡ Ausdauer${b.guard ? ' 🛡' : ''}${b.rose ? ' 🌹' : ''}`, `${Math.round(b.shown.sta)}`);
-  // Sieger-Banner
-  if (nj.banner) {
-    const a = g3.t - nj.banner.t0; const k = Math.min(1, a / 0.4);
-    c.save(); c.globalAlpha = k;
-    const bw = W * 0.86, bh = 30 + nj.banner.lines.length * 26, bx = (W - bw) / 2, byy = R.y + R.h * 0.25;
-    g3RR(c, bx, byy, bw, bh, 18); c.fillStyle = 'rgba(12,6,18,0.9)'; c.fill(); c.strokeStyle = nj.banner.col; c.lineWidth = 2; c.stroke();
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    nj.banner.lines.forEach((ln, i) => { c.font = i === 0 ? '700 19px sans-serif' : '15px sans-serif'; c.fillStyle = i === 0 ? '#fff' : '#ffd9e4'; c.fillText(ln, W / 2, byy + 26 + i * 26); });
-    c.restore();
-  }
-}
-
-// ---------- Team ----------
-function njShowTeam() {
-  if (!g3.active || !nj.data) return;
-  const was = g3.paused; g3.paused = true; if (!was) g3Stop();
-  const panel = document.getElementById('g3Panel');
-  const team = Object.entries(nj.data.team).map(([id, x]) => ({ f: getFigure(id), x })).filter(a => a.f).sort((a, b) => b.x.lvl - a.x.lvl);
-  panel.style.display = 'flex';
-  panel.innerHTML = `<div style="width:100%; max-width:420px; max-height:100%; display:flex; flex-direction:column;">
-    <div style="font:600 26px var(--font-display, serif); text-align:center;">👥 Dein Team</div>
-    <div style="text-align:center; color:#d9c7cc; font-size:13px; margin:4px 0 12px;">${team.length} von ${nj.all.length} · 🏅 ${nj.data.badges.map(k => (NJ_DISTRICTS.find(d => d.k === k) || {}).icon).join(' ') || 'noch keine Abzeichen'}${nj.data.queen ? ' · 👑×' + nj.data.queen : ''}</div>
-    <div style="flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
-      ${team.length ? team.map(({ f, x }) => { const v = latestVersion(f) || {}; const ty = NJ_TYPES[njType(f)]; const r = NJ_RAR[njRarity(f)];
-        return `<div style="text-align:center;"><div style="aspect-ratio:3/4; border-radius:12px; overflow:hidden; border:2px solid ${r.col}; background:#241c1f; box-shadow:0 0 12px ${r.col}55;">${v.image ? `<img src="${v.image}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div>
-          <div style="font-size:13px; margin-top:4px;">${esc(njName(f))} · Lv ${x.lvl}</div><div style="font-size:11px; color:${ty.col};">${ty.icon} ${ty.name}</div></div>`; }).join('') : '<p style="grid-column:1/-1; text-align:center; color:#d9c7cc;">Noch niemand. Streif durch ein Viertel und sprich jemanden an.</p>'}
-    </div>
-    <div style="margin-top:12px; font-size:12px; color:#a8968f; text-align:center;">Typen: 👑 schlägt 🔥 · 🔥 schlägt 🎀 · 🎀 schlägt 🌙 · 🌙 schlägt 🌸 · 🌸 schlägt 👑</div>
-    <button type="button" id="njTeamClose" class="btn-primary" style="margin-top:12px;">Zurück</button></div>`;
-  panel.querySelector('#njTeamClose').onclick = () => { panel.style.display = 'none'; g3.paused = was; g3.last = performance.now(); if (!was) njResume(); };
-}
-function njEndGame(came) {
-  const d = nj.data; njSaveData();
-  const team = Object.keys(d.team).length;
-  return {
-    label: came ? 'Die Nacht ist vorbei' : 'Nacht beendet', big: `👥 ${team}`,
-    sub: `${team} von ${nj.all.length} im Team · 🏅 ${d.badges.length} Abzeichen · ${d.wins} gewonnen, ${d.losses} verloren${d.queen ? ' · 👑 König der Nacht' : ''}<br><span style="font-size:12px; color:#a8968f;">Dein Team bleibt - nächste Nacht geht es weiter.</span>`,
-    again: () => njChoose(), againLabel: 'Neue Nacht',
-  };
-}
 
 // =====================================================================
 // ======================= 🎵 IM TAKT =======================
@@ -28625,16 +27578,14 @@ function rtEnd(came) {
 }
 
 // ---------- Die Arcade-Spiele in „Spielen" einhängen ----------
-GAME_INFO.hunt = { icon: '🗺️', title: 'Nachtjagd', go: () => njChoose() };
 GAME_INFO.rhythm = { icon: '🎵', title: 'Im Takt', go: () => rtChoose() };
 {
   PLAY_GROUPS.forEach(g => { g[1] = g[1].filter(k => k !== 'arcade'); });
   const i = PLAY_GROUPS.findIndex(x => x[0] === 'Mit Gerät');
-  PLAY_GROUPS.splice(i < 0 ? 1 : i, 0, ['Arcade', ['hunt', 'arcade', 'rhythm']]);
+  PLAY_GROUPS.splice(i < 0 ? 1 : i, 0, ['Arcade', ['arcade', 'rhythm']]);
   const orig = gameSub;
   gameSub = function (key) {
     try {
-      if (key === 'hunt') { const d = njLoad(); const n = Object.keys(d.team).length; return n ? `${n} im Team · 🏅 ${d.badges.length}` : 'sammeln, kämpfen, Abzeichen'; }
       if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
     } catch (e) {}
     return orig(key);
@@ -28994,10 +27945,8 @@ function helpSave() { try { safeSet('companion_helpChat', JSON.stringify(HELP.ms
 const HELP_GAMES = {
   live: 'Live-Gespräch: freies Gespräch mit der Besetzung, Gerät folgt der Handlung.',
   roulette: 'Zufallsbegegnung: wie ein Videoanruf mit zufälliger Figur; rechts = gefällt, links = nö, hoch = neutral (zählt nicht fürs Lernen).',
-  photo: 'Fotoshooting: du bist Fotograf, gibst Anweisungen, sie posiert und es entstehen Fotos (1-3 Models).',
   speed: 'Speed-Dating: mehrere Figuren nacheinander, je ein paar Minuten.',
   swipe: 'Durchswipen: Figuren wie in einer Dating-App durchsehen.',
-  hunt: 'Nachtjagd: Stadtkarte mit Vierteln, Figuren treffen und im Rundenkampf gewinnen (Kompliment, Necken, Standhaft, Verführen); ihre Angriffe = Gerät, Team, Abzeichen, Königin der Nacht.',
   arcade: 'Versuchung: Arcade - als Mond ausweichen, jeder Treffer = Bewegung, wird alle 30 s schwerer.',
   rhythm: 'Im Takt: Noten auf drei Bahnen im Takt tippen; gut getroffen = du hast die Kontrolle, verpasst = sie übernimmt.',
   deadline: 'Auf die Minute: Zeit und Zahl der Kanten einstellen, Figuren wählen, Szene würfeln - genau zur Zielminute sollst du kommen; die Figuren und die App steuern nach Plan und Zustand (Puls/Körpergeräusche).',
@@ -29242,7 +28191,7 @@ const HELP_TOUR = [
   { sel: '#homeContinue', text: '<b>Weitermachen</b> bringt dich direkt zurück in die letzte Sitzung oder das letzte Spiel.' },
   { sel: '#statusChip', text: 'Die <b>Statuszeile</b>: Punkte für Gerät, Pulsgurt und Kopfhörer. Antippen öffnet alle Verbindungen - und „Protokoll kopieren".' },
   { sel: '#helpBtn', text: 'Und hier findest du <b>mich</b>, wenn etwas hakt oder du etwas wissen willst.' },
-  { go: () => showGames(), sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Nachtjagd/.test(b.textContent)), text: '<b>Spielen</b>: oben die Arcade-Spiele wie die Nachtjagd, darunter alles mit Gerät, Erzähltes und das Messen.' },
+  { go: () => showGames(), sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Versuchung/.test(b.textContent)), text: '<b>Spielen</b>: oben die Arcade-Spiele wie Versuchung, darunter alles mit Gerät, Erzähltes und das Messen.' },
   { sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Auf die Minute/.test(b.textContent)), text: '<b>Auf die Minute</b>: Zeit und Kanten einstellen - genau dann sollst du kommen. Die Figuren planen mit.' },
   { go: () => showFigures(), sel: '.tab[data-tab="figures"]', text: '<b>Figuren</b>: Archiv, Figurenkarten, Galerien. „Galerien auffüllen" macht fehlende Bilder.' },
   { go: () => { try { showMe(); } catch (e) {} }, sel: '.tab[data-tab="me"]', text: '<b>Ich</b>: deine Woche, was die App gelernt hat (nur mit Pulsgurt) und die ganze Auswertung.' },
