@@ -3700,8 +3700,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.26';
+const APP_VERSION = '4.27';
 const CHANGELOG = [
+  { v: '4.27', date: '2026-12-05', items: [
+    '„Härter" wirkt jetzt wirklich: Bisher wurde das Gerät dabei nur ein Drittel schneller (z. B. 18 → 24 Hübe pro Minute), und - schlimmer - die App merkte sich das gerade laufende, langsame Tempo als deinen Wunsch. Die Figuren bekamen dann minutenlang „Til wünscht: sehr langsam" vorgegeben, egal wie oft du „härter" gesagt hast.',
+    'Rufst du eine Figur, die gerade nicht dabei ist („Felurian rein"), kommt sie jetzt wirklich dazu und spricht mit ihrer Stimme. Vorher schrieb das Modell ihre Zeilen, die App verwarf sie alle als „nicht in der Besetzung" - und du hast nichts von ihr gehört.',
+    'Jetzt: „härter", „fester", „heftiger" machen die Bewegung deutlich schneller und länger, „schneller" deutlich schneller. Sagst du es innerhalb einer Minute noch einmal, legt es jedes Mal weiter zu. Und der gemerkte Wunsch zeigt in die Richtung, die du verlangt hast.',
+  ] },
   { v: '4.26', date: '2026-12-05', items: [
     'Bewegung folgt wieder dem Gesagten: Setzten die Figuren nur in wenigen Zeilen selbst eine Bewegung (z. B. 1 von 3), lief das Gerät bisher lange gleich weiter - egal, was gerade gesagt wurde. Jetzt füllt in solchen Antworten die Bewegungs-KI die Zeilen ohne eigene Angabe, Satz für Satz passend zu den Worten. Wo die Figur selbst eine Bewegung angibt, gilt weiterhin ihre.',
   ] },
@@ -18063,7 +18068,7 @@ function parseEnsembleText(text) {
     // Das Modell kürzt Namen gern ab: "Fenja:" für "Fenja Sturm", "Vela:" für
     // "Vela V2". Bisher blieb so eine Zeile unerkannt - der Name stand dann im
     // Text und wurde mit der falschen Stimme vorgelesen.
-    const matchedName = m ? matchSpeakerName(m[1], names) : null;
+    let matchedName = m ? matchSpeakerName(m[1], names) : null;
     // Das Modell schreibt manchmal auch Zeilen für mich ("Til: Was meinst du
     // damit?"). Die spreche ich selbst - sie fliegen raus.
     const meName = (characters.find(c => c.isUser) || {}).name;
@@ -18076,7 +18081,14 @@ function parseEnsembleText(text) {
     if (m && !matchedName) {
       const archiveNames = figureArchive.map(f => (latestVersion(f) || {}).name).filter(Boolean);
       const absent = matchSpeakerName(m[1], archiveNames);
-      if (absent) {
+      // 4.27: Hat Til sie gerade selbst gerufen („Felurian rein"), kommt sie jetzt dazu und spricht - statt dass
+      // alle ihre Zeilen verworfen werden und er nichts von ihr hört
+      if (absent && absentWanted(absent)) {
+        const f = figureArchive.find(x => (latestVersion(x) || {}).name === absent);
+        if (f && !characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); saveCharacters(); refreshCastViews(); } catch (e) {} logEvent('msg', { role: 'system', text: `Besetzung: ${absent} auf deinen Wunsch dazugeholt (sie sprach schon mit).` }); showToast(absent.split(' ')[0] + ' ist jetzt dabei'); }
+        if (!names.includes(absent)) names.push(absent);
+        matchedName = absent;
+      } else if (absent) {
         logEvent('msg', { role: 'system', text: 'Zeile einer abwesenden Figur entfernt (' + absent + '): ' + line.slice(0, 100) });
         try { offerAbsentFigure(absent); } catch (e) {}
         return;
@@ -18964,11 +18976,14 @@ if (els.thinkingCancel) {
 function quickTempoWish(text) {
   const t = ' ' + String(text || '').toLowerCase() + ' ';
   if (/\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören|pause)\b/.test(t)) return 'stop';
-  if (/\b(nicht so schnell|langsamer|ruhiger|sanfter|gemächlicher|weniger tempo|mach langsam|ganz langsam)\b/.test(t)) return 'slower';
-  if (/\b(schneller|härter|fester|mehr tempo|tempo rauf|gib gas|schneller werden)\b/.test(t)) return 'faster';
+  if (/\b(nicht so schnell|nicht so hart|nicht so fest|weniger hart|langsamer|ruhiger|sanfter|gemächlicher|weniger tempo|mach langsam|ganz langsam)\b/.test(t)) return 'slower';
+  // 4.27: „härter" ist mehr als ein bisschen schneller - eigener Wunsch mit größerem Schritt und längeren Zügen
+  if (/\b(härter|hart|fester|heftiger|kräftiger|wilder|grober|gröber)\b/.test(t) && !/\b(nicht (so )?(hart|fest)|weniger hart)\b/.test(t)) return 'harder';
+  if (/\b(schneller|mehr tempo|tempo rauf|gib gas|schneller werden)\b/.test(t)) return 'faster';
   return null;
 }
 
+const quickRep = { wish: '', at: 0, n: 0 };
 function applyQuickTempo(wish) {
   if (!wish) return;
   const devs = [[1, device1], [2, device2]].filter(([, d]) => d && d.isConnected && d.isConnected());
@@ -18980,10 +18995,22 @@ function applyQuickTempo(wish) {
       return;
     }
     if (!st || !(st.bpm > 0) || st.texture === 'stop' || st.texture === 'hold') return;
-    const factor = wish === 'slower' ? 0.67 : 1.33;
-    const bpm = Math.max(8, Math.min(MOTION_LIMITS.maxBpm, Math.round(st.bpm * factor)));
-    dev.setMotion({ low: st.low, high: st.high, bpm, texture: st.texture });
-    logEvent('msg', { role: 'system', text: `Sofortreaktion Gerät ${num}: ${wish === 'slower' ? 'langsamer' : 'schneller'} (${st.bpm} → ${bpm})` });
+    // 4.27: Vorher nur ×1,33 - aus 18 wurden 24 Hübe pro Minute, „härter" war kaum zu spüren. Jetzt deutlich,
+    // und wer es innerhalb einer Minute wiederholt, bekommt jedes Mal noch mehr.
+    const now = Date.now(), again = (wish === quickRep.wish && now - quickRep.at < 60000) ? quickRep.n + 1 : 0;
+    quickRep.wish = wish; quickRep.at = now; quickRep.n = again;
+    let bpm, low = st.low, high = st.high;
+    if (wish === 'slower') bpm = Math.round(st.bpm * 0.67);
+    else if (wish === 'faster') bpm = Math.max(Math.round(st.bpm * 1.4), st.bpm + 20 + again * 12);
+    else {   // härter: schneller, mindestens zügig, und längere Züge
+      bpm = Math.max(Math.round(st.bpm * 1.5), st.bpm + 30 + again * 15, 60 + again * 15);
+      const lim = { lo: parseInt(localStorage.getItem(`companion_d${num}_minPos`) || '50', 10), hi: parseInt(localStorage.getItem(`companion_d${num}_maxPos`) || '950', 10) };
+      const mid = (st.low + st.high) / 2, len = Math.min(lim.hi - lim.lo, Math.max(st.high - st.low, 500) * 1.2);
+      low = Math.round(Math.max(lim.lo, mid - len / 2)); high = Math.round(Math.min(lim.hi, low + len));
+    }
+    bpm = Math.max(8, Math.min(MOTION_LIMITS.maxBpm, bpm));
+    dev.setMotion({ low, high, bpm, texture: st.texture });
+    logEvent('msg', { role: 'system', text: `Sofortreaktion Gerät ${num}: ${{ slower: 'langsamer', faster: 'schneller', harder: 'härter' }[wish]} (${st.low}-${st.high}@${st.bpm} → ${low}-${high}@${bpm})${again ? ', ' + (again + 1) + '. Mal' : ''}` });
   });
 }
 
@@ -23551,6 +23578,16 @@ function fillAddOptions(select) {
 // Will die Geschichte eine Figur dabeihaben, die nicht in der Besetzung ist (ihre Zeilen fliegen raus),
 // bietet die App ab der zweiten solchen Zeile an, sie dazuzuholen - statt sie stumm immer wieder zu löschen.
 const absentSeen = {};
+// Hat Til diese Figur in seinen letzten beiden Sätzen genannt - und nicht weggeschickt?
+function absentWanted(name) {
+  try {
+    const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const first = norm(name.split(' ')[0]); if (first.length < 3) return false;
+    const recent = history.filter(m => m.role === 'user').slice(-2).map(m => norm(m.content)).join(' ');
+    if (!new RegExp('(^|[^a-z])' + first + '($|[^a-z])').test(recent)) return false;
+    return !new RegExp('(ohne|nicht|kein\\w*|weg|raus|gibt es nicht)[^.!?]{0,20}' + first + '|' + first + '[^.!?]{0,25}(gibt es nicht|soll gehen|raus|weg)').test(recent);
+  } catch (e) { return false; }
+}
 function offerAbsentFigure(name) {
   const n = (absentSeen[name] = (absentSeen[name] || 0) + 1);
   if (n !== 2 && n !== 6) return;   // einmal anbieten, später höchstens noch einmal erinnern
@@ -23612,7 +23649,7 @@ function conductorBefore(userText) {
   pool.forEach(x => {
     const n = esc(firstOf(x)); if (n.length < 3) return;
     const inCast = characters.some(c => c.figureId === x.f.id);
-    if (!inCast && new RegExp(`(hol\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch|die|uns) )*${n}|ruf\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch) )*${n}|${n} (soll|darf|kann) (dazu|mitmachen|kommen|rein)|lass ${n} (dazu|rein|mitmachen)|mit ${n} (dazu|zusammen))`).test(t)) { conductorEnter(x.f, 'auf deinen Wunsch'); acted = true; }
+    if (!inCast && new RegExp(`(hol\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch|die|uns) )*${n}|ruf\\w* (?:(?:mal|doch|noch|bitte|jetzt|auch) )*${n}|${n} (soll|darf|kann) (dazu|mitmachen|kommen|rein)|lass ${n} (dazu|rein|mitmachen)|mit ${n} (dazu|zusammen)|(^|[\\s,.!?])${n} (rein|herein|dazu|her)\\b)`).test(t)) { conductorEnter(x.f, 'auf deinen Wunsch'); acted = true; }
     else if (inCast && new RegExp(`(${n} (soll|kann|darf) (?:(?:jetzt|bitte|mal|wieder) )*(gehen|raus|verschwinden)|schick\\w* (?:(?:mal|doch|bitte|jetzt) )*${n} (weg|raus)|ohne ${n}\\b)`).test(t)) { const c = characters.find(c => c.figureId === x.f.id); if (c) { conductorExit(c, 'auf deinen Wunsch'); acted = true; } }
   });
   // 4.02: „Hol noch jemand dazu" ohne Namen. Vorher sagte der Dirigent „Besetzung bleibt", die Figur rief selbst jemanden
@@ -29771,7 +29808,7 @@ const vq = { last: {}, ownWishAt: 0 };
     const devs = [[1, device1], [2, device2]].filter(([, d]) => d && d.isConnected && d.isConnected());
     // Vor einem Stopp merken, was lief - für „weiter"
     if (wish === 'stop') devs.forEach(([n, d]) => { const st = d.getState && d.getState(); if (st && st.texture !== 'stop' && st.bpm > 0) vq.last[n] = Object.assign({}, st); });
-    if (['stop', 'slower', 'faster'].includes(wish)) { origApply(wish); vqWish(); return; }
+    if (['stop', 'slower', 'faster', 'harder'].includes(wish)) { origApply(wish); vqWish(wish); return; }
     devs.forEach(([num, dev]) => {
       const st = dev.getState ? dev.getState() : null;
       const lim = { lo: parseInt(localStorage.getItem(`companion_d${num}_minPos`) || '50', 10), hi: parseInt(localStorage.getItem(`companion_d${num}_maxPos`) || '950', 10) };
@@ -29791,15 +29828,22 @@ const vq = { last: {}, ownWishAt: 0 };
       dev.setMotion({ low: Math.round(lo), high: Math.round(hi), bpm: st.bpm, texture: st.texture });
       logEvent('msg', { role: 'system', text: `Sofortreaktion Gerät ${num}: ${{ longer: 'länger', shorter: 'kürzer', tip: 'an der Spitze', base: 'an der Basis' }[wish]} (${st.low}-${st.high} → ${Math.round(lo)}-${Math.round(hi)})` });
     });
-    vqWish();
+    vqWish(wish);
   };
 }
 // Den Wunsch für ein paar Minuten als Richtung festhalten (wie die Steuerfläche)
-function vqWish() {
+// 4.27: Der Wunsch zeigt jetzt in die Richtung, die Til verlangt hat. Vorher wurde einfach das gerade laufende
+// Tempo als Wunsch gespeichert - nach „härter" (18 → 24 Hübe) hieß es dann „Wunsch: sehr langsam", und die
+// Figuren bekamen das minutenlang als Vorgabe. Genau das Gegenteil.
+function vqWish(dir) {
   const st = device1 && device1.getState ? device1.getState() : null;
   if (!st || st.texture === 'stop' || !(st.bpm > 0)) return;
-  motionWish.speed = Math.max(0, Math.min(1, (st.bpm - WISH_BPM_MIN) / (WISH_BPM_MAX - WISH_BPM_MIN)));
+  const mapped = Math.max(0, Math.min(1, (st.bpm - WISH_BPM_MIN) / (WISH_BPM_MAX - WISH_BPM_MIN)));
+  const prev = motionWish.active ? motionWish.speed : mapped;
+  const sp = dir === 'harder' ? Math.max(mapped, prev + 0.25, 0.7) : dir === 'faster' ? Math.max(mapped, prev + 0.2, 0.5) : dir === 'slower' ? Math.min(mapped, prev - 0.2) : prev;
+  motionWish.speed = Math.max(0, Math.min(1, sp));
   motionWish.stroke = Math.max(0, Math.min(1, ((st.high - st.low) - 150) / 849));
+  if (dir === 'harder') motionWish.stroke = Math.max(motionWish.stroke, 0.7);
   motionWish.active = true; motionWish.since = Date.now(); motionWish.rampStart = 0;
   vq.ownWishAt = motionWish.since;
 }
