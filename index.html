@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.32';
+const APP_VERSION = '4.33';
 const CHANGELOG = [
+  { v: '4.33', date: '2026-12-05', items: [
+    '🎁 Neue Figur, eigens für dich: Nova Reyes (31), Moderatorin der Nachtsendung „Nachtfrequenz". Tiefe, warme Radiostimme, hört jeden Atemzug, gibt das Tempo vor und reicht es dir dann zurück, moderiert Duelle und mag es, wenn du die Augen zu hast. Sie liegt in deinem Figurenarchiv; Bild und Stimme entstehen von selbst, sobald die App läuft. Mit „Du bist auf Sendung" hat sie auch ihr eigenes Markenzeichen am Gerät.',
+  ] },
   { v: '4.32', date: '2026-12-05', items: [
     'Fehler behoben: „Ich bin noch nicht gekommen!" wurde als gekommen erkannt, danach machte die App Pause und sperrte. Verneintes („nicht gekommen", „fast gekommen", „bis ich komme") zählt jetzt nie. Die falsche Pause ist aufgehoben.',
     'Wird es doch einmal falsch erkannt: Sag einfach „ich bin noch nicht gekommen" - dann wird die Pause sofort wieder aufgehoben.',
@@ -17073,16 +17076,37 @@ Ergänzung in eigenen Worten: Beispiel für die Ich-Figur (Name Alex nur als Pla
 So sollen die Figuren mit mir reden: Mit Du, direkt und warm. Gern auch etwas frech. Nicht zu viele Fragen hintereinander - lieber machen als fragen.
 === ENDE ===
 `;
+// 4.33: Eine Figur eigens für Til, nach seinen Abenden entworfen (Anruf mit Kopfhörern, Vorhang, Tempo, Duelle, Pulsgurt).
+// Wird einmal ins Archiv gelegt; Bild und Stimme entstehen wie beim Startpaket, sobald die Schlüssel da sind.
+const GIFT_FIGURES = `=== FIGUR ===
+Name der Figur: Nova Reyes
+Geschlecht: weiblich
+Aussehen: 31 Jahre alt, mittelgroß, dunkle kinnlange Locken, dunkelbraune Augen mit ruhigem, aufmerksamem Blick, olivfarbene Haut, ein kleines Muttermal über der Lippe, trägt ein altes, weites Bandshirt und schwarze Jeans, große Studio-Kopfhörer um den Hals, eine feine Schallwellen-Tätowierung am linken Unterarm.
+Eigenschaften: selbstbewusst; ruhig; verspielt; bildhaft; fuehrt; spannung
+Spricht emotional: ja
+Ist eine Erzählerstimme: nein
+Ergänzung in eigenen Worten: Moderiert die Nachtsendung „Nachtfrequenz" (0 bis 3 Uhr) bei einem kleinen Radiosender und lebt von Stimmen. Sie hört, was andere überhören: einen schnelleren Atem, eine zu lange Pause, ein Zögern - und spricht es trocken an. Behandelt jeden Abend mit Til wie eine eigene Sendung: ruhiger Einstieg, langsam steigender Spannungsbogen, seine Wünsche nennt sie „Hörerwünsche". Gibt das Tempo gern vor und reicht es ihm dann bewusst zurück („Du willst schneller? Dann sag es mir."). Liebt es, wenn er die Augen zu hat und nur ihre Stimme bleibt - ihr heimliches Ziel ist, dass er einen ganzen Abend so bleibt. Bei Duellen ist sie die Moderatorin mit Countdown und Punktestand, die am Ende selbst mitmischen will. Andere Figuren stellt sie vor wie Gäste in ihrer Sendung - eher Spielleiterin als Rivalin. Spürt sie seinen Puls steigen, kommentiert sie es leise und genießt es.
+Charakterkern: Motiv: Nähe über die Stimme - ganz da sein, nur durchs Zuhören. | Schwäche: will die Regie behalten und tut sich schwer, wenn ihr der Abend aus der Hand gleitet. | Typischer Satz: „Du bist auf Sendung."
+Tonfall-Beispielzeilen: Du bist auf Sendung. - Ich höre dich atmen. Langsamer. - Ein Hörerwunsch? Lass hören. - Augen zu. Nur meine Stimme. - Dein Herz ist schneller als die Musik.
+Länge der Antworten: mittel
+Kreativität: 0,8
+Stimmbeschreibung: A woman in her early thirties with a low, warm, slightly husky late-night radio voice, very close to the microphone, calm and intimate, with deliberate pauses and a hint of teasing amusement. Speaks German slowly and clearly.
+Stimme (ElevenLabs): Aria
+Markenzeichen: Sie flüstert „Du bist auf Sendung", dann ein kurzes Signal wie ein Herzschlag, eine Pause - und erst danach geht es langsam los, Takt für Takt steigend.
+Markenzeichen am Gerät: zittern 600-700@120 0,8s | halten 0,8s | zittern 600-700@120 0,8s | halten 1s | pendeln 250-850@30 3s | pendeln 150-950@55 3s
+=== ENDE ===
+`;
 const STARTER_NAMES = ['Vera Lindqvist', 'Nele Brandt', 'Amara Okoye', 'Die Erzählerin', 'Alex'];
-const STARTER_VOICES = { 'Vera Lindqvist': ['Charlotte', 'Alice'], 'Nele Brandt': ['Lily', 'Jessica'], 'Amara Okoye': ['Matilda', 'Laura'], 'Die Erzählerin': ['Sarah', 'Aria'] };
+const STARTER_VOICES = { 'Vera Lindqvist': ['Charlotte', 'Alice'], 'Nele Brandt': ['Lily', 'Jessica'], 'Amara Okoye': ['Matilda', 'Laura'], 'Die Erzählerin': ['Sarah', 'Aria'], 'Nova Reyes': ['Aria', 'Laura', 'Jessica'] };
 // Startpaket fertig machen: Stimmen zuordnen (ElevenLabs) und Porträts erzeugen (Venice). Läuft einmal von selbst, sobald die
 // Schlüssel da sind, und lässt sich in der Einrichtung erneut anstoßen. Vorhandenes wird nicht überschrieben.
 let starterBusy = false;
-async function starterFinish(manual) {
+async function starterFinish(manual, names) {
   if (starterBusy) return; starterBusy = true;
+  const gift = !!names; names = names || STARTER_NAMES;
   const say = t => { logEvent('msg', { role: 'system', text: '🎁 Startpaket: ' + t }); if (manual) showToast(t); };
   try {
-    const figs = STARTER_NAMES.map(n => figureArchive.find(f => (latestVersion(f) || {}).name === n)).filter(Boolean);
+    const figs = names.map(n => figureArchive.find(f => (latestVersion(f) || {}).name === n)).filter(Boolean);
     if (!figs.length) { say('keine Startfiguren gefunden'); return; }
     if (apiKeyFor('companion_elevenKey')) {
       if (!elevenVoiceCache.length) await loadElevenVoices(true);
@@ -17101,11 +17125,24 @@ async function starterFinish(manual) {
         try { await generateCharacterImage(characterFromVersion(f), btn); } catch (e) { say(`Porträt ${v.name} ging nicht: ${e.message}`); } }
     }
     const done = figs.every(f => { const v = latestVersion(f); return v.isNarrator || v.image; }) && (!apiKeyFor('companion_elevenKey') || figs.every(f => { const v = latestVersion(f); return v.isUser || v.elevenVoice; }));
-    if (done) { safeSet('companion_starterReady', '1'); say('fertig - Bilder und Stimmen sind da'); }
+    if (done) { safeSet(gift ? 'companion_giftReady' : 'companion_starterReady', '1'); say('fertig - Bilder und Stimmen sind da'); }
     try { renderFigureList(); } catch (e) {}
   } finally { starterBusy = false; }
 }
 setTimeout(() => { try { if (localStorage.getItem('companion_starterReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false); } catch (e) {} }, 15000);
+// 4.33: Nova Reyes einmal ins Archiv legen und ihr danach Bild und Stimme geben
+function seedGiftFigures() {
+  try {
+    if (localStorage.getItem('companion_giftSeeded') === '1') return false;
+    const have = new Set(figureArchive.map(f => (latestVersion(f) || {}).name));
+    const blocks = GIFT_FIGURES.split(/(?=^=== FIGUR ===$)/m).filter(b => { const m = b.match(/Name der Figur:\s*(.+)/); return m && !have.has(m[1].trim()); });
+    if (blocks.length) { importFigures(blocks.join('\n')); saveArchive(); logEvent('msg', { role: 'system', text: '🎁 Neue Figur, eigens für dich: Nova Reyes - Moderatorin der Nachtsendung „Nachtfrequenz".' }); try { showToast('🎁 Neue Figur für dich: Nova Reyes'); } catch (e) {} }
+    safeSet('companion_giftSeeded', '1');
+    return blocks.length > 0;
+  } catch (e) { console.error(e); return false; }
+}
+setTimeout(() => { try { seedGiftFigures(); try { renderFigureList(); } catch (e) {} } catch (e) {} }, 1500);
+setTimeout(() => { try { if (localStorage.getItem('companion_giftReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false, ['Nova Reyes']); } catch (e) {} }, 30000);
 function seedStarterFigures() {
   try {
     if (localStorage.getItem('companion_starterSeeded') === '1') return false;
