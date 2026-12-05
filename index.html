@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.29';
+const APP_VERSION = '4.30';
 const CHANGELOG = [
+  { v: '4.30', date: '2026-12-05', items: [
+    'Zufallsbegegnung: Statt des Mikrofons gibt es jetzt einen 📞-Knopf. Damit startest du einen richtigen Anruf und redest live mit - auch dazwischen, wie im Live-Gespräch. Nochmal tippen legt auf. Gehst du mit „💬 Ins Gespräch" weiter, läuft der Anruf einfach weiter; beim Schließen wird aufgelegt.',
+  ] },
   { v: '4.29', date: '2026-12-05', items: [
     'Dazwischenreden klingt natürlicher: Fängst du an zu sprechen, wird die Figur erst bei einem richtigen Satz und nur ein wenig leiser (nicht mehr fast stumm) und redet weiter, bis ihre neue Antwort fertig ist. Fehlen ihrem Satz nur noch ein paar Sekunden, spricht sie ihn aus; sonst blendet sie sanft aus statt mitten im Wort abzubrechen.',
     'Kurze Zwischenrufe wie „geil", „oh ja" oder „wow" unterbrechen sie nicht mehr: Sie spricht ihren Abschnitt zu Ende und geht danach kurz darauf ein. „Stopp", „warte", „halt" und „Moment" halten sie wie bisher sofort an.',
@@ -4778,7 +4781,7 @@ const CHANGELOG = [
     'Auswertung: neue Rangliste „📹 Wer hält dich am längsten" - Rekord am Stück, Gesamtzeit, Anzahl Treffen und stärkster Pulsanstieg, Paare extra.',
   ]},
   { v: '1.97', date: '2026-10-07', items: [
-    '📹 Zufallsbegegnung (auf der Startseite): wie ein Zufalls-Videochat. Du landest bei einer Figur, die dich gerade „sieht" und nur ein Ziel hat - dass du bleibst. Sie spricht dich an, verführt, provoziert, bewegt das Gerät (wenn verbunden), zeigt dir Bilder. Kein Verlauf in Zeilen, nur ihr Bild: erst aus ihrer Galerie, dann alle 30 Sekunden ein neues zum Moment - und sofort eins, wenn sie dir „etwas zeigen" will. Antworten per Text oder 🎤. Wischen nach oben/links oder „Weiter" = nächste Figur; „💬 Ins Gespräch" = direkt weiter im Live-Gespräch mit ihr, Verlauf bleibt. CC blendet Untertitel ein.',
+    '📹 Zufallsbegegnung (auf der Startseite): wie ein Zufalls-Videochat. Du landest bei einer Figur, die dich gerade „sieht" und nur ein Ziel hat - dass du bleibst. Sie spricht dich an, verführt, provoziert, bewegt das Gerät (wenn verbunden), zeigt dir Bilder. Kein Verlauf in Zeilen, nur ihr Bild: erst aus ihrer Galerie, dann alle 30 Sekunden ein neues zum Moment - und sofort eins, wenn sie dir „etwas zeigen" will. Antworten per Text oder 📞 Anruf - dann redest du live mit, auch dazwischen; nochmal tippen legt auf. Mit „💬 Ins Gespräch" läuft der Anruf einfach weiter. Wischen nach oben/links oder „Weiter" = nächste Figur; „💬 Ins Gespräch" = direkt weiter im Live-Gespräch mit ihr, Verlauf bleibt. CC blendet Untertitel ein.',
     'Die App merkt sich, wie lange du bei wem geblieben bist (Rekord, Anzahl Begegnungen) - die Figur weiß davon und will ihren Rekord schlagen. Wen du länger nicht gesehen hast, kommt eher dran. Nach dem Beenden ist dein vorheriges Live-Gespräch wieder da.',
   ]},
   { v: '1.96', date: '2026-10-07', items: [
@@ -7427,6 +7430,8 @@ function setCallButton() {
   els.talkBtn.setAttribute('aria-label', els.talkBtn.title);
   updateDockMain();
   els.talkBtn.classList.toggle('active', callActive);
+  // 4.30: auch der Knopf in der Zufallsbegegnung
+  try { const b = document.querySelector('#rlMic'); if (b) { b.textContent = callActive ? '✕' : '📞'; b.style.background = callActive ? '#c0394b' : '#241c1f'; b.setAttribute('aria-label', callActive ? 'Auflegen' : 'Anruf starten'); } } catch (e) {}
 }
 
 function headphoneMode() {
@@ -18950,6 +18955,7 @@ ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechsel
 // Sonst wüsste das Modell nicht, wer da gerade spricht.
 function addUserMsg(text) {
   try { bodyRx.lastUser = Date.now(); } catch (e) {}
+  try { if (rl.active) rl.lastUser = Date.now(); } catch (e) {}   // 4.30: auch Gesprochenes im Anruf zählt in der Zufallsbegegnung
   const me = userCharacter();
   if (me) {
     const label = document.createElement('div');
@@ -22178,7 +22184,7 @@ function rlView() {
     <div style="flex:0 0 auto; padding:10px 12px calc(env(safe-area-inset-bottom, 0px) + 12px); background:#000;">
       <div style="display:flex; gap:8px; align-items:center; width:100%;">
         <input id="rlInput" type="text" placeholder="Sag etwas …" autocomplete="off" style="flex:1 1 auto; width:0; height:44px; border-radius:22px; border:1px solid rgba(255,255,255,0.25); background:#141012; color:#fff; padding:0 14px; font-size:15px;">
-        <button type="button" id="rlMic" class="rl-round" aria-label="Sprechen" style="width:44px; height:44px; background:#241c1f; font-size:18px;">🎤</button>
+        <button type="button" id="rlMic" class="rl-round" aria-label="Anruf starten" style="width:44px; height:44px; background:#241c1f; font-size:18px;">📞</button>
         <button type="button" id="rlSend" class="rl-round" aria-label="Senden" style="width:44px; height:44px; background:#241c1f; font-size:18px;">➤</button>
       </div>
       <div style="display:flex; justify-content:center; align-items:center; gap:26px; margin-top:12px;">
@@ -22211,7 +22217,9 @@ function rlView() {
   const send = () => { const inp = v.querySelector('#rlInput'); const t = inp.value.trim(); if (!t || !rl.active) return; inp.value = ''; inp.blur(); rl.lastUser = Date.now(); addUserMsg(t); askActive(t); };
   v.querySelector('#rlSend').onclick = send;
   v.querySelector('#rlInput').onkeydown = (e) => { if (e.key === 'Enter') send(); };
-  v.querySelector('#rlMic').onclick = () => { if (!recognizer) { alert('Dieser Browser kann keine Spracherkennung.'); return; } rl.lastUser = Date.now(); try { recognizer.start(); setMicStatus(true); } catch (e) {} };
+  // 4.30: Statt einmal ins Mikrofon zu sprechen, läuft hier ein richtiger Anruf - du redest live mit, auch dazwischen
+  // (wie im Live-Gespräch, mit denselben Einstellungen bei 🎧). Nochmal tippen = auflegen.
+  v.querySelector('#rlMic').onclick = () => { if (!recognizer) { alert('Dieser Browser kann keine Spracherkennung.'); return; } rl.lastUser = Date.now(); rl.callHere = !callActive; els.talkBtn.onclick(); };
   // Blättern durch die Bilder dieser Begegnung (kein Wischen - das war zu leicht ausgelöst)
   rlBindSwipe(v);
   v.querySelector('#rlTapL').onclick = () => { if (rl.pos > 0) { rl.manual = Date.now(); rl.pos--; rlPaint(); } };
@@ -22580,6 +22588,8 @@ function closeRoulette(toLive) {
   }
   rlHalt();
   rl.fig = null;
+  try { if (rl.callHere && callActive) endCall('Anruf beendet.'); } catch (e) {}
+  rl.callHere = false;
   const b = rl.backup; rl.backup = null;
   if (b) {
     memFlush();
