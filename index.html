@@ -1795,6 +1795,8 @@
         <option value="duel">Duell der Figuren</option>
         <option value="adventure">Abenteuer mit Entscheidungen</option>
         <option value="tournament">Turnier aller Figuren</option>
+        <option value="deadline">Auf die Minute</option>
+        <option value="truthdare">Wahrheit oder Pflicht</option>
         <option value="discover">Entdecken - was mir gefällt (Puls)</option>
       </select>
       <div id="gameOptChallenge" style="display:none; margin-top:6px;">
@@ -1819,6 +1821,25 @@
           </select>
         </div>
         <p class="hint" id="gameDuelInfo">Die ersten beiden Figuren der Besetzung treten gegeneinander an - abwechselnd hat jede das Gerät für sich. Danach stimmst du ab, wer gewonnen hat. Die Siegerin bekommt das Finale.</p>
+      </div>
+      <!-- 3.97: Auf die Minute und Wahrheit oder Pflicht direkt im Live-Start - mit der aktuellen Besetzung -->
+      <div id="gameOptDeadline" style="display:none; margin-top:6px;">
+        <div style="display:flex; gap:8px;">
+          <select id="gameDlMin" style="flex:1;">
+            <option value="10">in 10 Minuten</option><option value="15">in 15 Minuten</option><option value="20">in 20 Minuten</option>
+            <option value="30">in 30 Minuten</option><option value="45">in 45 Minuten</option><option value="60">in 60 Minuten</option>
+          </select>
+          <select id="gameDlEdges" style="flex:1;">
+            <option value="0">ohne Kante</option><option value="1">1 Kante</option><option value="2">2 Kanten</option><option value="3">3 Kanten</option><option value="4">4 Kanten</option>
+          </select>
+        </div>
+        <p class="hint">Genau zur Zielminute sollst du kommen. Die Figuren der Besetzung führen dich hin, unterwegs mit Kanten. Szene wie oben.</p>
+      </div>
+      <div id="gameOptTruthdare" style="display:none; margin-top:6px;">
+        <select id="gameTdLevel" style="width:100%;">
+          <option value="sanft">sanft</option><option value="frech">frech</option><option value="heiss">heiß</option>
+        </select>
+        <p class="hint">Die Flasche dreht sich zwischen dir und den Figuren der Besetzung (mindestens zwei). Foto und Gerät wie zuletzt eingestellt.</p>
       </div>
       <div id="gameOptTournament" style="display:none; margin-top:6px;">
         <select id="gameTurnT" style="width:100%;">
@@ -3640,8 +3661,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.96';
+const APP_VERSION = '3.97';
 const CHANGELOG = [
+  { v: '3.97', date: '2026-12-05', items: [
+    'Spiele im Live-Gespräch: Im Einrichtungsblatt unter „Spiel" gibt es jetzt auch „Auf die Minute" (Zielzeit und Kanten) und „Wahrheit oder Pflicht" (sanft/frech/heiß). Sie laufen mit der Besetzung und Szene, die du gerade eingestellt hast. Die Kacheln unter „Spielen" bleiben als Abkürzung.',
+  ] },
   { v: '3.96', date: '2026-12-05', items: [
     'Aufgeräumt: Einziger KI-Anbieter ist jetzt Venice. Die Felder für Anthropic, OpenAI, DeepSeek und OpenRouter sind aus den Einstellungen verschwunden, die Venice-Felder stehen gleich oben.',
   ] },
@@ -11493,6 +11517,9 @@ function updateGameOptions() {
   els.gameOptAdventure.style.display = t === 'adventure' ? '' : 'none';
   els.gameOptTournament.style.display = t === 'tournament' ? '' : 'none';
   els.gameOptDiscover.style.display = t === 'discover' ? '' : 'none';
+  { const a = document.getElementById('gameOptDeadline'), b = document.getElementById('gameOptTruthdare');
+    if (a) a.style.display = t === 'deadline' ? '' : 'none';
+    if (b) b.style.display = t === 'truthdare' ? '' : 'none'; }
   // Geschätzte Dauer - mit allen Bereichen wird es schnell lang
   const ad = els.discAdaptive && els.discAdaptive.checked;
   const counts = { fig: ad ? Math.min(ADAPT_BUDGET, discFigureItems().length) : discFigureItems().length, voice: ad ? Math.min(ADAPT_BUDGET, discVoiceItems().length) : discVoiceItems().length };
@@ -30193,6 +30220,18 @@ const TD_KEY = 'companion_truthdare';
 const TD_LEVEL = { sanft: 'flirtend, neugierig, romantisch - nichts Derbes', frech: 'frech, intim, neckend, ruhig auch erotisch', heiss: 'heiß und schamlos, explizit - alles unter Erwachsenen, die es wollen' };
 function tdCfg() { try { return Object.assign({ level: 'frech', photo: true, device: true }, JSON.parse(localStorage.getItem(TD_KEY) || '{}')); } catch (e) { return { level: 'frech', photo: true, device: true }; } }
 const td = { cast: null };
+// 3.97: Felder im Live-Start mit den Einstellungen von „Auf die Minute" und „Wahrheit oder Pflicht" verbinden
+{
+  const m = document.getElementById('gameDlMin'), e = document.getElementById('gameDlEdges'), l = document.getElementById('gameTdLevel');
+  const fill = () => { const d = dlCfg(), t = tdCfg();
+    if (m) { if (![...m.options].some(o => +o.value === +d.min)) { const o = document.createElement('option'); o.value = d.min; o.textContent = 'in ' + d.min + ' Minuten'; m.appendChild(o); } m.value = String(d.min); }
+    if (e) e.value = String(Math.min(4, d.edges)); if (l) l.value = t.level; };
+  fill();
+  if (m) m.onchange = () => dlSaveCfg(Object.assign(dlCfg(), { min: parseInt(m.value, 10) }));
+  if (e) e.onchange = () => dlSaveCfg(Object.assign(dlCfg(), { edges: parseInt(e.value, 10) }));
+  if (l) l.onchange = () => safeSet(TD_KEY, JSON.stringify(Object.assign(tdCfg(), { level: l.value })));
+  els.gameSelect.addEventListener('focus', fill);
+}
 function tdRunning() { return typeof game !== 'undefined' && game.running && game.type === 'truthdare'; }
 function tdOpenSetup() {
   try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
