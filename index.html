@@ -3662,8 +3662,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.06';
+const APP_VERSION = '4.07';
 const CHANGELOG = [
+  { v: '4.07', date: '2026-12-05', items: [
+    'Aufgeräumt (unsichtbar): Die Aufbereitung jeder gesprochenen Zeile (günstige Stimme, Untertitel, Mund und Stellung der 3D-Figur) steht jetzt in einer Funktion statt in vier Schichten. Für dich ändert sich nichts.',
+  ] },
   { v: '4.06', date: '2026-12-05', items: [
     'Aufgeräumt (unsichtbar): „Auf die Minute" hängt nicht mehr in acht nachträglichen Ergänzungen um die allgemeinen Spiel-Abläufe (Start, Takt, Gerät, Anzeige, Kommen), sondern wird dort direkt aufgerufen. Für dich ändert sich nichts.',
   ] },
@@ -9186,7 +9189,8 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
 // Prepares a piece for playback and returns a handle. Everything that can be
 // done ahead of time (the network round trip) happens here; play() only starts
 // the sound. Browser TTS has nothing to prefetch, so it just defers.
-function prepareSpeech(text, role, timed, ctx) {
+// Grundfassung: ElevenLabs bzw. Browserstimme. Aufgerufen wird prepareSpeech (weiter unten), das hier nur nutzt.
+function prepareSpeechBase(text, role, timed, ctx) {
   try { noteSpokenText(text); } catch (e) {}
   const level = ctx && ctx.level !== undefined ? ctx.level : currentMotionLevel();
   ctx = Object.assign({}, ctx || {}, { level });
@@ -29106,11 +29110,29 @@ function vtFor(role) {
   const c = characters.find(x => x.name === role);
   return c && c.figureId && m[c.figureId] ? m[c.figureId] : null;
 }
-{
-  const orig = prepareSpeech;
-  prepareSpeech = function (text, role, timed, ctx) {
+// Sprachaufbereitung für jede gesprochene Zeile (4.07: früher vier Wickel an drei Stellen)
+function prepareSpeech(text, role, timed, ctx) {
+  // 3D: Was gesprochen wird, steuert Stellung und zweite Hand
+  try { avkFromText(text); } catch (e) {}
+  const r = vtSpeech(text, role, timed, ctx) || prepareSpeechBase(text, role, timed, ctx);
+  if (r && typeof r.play === 'function') {
+    const op = r.play;
+    r.play = function () {
+      // 3D: Takt für die Lippen, wer spricht (Mund und Untertitel)
+      AV.speakT0 = performance.now();
+      AV.speaker = role; AV.caption = stripAudioTags(String(text || ''));
+      avCaption();
+      const p = op.apply(this, arguments);
+      Promise.resolve(p).finally(() => { if (AV.speaker === role) { AV.speaker = null; setTimeout(avCaption, 1500); } });
+      return p;
+    };
+  }
+  return r;
+}
+// Günstige Venice-Stimme, wenn der Figur eine zugeordnet ist - sonst null
+function vtSpeech(text, role, timed, ctx) {
     const sel = vtFor(role);
-    if (!sel || isMuted || !/[\p{L}\p{N}]/u.test(stripAudioTags(String(text || '')))) return orig(text, role, timed, ctx);
+    if (!sel || isMuted || !/[\p{L}\p{N}]/u.test(stripAudioTags(String(text || '')))) return null;
     const pending = vtFetch(stripAudioTags(text), sel).catch(err => ({ error: err }));
     return {
       play: async (onStart) => {
@@ -29118,11 +29140,10 @@ function vtFor(role) {
         const gen = playbackGeneration;
         const r = await pending;
         if (playbackGeneration !== gen) return;
-        if (r && r.error) { logEvent('msg', { role: 'system', text: `${r.error.message} - nehme die normale Stimme.` }); return orig(text, role, false, ctx).play(onStart); }
+        if (r && r.error) { logEvent('msg', { role: 'system', text: `${r.error.message} - nehme die normale Stimme.` }); return prepareSpeechBase(text, role, false, ctx).play(onStart); }
         return playElevenUrl(r, onStart, stripAudioTags(text), role, null, false);
       },
     };
-  };
 }
 async function vtOpen() {
   const wrap = sheetWrap('vtSheet', '🗣 Günstige Stimmen');
@@ -29755,24 +29776,7 @@ function avPosAt(t) {
   const e = k * k * (3 - 2 * k);
   return s.from + (s.to - s.from) * e;
 }
-// Wer spricht gerade (für Mund und Untertitel)
-{
-  const orig = prepareSpeech;
-  prepareSpeech = function (text, role) {
-    const r = orig.apply(this, arguments);
-    if (r && typeof r.play === 'function') {
-      const op = r.play;
-      r.play = function () {
-        AV.speaker = role; AV.caption = stripAudioTags(String(text || ''));
-        avCaption();
-        const p = op.apply(this, arguments);
-        Promise.resolve(p).finally(() => { if (AV.speaker === role) { AV.speaker = null; setTimeout(avCaption, 1500); } });
-        return p;
-      };
-    }
-    return r;
-  };
-}
+// Wer spricht gerade (für Mund und Untertitel): steht in prepareSpeech
 // ---------- Modell-Speicher (eigene Datenbank, nicht in der Sicherung) ----------
 function avDb() {
   return AV.dbp || (AV.dbp = new Promise((res, rej) => {
@@ -34007,9 +34011,7 @@ async function avkVrmShow(figId) {
 }
 
 {
-  // Was gesprochen wird, steuert Stellung und zweite Hand
-  const orig = prepareSpeech;
-  prepareSpeech = function (text) { try { avkFromText(text); } catch (e) {} return orig.apply(this, arguments); };
+  // Was gesprochen wird, steuert Stellung und zweite Hand (gesprochene Zeilen: in prepareSpeech)
   if (typeof addMsg === 'function') { const oa = addMsg; addMsg = function (role, text) { try { if (role !== 'system') avkFromText(text, role === 'user'); } catch (e) {} return oa.apply(this, arguments); }; }
   // Knopf: Stellung (Auto / Hand / Mund / Reiten)
   const v = avView();
@@ -34372,12 +34374,6 @@ function avLipFrame(dt) {
   if (shape) Object.keys(L.shape).forEach(n => { L.shape[n] += ((shape[n] || 0) - L.shape[n]) * k; });
 }
 {
-  const oP = prepareSpeech;
-  prepareSpeech = function () {
-    const r = oP.apply(this, arguments);
-    if (r && typeof r.play === 'function') { const op = r.play; r.play = function () { AV.speakT0 = performance.now(); return op.apply(this, arguments); }; }
-    return r;
-  };
   if (typeof routeAudio === 'function') {
     const oR = routeAudio;
     routeAudio = function (el, kind) { const r = oR.apply(this, arguments); if (kind === 'voice') avLipAttach(el); return r; };
