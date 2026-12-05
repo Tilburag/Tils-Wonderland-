@@ -3718,8 +3718,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.92';
+const APP_VERSION = '3.93';
 const CHANGELOG = [
+  { v: '3.93', date: '2026-12-05', items: [
+    '🎙 Spracherkennung (Scribe) mit der offiziellen ElevenLabs-Doku abgeglichen: ein Satz konnte doppelt ankommen (Zwischen- und Endfassung). Jetzt zählt nur die Endfassung, und derselbe Satz innerhalb von 3 Sekunden nur einmal.'
+  ] },
   { v: '3.92', date: '2026-12-05', items: [
     '🎙 Eigene Spracherkennung über ElevenLabs Scribe: die App nimmt selbst auf (mit Echounterdrückung) und schickt den Ton laufend an ElevenLabs - das Mikrofon bleibt den ganzen Anruf offen, nichts pausiert mehr, und redest du rein, hält die Figur an. Einstellen oben bei 🎧 → „Kopfhörer & Mikrofon" (Kopfhörer- oder Handy-Mikrofon). Braucht beim ElevenLabs-Schlüssel das Recht „Speech to Text"',
     '🧠 Neue Modelle: Gespräch und Entwürfe auf glm-5-3-flash-uncensored (Venice hat gemma-4-uncensored abgeschaltet), Bewegung auf deepseek-v4-1-flash-1017 (das alte fällt am 23.12. weg) - einmalig automatisch umgestellt. Lehnt Venice ein Modell künftig als abgeschaltet ab, springt der Nachfolger von selbst ein',
@@ -6630,19 +6633,24 @@ function scribeOnMessage(raw) {
   const t = String(m.message_type || m.type || '');
   if (t === 'session_started') { micLog('Scribe: Sitzung gestartet' + (m.session_id ? ' (' + String(m.session_id).slice(0, 8) + ')' : '')); return; }
   if (/with_timestamps/i.test(t)) return;   // gleicher Text wie committed_transcript
-  if (/partial/i.test(t)) {
+  // Laut offizieller Doku: final_transcript kommt VOR committed_transcript (gleicher Satz) -> nur als Zwischenstand werten
+  if (/partial/i.test(t) || t === 'final_transcript') {
     const tx = String(m.text || '').trim();
     if (tx && tx !== scribe.lastPartial) { scribe.lastPartial = tx; mic.speechAt = Date.now(); try { interimBarge(tx); } catch (e) {} }
     return;
   }
-  if (/committed|final/i.test(t)) {
+  if (t === 'committed_transcript') {
     const tx = String(m.text || '').trim(); scribe.lastPartial = '';
     if (!tx) { mic.noiseOnly++; return; }
+    // Doppel-Schutz: derselbe Satz innerhalb von 3 s zählt nur einmal
+    if (tx === scribe.lastCommit && Date.now() - (scribe.lastCommitAt || 0) < 3000) return;
+    scribe.lastCommit = tx; scribe.lastCommitAt = Date.now();
     mic.results++; mic.errRun = 0;
     try { bodyForgetSpeech(tx); } catch (e) {}
     if (callActive) collectSpoken(tx, 0);
     return;
   }
+  if (/^(edited_|redacted_)|_entities$/.test(t)) return;   // Zusatz-Ereignisse, nicht eingeschaltet
   if (/error|exceeded|invalid|unauthor/i.test(t) || m.error) {
     const msg = String(m.error || m.message || m.detail || JSON.stringify(m)).slice(0, 220);
     mic.errors['scribe ' + t] = (mic.errors['scribe ' + t] || 0) + 1;
