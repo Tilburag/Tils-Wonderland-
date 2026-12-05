@@ -1012,43 +1012,8 @@
 
     <details class="subsection">
       <summary>KI-Anbieter &amp; Charakter</summary>
-      <label for="llmProvider">KI-Anbieter</label>
-      <select id="llmProvider">
-        <option value="anthropic">Claude (Anthropic)</option>
-        <option value="openai">GPT (OpenAI)</option>
-        <option value="deepseek">DeepSeek</option>
-        <option value="openrouter">OpenRouter</option>
-        <option value="venice">Venice</option>
-      </select>
-
-      <div id="anthropicPanel">
-        <label for="apiKeyAnthropic">Anthropic API-Schlüssel</label>
-        <input type="password" id="apiKeyAnthropic" placeholder="sk-ant-...">
-        <label for="modelAnthropic">Modell</label>
-        <input type="text" id="modelAnthropic" placeholder="claude-sonnet-4-6">
-      </div>
-
-      <div id="openaiPanel" style="display:none">
-        <label for="apiKeyOpenai">OpenAI API-Schlüssel</label>
-        <input type="password" id="apiKeyOpenai" placeholder="sk-...">
-        <label for="modelOpenai">Modell</label>
-        <input type="text" id="modelOpenai" placeholder="gpt-4o">
-      </div>
-
-      <div id="deepseekPanel" style="display:none">
-        <label for="apiKeyDeepseek">DeepSeek API-Schlüssel</label>
-        <input type="password" id="apiKeyDeepseek" placeholder="sk-...">
-        <label for="modelDeepseek">Modell</label>
-        <input type="text" id="modelDeepseek" placeholder="deepseek-chat">
-      </div>
-
-      <div id="openrouterPanel" style="display:none">
-        <label for="apiKeyOpenrouter">OpenRouter API-Schlüssel</label>
-        <input type="password" id="apiKeyOpenrouter" placeholder="sk-or-...">
-        <label for="modelOpenrouter">Modell</label>
-        <input type="text" id="modelOpenrouter" placeholder="z.B. anthropic/claude-3.5-sonnet">
-      </div>
-
+      <!-- 3.96: einziger Anbieter ist Venice -->
+      <input type="hidden" id="llmProvider" value="venice">
       <label for="motionMode">Woher die Bewegungswerte kommen</label>
       <select id="motionMode">
         <option value="zweit">Zweiter Aufruf - zuverlässig, greift leicht verzögert</option>
@@ -1068,7 +1033,7 @@
         genutzt.
       </p>
 
-      <div id="venicePanel" style="display:none">
+      <div id="venicePanel">
         <label for="apiKeyVenice">Venice API-Schlüssel</label>
         <input type="password" id="apiKeyVenice" placeholder="Dein Venice-Schlüssel">
         <label for="modelVenice">Modell</label>
@@ -2369,7 +2334,6 @@ const APP_DEFAULTS = {
   "companion_fillers": "true",
   "companion_model_venice": "glm-5-3-flash-uncensored",
   "companion_ttsSource": "elevenlabs",
-  "companion_model_deepseek": "deepseek-chat",
   "companion_edging": "true",
   "companion_arousal": "true",
   "companion_deviceAware": "true",
@@ -2393,12 +2357,10 @@ const APP_DEFAULTS = {
   "companion_breath": "true",
   "companion_portraitStyle": "frei",
   "companion_replyLength": "mittel",
-  "companion_model_openai": "gpt-4o",
   "companion_videoModel": "wan-2-7-enhanced-image-to-video",
   "companion_d1_speedCap": "1",
   "companion_padImages": "true",
   "companion_edgeGoal": "1",
-  "companion_model_anthropic": "claude-sonnet-4-6",
   "companion_storyPlay": "figur",
   "companion_d2_fastGap": "70",
   "companion_fantasyImageModel": "z-image-turbo",
@@ -2424,8 +2386,7 @@ const APP_DEFAULTS = {
   "companion_pitch": "1.1",
   "companion_voiceNarrator": "Deutsch Deutschland",
   "companion_pitchNarrator": "0.9",
-  "companion_rateNarrator": "0.9",
-  "companion_model_openrouter": "anthropic/claude-3.5-sonnet"
+  "companion_rateNarrator": "0.9"
 };
 try {
   Object.entries(APP_DEFAULTS).forEach(([k, v]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); });
@@ -2457,10 +2418,6 @@ try {
 //  Fassung hier NIE etwas eintragen - Schlüssel nur in der App eingeben.
 // ============================================================================
 const PRESET_KEYS = {
-  anthropic:  '',   // sk-ant-...
-  openai:     '',   // sk-...
-  deepseek:   '',   // sk-...
-  openrouter: '',   // sk-or-...
   venice:     '',
   elevenlabs: '',
 };
@@ -2473,24 +2430,12 @@ function applyPresetKey(storageKey, presetValue) {
   const existing = (localStorage.getItem(storageKey) || '').trim();
   if (!existing) localStorage.setItem(storageKey, preset);
 }
-applyPresetKey('companion_apiKey_anthropic', PRESET_KEYS.anthropic);
-applyPresetKey('companion_apiKey_openai', PRESET_KEYS.openai);
-applyPresetKey('companion_apiKey_deepseek', PRESET_KEYS.deepseek);
-applyPresetKey('companion_apiKey_openrouter', PRESET_KEYS.openrouter);
 applyPresetKey('companion_apiKey_venice', PRESET_KEYS.venice);
 applyPresetKey('companion_elevenKey', PRESET_KEYS.elevenlabs);
 
 // ---------- Persistent settings ----------
 const els = {
   llmProvider: document.getElementById('llmProvider'),
-  apiKeyAnthropic: document.getElementById('apiKeyAnthropic'),
-  modelAnthropic: document.getElementById('modelAnthropic'),
-  apiKeyOpenai: document.getElementById('apiKeyOpenai'),
-  modelOpenai: document.getElementById('modelOpenai'),
-  apiKeyDeepseek: document.getElementById('apiKeyDeepseek'),
-  modelDeepseek: document.getElementById('modelDeepseek'),
-  apiKeyOpenrouter: document.getElementById('apiKeyOpenrouter'),
-  modelOpenrouter: document.getElementById('modelOpenrouter'),
   apiKeyVenice: document.getElementById('apiKeyVenice'),
   modelVenice: document.getElementById('modelVenice'),
   taskModels: document.getElementById('taskModels'),
@@ -2509,10 +2454,6 @@ const els = {
   loadImageModelsBtn: document.getElementById('loadImageModelsBtn'),
   imageModelSelect: document.getElementById('imageModelSelect'),
   fantasyImageModel: document.getElementById('fantasyImageModel'),
-  anthropicPanel: document.getElementById('anthropicPanel'),
-  openaiPanel: document.getElementById('openaiPanel'),
-  deepseekPanel: document.getElementById('deepseekPanel'),
-  openrouterPanel: document.getElementById('openrouterPanel'),
   venicePanel: document.getElementById('venicePanel'),
   bleStatus: document.getElementById('bleStatus'),
   micStatus: document.getElementById('micStatus'),
@@ -2792,7 +2733,6 @@ Object.keys(els).forEach(key => {
 setTimeout(() => {
   if (missingElements.length) logEvent('msg', { role: 'system', text: 'Interner Fehler - im Seitenaufbau fehlen: ' + missingElements.join(', ') });
 }, 0);
-els.apiKeyAnthropic.value = localStorage.getItem('companion_apiKey_anthropic') || '';
 // Filled-in starting points so the app is usable before writing anything. The
 // device text is deliberately written in the same units the motion step works
 // in (positions 0-999, strokes per minute): stated that way it needs no
@@ -2939,20 +2879,12 @@ setTimeout(refreshLimitMarkers, 0); // after layout so clientHeight is correct
 // Neu zeichnen, sobald sie eine Größe bekommt, und ab und zu (Grenzen können auch anderswo geändert werden).
 try { const ro = new ResizeObserver(() => refreshLimitMarkers()); [els.motionTrackFill, els.motionTrackFill2].forEach(f => { if (f && f.parentElement) ro.observe(f.parentElement); }); } catch (e) {}
 setInterval(() => { try { refreshLimitMarkers(); } catch (e) {} }, 2000);
-els.modelAnthropic.value = localStorage.getItem('companion_model_anthropic') || 'claude-sonnet-4-6';
-els.apiKeyOpenai.value = localStorage.getItem('companion_apiKey_openai') || '';
-els.modelOpenai.value = localStorage.getItem('companion_model_openai') || 'gpt-4o';
-els.apiKeyDeepseek.value = localStorage.getItem('companion_apiKey_deepseek') || '';
-els.modelDeepseek.value = localStorage.getItem('companion_model_deepseek') || 'deepseek-chat';
-els.apiKeyOpenrouter.value = localStorage.getItem('companion_apiKey_openrouter') || '';
-els.modelOpenrouter.value = localStorage.getItem('companion_model_openrouter') || 'anthropic/claude-3.5-sonnet';
 els.apiKeyVenice.value = localStorage.getItem('companion_apiKey_venice') || '';
 els.modelVenice.value = localStorage.getItem('companion_model_venice') || 'venice-uncensored';
 els.imageModel.value = localStorage.getItem('companion_imageModel') || 'venice-sd35';
 els.portraitStyle.value = localStorage.getItem('companion_portraitStyle') === 'frei' ? 'frei' : 'foto';
 els.portraitStyle.onchange = () => safeSet('companion_portraitStyle', els.portraitStyle.value);
 els.fantasyImageModel.onchange = () => safeSet('companion_fantasyImageModel', els.fantasyImageModel.value);
-els.llmProvider.value = localStorage.getItem('companion_llmProvider') || 'anthropic';
 // Drei Zeilen, für jede Aufgabe eine. Alles leer zu lassen ist der bisherige
 // Zustand - ein Modell für alles, Budget automatisch.
 function renderTaskModels() {
@@ -3023,15 +2955,9 @@ function renderTaskModels() {
 // Aufgerufen wird das erst beim Start unten: TASKS und safeSet stehen weiter
 // hinten im Skript und wären hier noch nicht benutzbar.
 
-function updateProviderPanels() {
-  els.anthropicPanel.style.display = els.llmProvider.value === 'anthropic' ? 'block' : 'none';
-  els.openaiPanel.style.display = els.llmProvider.value === 'openai' ? 'block' : 'none';
-  els.deepseekPanel.style.display = els.llmProvider.value === 'deepseek' ? 'block' : 'none';
-  els.openrouterPanel.style.display = els.llmProvider.value === 'openrouter' ? 'block' : 'none';
-  els.venicePanel.style.display = els.llmProvider.value === 'venice' ? 'block' : 'none';
-}
-updateProviderPanels();
-els.llmProvider.onchange = updateProviderPanels;
+// 3.96: Es gibt nur noch Venice. Ein früher gespeicherter anderer Anbieter wird umgestellt.
+els.llmProvider.value = 'venice';
+try { if (localStorage.getItem('companion_llmProvider') !== 'venice') localStorage.setItem('companion_llmProvider', 'venice'); } catch (e) {}
 els.ttsSource.value = localStorage.getItem('companion_ttsSource') || 'browser';
 els.elevenKey.value = localStorage.getItem('companion_elevenKey') || '';
 els.audioCacheEnabled.checked = (localStorage.getItem('companion_audioCache') ?? 'true') === 'true';
@@ -3155,7 +3081,7 @@ function renderVoiceNotes() {
 // Stimmen und schlägt die passendste vor, mit Begründung.
 async function suggestVoiceForFigure(c, button, onDone) {
   if (!elevenVoiceCache.length) { addMsg('system', 'Erst die ElevenLabs-Stimmen laden (Einstellungen → Sprachausgabe).'); return; }
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const current = elevenVoiceCache.find(v => v.voice_id === c.elevenVoice);
   const traits = TRAIT_GROUPS.flatMap(g => g.traits.filter(([id]) => (c.traits || []).includes(id)).map(([, t]) => t)).join(', ');
   const sys = `Wähle aus meinen ElevenLabs-Stimmen die, die am besten zu dieser Figur passt.
@@ -3609,14 +3535,6 @@ document.getElementById('importPortraitsBtn').onclick = () => { els.importSettin
 els.saveSettingsBtn.onclick = () => {
   try {
     safeSet('companion_llmProvider', els.llmProvider.value);
-    safeSet('companion_apiKey_anthropic', els.apiKeyAnthropic.value.trim());
-    safeSet('companion_model_anthropic', els.modelAnthropic.value.trim());
-    safeSet('companion_apiKey_openai', els.apiKeyOpenai.value.trim());
-    safeSet('companion_model_openai', els.modelOpenai.value.trim());
-    safeSet('companion_apiKey_deepseek', els.apiKeyDeepseek.value.trim());
-    safeSet('companion_model_deepseek', els.modelDeepseek.value.trim());
-    safeSet('companion_apiKey_openrouter', els.apiKeyOpenrouter.value.trim());
-    safeSet('companion_model_openrouter', els.modelOpenrouter.value.trim());
     safeSet('companion_apiKey_venice', els.apiKeyVenice.value.trim());
     safeSet('companion_model_venice', els.modelVenice.value.trim());
     safeSet('companion_imageModel', els.imageModel.value.trim());
@@ -3722,8 +3640,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.95';
+const APP_VERSION = '3.96';
 const CHANGELOG = [
+  { v: '3.96', date: '2026-12-05', items: [
+    'Aufgeräumt: Einziger KI-Anbieter ist jetzt Venice. Die Felder für Anthropic, OpenAI, DeepSeek und OpenRouter sind aus den Einstellungen verschwunden, die Venice-Felder stehen gleich oben.',
+  ] },
   { v: '3.95', date: '2026-12-05', items: [
     'Aufgeräumt: Das Spiel „Das Haus" ist entfernt (wurde nicht gespielt). Nachtjagd, Versuchung und Im Takt bleiben.',
     'Aufgeräumt: In den Einstellungen sind die reinen Verweis-Zeilen „Spielregeln", „Gesunder Umgang" und „Figuren-Konfigurator" weg - die Dinge stehen dort, wo sie hingehören (Einrichtungsblatt, Ich, Figuren).',
@@ -4741,18 +4662,10 @@ function showChangelog() {
 // while other features using the very same key worked fine. One place now
 // decides, and it always prefers what is saved over what is merely typed.
 const KEY_FIELDS = {
-  companion_apiKey_anthropic: 'apiKeyAnthropic',
-  companion_apiKey_openai: 'apiKeyOpenai',
-  companion_apiKey_deepseek: 'apiKeyDeepseek',
-  companion_apiKey_openrouter: 'apiKeyOpenrouter',
   companion_apiKey_venice: 'apiKeyVenice',
   companion_elevenKey: 'elevenKey',
 };
 const MODEL_FIELDS = {
-  companion_model_anthropic: 'modelAnthropic',
-  companion_model_openai: 'modelOpenai',
-  companion_model_deepseek: 'modelDeepseek',
-  companion_model_openrouter: 'modelOpenrouter',
   companion_model_venice: 'modelVenice',
   companion_imageModel: 'imageModel',
 };
@@ -5004,7 +4917,7 @@ async function refreshStorageDiag() {
 }
 setTimeout(refreshStorageDiag, 4000); setInterval(refreshStorageDiag, 60000);
 function buildSessionExport() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   // Same fallback as everywhere else: a model typed but not yet saved is still
   // the one in use, and the protocol has to name it or it misleads diagnosis.
   const model = modelFor('companion_model_' + provider) || '(Standard)';
@@ -11237,35 +11150,10 @@ async function apiErrorText(res) {
   return res.statusText || (raw ? 'Server lieferte keine lesbare Fehlermeldung' : 'ohne Inhalt');
 }
 
-async function callAnthropic(systemPrompt, messages, temperature, maxTokens, modelOverride, timeoutMs) {
-  const apiKey = apiKeyFor('companion_apiKey_anthropic');
-  if (!apiKey) throw new Error('Kein Anthropic-Schlüssel eingetragen.');
-  const model = modelOverride || modelFor('companion_model_anthropic') || 'claude-sonnet-4-6';
-  const res = await fetchWithRetry('https://api.anthropic.com/v1/messages', {
-    timeoutMs,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true'
-    },
-    body: JSON.stringify({ model, max_tokens: maxTokens || 800, system: systemPrompt, messages: toApiMessages(messages || history, 'anthropic'), temperature: Math.min(1, temperature ?? 1) })
-  });
-  // Anthropic erlaubt höchstens Temperatur 1,0 (oben begrenzt). Und: eine
-  // Fehlerseite in HTML ergab vorher ein rätselhaftes "Unexpected token <".
-  if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await apiErrorText(res)}`);
-  const data = await res.json();
-  if (data.error) throw new Error(data.error.message);
-  const content = (data.content || []).map(c => c.text || '').join('').trim();
-  if (!content) {
-    const err = new Error('Das Modell hat eine leere Antwort geliefert.');
-    err.code = 'budget';
-    throw err;
-  }
-  return content;
+function modelUseLine() {
+  const e = Object.entries(modelUse);
+  return e.length ? e.map(([k, u]) => `${taskLabel(k)} ${u.answered || u.asked} (${u.n}×, ⌀ ${(u.ms / u.n / 1000).toFixed(1)} s)`).join(' · ') : 'noch keine Anfrage';
 }
-
 // 3.92: Abgeschaltete Venice-Modelle - lehnt Venice ein Modell als unbekannt ab, übernimmt der Nachfolger
 // für den Rest der Sitzung (steht im Protokoll). So bleibt die App nicht stumm, wenn Venice wieder etwas abschaltet.
 const VENICE_SUCCESSOR = { 'gemma-4-uncensored': 'glm-5-3-flash-uncensored', 'deepseek-v4-1-flash': 'deepseek-v4-1-flash-1017', 'glm-5-3-flash-uncensored': 'venice-uncensored-1-2', 'deepseek-v4-1-flash-1017': 'glm-5-3-flash-uncensored', 'venice-uncensored-1-2': 'venice-uncensored-role-play' };
@@ -11276,10 +11164,6 @@ function noteModelUse(task, asked, answered, ms) {
   const changed = u.asked !== asked || u.answered !== answered;
   u.asked = asked; u.answered = answered; u.n++; u.ms += ms;
   if (changed) logEvent('msg', { role: 'system', text: `🧠 Modell für ${taskLabel(k)}: ${asked}${answered && answered !== asked ? ' (geantwortet hat: ' + answered + ')' : ''} · ${(ms / 1000).toFixed(1)} s` });
-}
-function modelUseLine() {
-  const e = Object.entries(modelUse);
-  return e.length ? e.map(([k, u]) => `${taskLabel(k)} ${u.answered || u.asked} (${u.n}×, ⌀ ${(u.ms / u.n / 1000).toFixed(1)} s)`).join(' · ') : 'noch keine Anfrage';
 }
 async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs, taskName) {
   const apiKey = apiKeyFor(apiKeyStorageKey);
@@ -11388,7 +11272,7 @@ function taskModelName(task) {
 // nachdenkt. Dann gibt es den Aufschlag auch ohne Haken - sonst läuft ein Modell
 // wie qwen-3-8 mit 2.000 Token leer, bevor es ein Wort schreibt.
 function taskModelReasons(task) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   if (provider !== 'venice' || typeof veniceModelCache === 'undefined') return false;
   const id = taskModelName(task) || modelFor('companion_model_venice') || '';
   const m = veniceModelCache.find(x => x.id === id);
@@ -11456,18 +11340,8 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
   // Entwürfe dürfen dauern - ein großes Denkmodell braucht für Szene samt
   // Besetzung leicht mehr als zwei Minuten. Gespräch und Bewegung bleiben kurz.
   const timeoutMs = (opts && opts.task) === 'draft' ? 300000 : undefined;
-  if (provider === 'anthropic') {
-    return callAnthropic(systemPrompt, messages, temperature, maxTokens, override, timeoutMs);
-  } else if (provider === 'openai') {
-    return callOpenAiCompatible(systemPrompt, 'https://api.openai.com/v1/chat/completions',
-      'companion_apiKey_openai', 'companion_model_openai', 'gpt-4o', null, messages, temperature, maxTokens, override, timeoutMs);
-  } else if (provider === 'deepseek') {
-    return callOpenAiCompatible(systemPrompt, 'https://api.deepseek.com/chat/completions',
-      'companion_apiKey_deepseek', 'companion_model_deepseek', 'deepseek-chat', null, messages, temperature, maxTokens, override, timeoutMs);
-  } else if (provider === 'openrouter') {
-    return callOpenAiCompatible(systemPrompt, 'https://openrouter.ai/api/v1/chat/completions',
-      'companion_apiKey_openrouter', 'companion_model_openrouter', 'anthropic/claude-3.5-sonnet', null, messages, temperature, maxTokens, override, timeoutMs);
-  } else if (provider === 'venice') {
+  // 3.96: einziger Anbieter ist Venice - früher gab es hier Anthropic, OpenAI, DeepSeek und OpenRouter.
+  {
     // Hybride Modelle wie DeepSeek V4 Flash denken standardmäßig nach, auch
     // wenn niemand das braucht - bei der Bewegung verbrauchten sie so das ganze
     // Budget, bevor ein Zeichen JSON kam. Venice kann das Nachdenken abschalten.
@@ -11479,7 +11353,6 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
       'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat');
   }
-  throw new Error('Unbekannter Anbieter: ' + provider);
 }
 
 // Splits a text into sentence-sized pieces (~max chars each) for pacing -
@@ -13416,7 +13289,7 @@ function chooseVoicePreview(name, previews) {
 
 async function designVoiceForFigure(c, button, onDone) {
   if (!apiKeyFor('companion_elevenKey')) { addMsg('system', 'Für eigene Stimmen wird ein ElevenLabs-Schlüssel gebraucht.'); return; }
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const label = button.textContent;
   button.disabled = true;
   try {
@@ -13800,7 +13673,7 @@ function cleanModelText(text) {
 }
 
 async function writeImagePrompt(system, ask, temperature, baseBudget) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   let lastErr = null;
   for (const task of ['chat', 'draft']) {
     try {
@@ -13939,7 +13812,7 @@ async function makeSceneImageText(momentText, castOverride) {
   for (const c of castForTags) { try { await ensureLookTag(c); } catch (e) {} }
   const key = apiKeyFor('companion_apiKey_venice');
   let model = modelFor('companion_imageModel') || 'venice-sd35';
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const recentForFraming = momentText || history.slice(-4).map(m => String(m.content || '')).join(' ');
   const framing = nextFraming(recentForFraming);
   let prompt = await writeImagePrompt(buildSceneImageRequest(momentText, castOverride, framing) + STATE_RULE, 'Gib den Bild-Prompt zurück, danach die STAND-Zeile.', 0.7, 1300);
@@ -14219,7 +14092,7 @@ async function runSceneVideo(imageDataUrl, duration) {
   const started = Date.now();
 
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     let motion = '';
     try {
       motion = await writeImagePrompt(buildVideoMotionRequest(), 'Gib die Bewegungsbeschreibung zurück.', 0.6, 500);
@@ -14328,13 +14201,13 @@ async function loadVideoModels(quiet) {
 // bleiben nur die Bildpunkte übrig. Gespeichert wird das Foto nirgends, auch
 // nicht im Protokoll.
 function chatModelId() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   return taskModelName('chat') || modelFor('companion_model_' + provider) || '';
 }
 
 // true = kann Bilder sehen, false = kann es nicht, null = unbekannt.
 function chatModelSeesImages() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   if (provider !== 'venice') return null;
   const id = chatModelId() || 'venice-uncensored';
   const m = veniceModelCache.find(x => x.id === id);
@@ -14542,7 +14415,7 @@ async function ensureLookTag(c) {
     return c.lookTag;
   }
   if (!(c.appearance || '').trim()) return '';
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const gender = c.gender && c.gender !== 'offen' ? GENDER_TEXT[c.gender] : '';
   const raw = await writeImagePrompt(
     `Schreibe für ein Bildmodell eine feste englische Kurzbeschreibung dieser Figur - sie wird auf JEDEM künftigen Bild wörtlich wiederverwendet, damit die Figur immer gleich aussieht.
@@ -15186,7 +15059,7 @@ function renderCharacters() {
           finally { expandBtn.disabled = false; expandBtn.textContent = label(); }
           return;
         }
-        const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+        const provider = localStorage.getItem('companion_llmProvider') || 'venice';
         expandBtn.disabled = true;
         expandBtn.textContent = 'Arbeite aus...';
         try {
@@ -15857,7 +15730,7 @@ async function introduceFigure(v, figureId, button, force) {
   const label = button ? button.textContent : '';
   if (button) { button.disabled = true; button.textContent = '…'; }
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     let text = (await callProvider(provider, buildIntroRequest(v),
       [{ role: 'user', content: 'Stell dich vor.' }],
       0.9, taskBudget('chat', 400), { persona: true, task: 'chat' }))
@@ -16200,7 +16073,7 @@ els.genFigureBtn.onclick = async () => {
   const idea = els.figureIdea.value.trim();
   if (!idea) { els.genFigureInfo.textContent = 'Bitte zuerst kurz beschreiben, wer das sein soll.'; return; }
 
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   els.genFigureBtn.disabled = true;
   els.genFigureBtn.textContent = 'Erzeuge...';
   try {
@@ -17026,7 +16899,7 @@ function hostDismiss(ids, why) { ids.forEach(id => { const c = characters.find(x
 // Tils Antwort deuten: wen will er, wen nicht, will er mehr sehen
 // Tils Antwort deuten: wen will er, wen nicht, will er mehr sehen - erst kurz die KI fragen (versteht „singe weiter" nicht als „die nächsten"), sonst einfache Regeln
 async function hostClassify(text, cur) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const all = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator).map(v => v.name);
   const sys = `In einem Rollenspiel stellt eine Gastgeberin Til gerade Damen vor: ${cur.map(c => c.name).join(' und ')}. Til hat gesagt: „${String(text).slice(0, 300)}"
 Ordne seine Antwort ein. Nur Namen aus dieser Liste verwenden: ${all.join(', ')}.
@@ -17070,7 +16943,7 @@ async function hostBefore(userText) {
   }
 }
 async function hostIdeas() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const cast = host.chosen.map(id => latestVersion(getFigure(id))).filter(Boolean);
   const sys = `Erotische Rollenspiel-App für Erwachsene (alle über 21, einvernehmlich). Til hat sich für den Abend entschieden für: ${cast.map(v => v.name + ' (' + figureGist(v) + ((v.core || '').match(/Vorlieben[^\\n]*/) ? ' | ' + v.core.match(/Vorlieben[^\\n]*/)[0].slice(0, 120) : '') + ')').join('; ')}. Schlage drei deutlich verschiedene Ideen vor, was sie heute miteinander erleben (Ort, Stimmung, Spiel). ALLES AUF DEUTSCH.
 Antworte NUR als JSON: {"ideen": [{"titel": "2-4 Wörter", "teaser": "ein verführerischer Satz", "szene": "3 Sätze Szenenbeschreibung, Til mit du"}]}`;
@@ -17131,7 +17004,7 @@ function hsBlock() {
 }
 // Handlungsbogen: zu Beginn einmal geplant - damit die Geschichte irgendwohin führt
 async function hsPlan() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const cast = aiCharacters().filter(c => !c.isNarrator).map(c => c.name + ' (' + (c.gender === 'maennlich' ? 'Mann, ' : '') + figureGist(c) + ')').join('; ');
   const sys = `Plane eine erotisch knisternde Hörspiel-Folge für Erwachsene (alle über 21, alles einvernehmlich) - wie eine gute Serie: mit Ziel, Geheimnis, Wendungen und einem befriedigenden Ende.
 Welt: ${hsp.world ? hsp.world[1] + ' - ' + hsp.world[2] : 'frei'}
@@ -17930,7 +17803,7 @@ async function rememberConversation(opts) {
   if ((!opts.transcript && src.length < 2) || !transcript) { if (!quiet) addMsg('system', 'Noch nichts, woran man sich erinnern könnte.'); return; }
   memAuto.busy = true; memAuto.failed = false;
 
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   els.rememberBtn.disabled = true;
   els.rememberBtn.textContent = 'Erinnere...';
   try {
@@ -18604,7 +18477,7 @@ async function askEnsemble(userText, options) {
     return false;
   }
   const silent = options && options.silent;
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   if (currentMode === 'live') { try { await conductorBefore(silent ? '' : userText); } catch (e) {} }
   if (guidedOn()) { try { if (!guided.startAt || replyCount() === 0) guidedReset(); if (!silent && CAME_RE.test(String(userText || '').trim())) guided.came = true; } catch (e) {} }
 
@@ -19442,7 +19315,7 @@ Schreibe:
 2. eine Szenenbeschreibung in drei bis vier Sätzen, wie man sie ins Feld „Szene" schreibt: Ort mit Atmosphäre (Licht, Geräusche, Geruch), wie die Figuren dort sind und zueinander stehen, und ein Funke, der die Spannung sofort auslöst. In der Gegenwart, Til mit „du" ansprechen. Überraschend, nicht das Naheliegende.
 Antworte NUR als JSON: {"title": "...", "scene": "..."}`;
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 1.0, taskBudget('draft', 600), { task: 'draft' });
     const m = String(raw).match(/\{[\s\S]*\}/);
     const j = m ? JSON.parse(m[0]) : { title: '', scene: String(raw).trim() };
@@ -19556,7 +19429,7 @@ function visionCandidates() {
 // Bild nackt ist. Das Bild wird Stamm-Bild: Porträts, Portfolio und
 // Szenenbilder entstehen danach als Abwandlung genau dieses Bildes.
 async function deriveLookFromImage(img, oldAppearance, gender) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const male = /^m(ae|ä)nnlich/i.test(String(gender || ''));
   const sys = (`Du siehst das Profilbild einer erwachsenen Figur aus einem Rollenspiel (KI-Bild oder eigenes Foto).${gender && gender !== 'offen' ? ' Geschlecht: ' + (male ? 'Mann' : 'Frau') + '.' : ''} Beschreibe ihr Aussehen NUR nach dem, was auf dem Bild zu sehen ist - so genau, dass ein Bildmodell dieselbe Person wieder malt. Nichts erfinden: keine Tattoos, Piercings, Narben oder Schmuck, die nicht zu sehen sind. Haarfarbe und Augenfarbe exakt im sichtbaren Farbton. Fantasie-Merkmale (spitze Ohren, Hautfarbe, Hörner) unbedingt nennen. Das Alter ist das scheinbare (mindestens 25).
 Ist sie nackt, schreibe bei Kleidung: nackt. Ist die Größe nicht abzuschätzen, lass die cm weg.
@@ -19700,7 +19573,7 @@ async function deriveFigureFromPortrait(figure) {
 
 const OBSERVE_KEYS = ['bildart', 'geschlecht', 'art', 'ohren', 'haarfarbe', 'haarlaenge', 'frisur', 'augenfarbe', 'pupillen', 'gesicht', 'haut', 'statur', 'brust', 'huefte', 'kleidung', 'tattoos', 'piercings', 'schmuck', 'besonderheiten', 'wirkt_alter'];
 async function observeImage(img) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Beschreibe NUR, was auf diesem Bild wirklich zu sehen ist - nichts ergänzen, nichts erfinden, nichts aus Fantasie oder Romanen dazudenken. Ist etwas nicht zu sehen, schreibe "nicht sichtbar"; trägt die Person nichts, schreibe bei kleidung "nackt"; gibt es keine Tattoos/Piercings/Schmuck, schreibe "keine".
 Felder (deutsch, knapp, präzise):
 "bildart": "zeichnung" | "ki-bild" | "echtes foto"  (Fantasiewesen wie Elfen = "ki-bild" oder "zeichnung")
@@ -19759,7 +19632,7 @@ async function figureFromDrawing(file) {
     }
     const isDrawing = /zeichn/i.test(o.bildart || '');
     els.importFigureInfo.textContent = 'Gesehen: ' + [o.art, o.haarfarbe && o.haarfarbe + 'e Haare', o.augenfarbe && o.augenfarbe + 'e Augen'].filter(Boolean).join(', ') + ' - baue die Figur …';
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const facts = Object.entries(o).filter(([k]) => k !== 'bildart').map(([k, v]) => `- ${k}: ${v}`).join('\n');
     const sys = `Erschaffe aus diesen BEOBACHTUNGEN eines Bildes eine erwachsene Figur (wirkt mindestens 25) für ein erotisches Rollenspiel zwischen Erwachsenen.
 BEOBACHTUNGEN (bindend - genau so übernehmen, nichts davon ändern):
@@ -20163,7 +20036,7 @@ ${so_far ? 'Bisher gesagt:\n' + so_far : 'Das Gespräch beginnt gerade.'}
 Schreibe die nächsten 3 bis 5 Beiträge, jeder 1 bis 3 Sätze, im Format „Name: Text" - abwechselnd verschiedene Figuren, nicht immer dieselbe Reihenfolge. Keine Erzählzeilen. Kurze Klangmarken wie [lacht] sind erlaubt.`;
 }
 async function campfireLoop() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const names = cf.cast.map(c => c.name);
   while (cf.running && cf.lines.filter(l => l.role !== 'Til').length < cf.target) {
     els.cfStatus.textContent = '🔥 knistert …';
@@ -20189,7 +20062,7 @@ async function finishCampfire() {
   cf.ended = true; cf.running = false;
   try { interruptPlayback(); } catch (e) {}
   els.cfStatus.textContent = 'Das Feuer glimmt aus - die Figuren merken sich den Abend …';
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const transcript = cf.lines.map(l => `${l.role}: ${l.text}`).join('\n');
   const sys = `Hier ist ein Gespräch am Lagerfeuer zwischen diesen Figuren: ${cf.cast.map(c => c.name).join(', ')} (Til hat zugehört).
 Beschreibungen (dürfen NICHT widersprochen werden):
@@ -20241,7 +20114,7 @@ async function writeDiaries(snapshot, force) {
   const cast = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId);
   if (!cast.length) return;
   safeSet('companion_diarySig', sig);
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const text = msgs.slice(-24).map(m => (m.role === 'user' ? 'Til: ' : '') + String(m.content).replace(/<<[^>]*>>/g, '')).join('\n').slice(-6000);
   const sys = `Nach einem Treffen mit Til schreibt jede dieser Figuren ein paar Zeilen in ihr privates Tagebuch - in ihrer eigenen Stimme, Ich-Form, ehrlich, mit Gefühlen, kleinen Geheimnissen und Gedanken über Til und die anderen. Erwachsene, erotisch darf es sein.
 Figuren:
@@ -20331,7 +20204,7 @@ async function makeRecap() {
   try { const L0 = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); const last = L0[L0.length - 1]; if (last && last.week === weekKey(new Date()) && last.fid === fid) return { c: characterFromVersion(f), text: last.text }; } catch (e) {}
   safeSet('companion_recapFigure', fid);
   const c = characterFromVersion(f);
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Du bist ${c.name}. ${describeCharacter(c)}
 Erzähl Til in einer kurzen Sprachnachricht (7 bis 10 Sätze, gesprochen, deine Art, dein Akzent), was diese Woche los war - wie ein frecher Wochen-Klatsch: wer alles bei ihm war, wer ihn zum Höhepunkt gebracht hat (und ob du das besser gekonnt hättest), wer sich mit wem gestritten, verbündet oder um ihn gerangelt hat, kleine Spannungen und Eifersüchteleien zwischen den Figuren - mit Wärme und Sticheleien, in deiner eigenen Haltung zu den anderen. Nenne ein, zwei Zahlen, aber keine Statistik. Erfinde nichts, was den Fakten unten widerspricht. Jeden Gedanken nur EINMAL - keine Wiederholungen, kein doppelter Schluss. Ende mit einer Einladung oder Herausforderung für nächste Woche.
 Was diese Woche passiert ist:
@@ -20453,7 +20326,7 @@ function renderConfigurator() {
 // Merkmale daraus (so sieht sie tatsächlich aus); sonst ordnet das Textmodell
 // die Aussehens-Beschreibung den festen Begriffen zu.
 async function phantomFromText(v) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Ordne diese Beschreibung einer erwachsenen Person festen Merkmalen zu - je Feld GENAU EINE der erlaubten Optionen (wörtlich) oder weglassen, wenn die Beschreibung dazu nichts sagt. Nichts erfinden.
 Geschlecht: ${v.gender || '?'}
 Aussehen:
@@ -20491,7 +20364,7 @@ async function autoPhantom(figureId, why) {
 // Bildverstehen füllt das Formular statt frei zu formulieren
 async function phantomFromImage(img, defs, kind) {
   const many = await Promise.all((Array.isArray(img) ? img : [img]).map(u => asDataUrl(u, 1024)));
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Du bekommst ${many.length > 1 ? many.length + ' Bilder derselben Person aus verschiedenen Blickwinkeln' : 'ein Bild'} (${kind}). ${many.length > 1 ? 'Nutze alle Ansichten zusammen (von vorn, von der Seite, von oben/unten), um jedes Merkmal möglichst sicher zu bestimmen. ' : ''}Fülle dieses Merkmalsformular aus - wähle je Feld GENAU EINE der erlaubten Optionen (wörtlich, englisch) oder lass das Feld weg, wenn es nicht sichtbar ist. Keine Wertung.
 ${defs.map(d => `"${d.k}": ${d.opts.map(o => '"' + o[0] + '"').join(' | ')}`).join('\n')}
 Antworte NUR als JSON-Objekt, z. B. {"${defs[0].k}": "${defs[0].opts[1][0]}"}.`;
@@ -20519,7 +20392,7 @@ function upgradeImg(img, v) { if (!img || !v || !v.imageKey) return; hiResUrl(v)
 
 // Charakter schärfen: aus allem, was über die Figur bekannt ist, einen kräftigen, eigenen Kern schreiben (überschreibt den alten)
 async function sharpenCharacter(c, hint) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   let mem = ''; try { mem = (typeof figureMemoryText === 'function' ? figureMemoryText(c.figureId) : '') || ''; } catch (e) {}
   const sys = `Hier ist eine Figur aus einem erotischen Rollenspiel zwischen Erwachsenen (alle volljährig, alles einvernehmlich). Schreibe ihr einen KRÄFTIGEN, UNVERWECHSELBAREN Charakterkern, der zu allem Bisherigen passt und sie deutlich von anderen Figuren abhebt - keine Allerweltsfigur, keine Floskeln.${hint ? '\nRICHTUNG: ' + hint : ''}
 ${describeCharacter(Object.assign({}, c, { core: '' }))}
@@ -20552,7 +20425,7 @@ async function upgradeFigure(figure, quiet) {
   if (!(v.voiceDescription || '').trim()) missing.push('voiceDescription');
   if (!v.isNarrator && !(v.core || '').trim()) missing.push('core');
   if (!missing.length) return { name: v.name, changed: [] };
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Hier ist eine Figur aus einem erotischen Rollenspiel zwischen Erwachsenen. Ergänze NUR die fehlenden Felder, passend zu allem, was schon da ist - nichts Widersprüchliches erfinden.
 ${describeCharacter(c)}
 Aussehen: ${v.appearance || '(keins)'}
@@ -20627,7 +20500,7 @@ async function ensureVoiceReady(figureId) {
   try {
     if (!(v.voiceDescription || '').trim()) {
       try {
-        const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+        const provider = localStorage.getItem('companion_llmProvider') || 'venice';
         const raw = await callProvider(provider, `Schreibe für ElevenLabs Voice Design eine englische Stimmbeschreibung (1-2 Sätze: Alter, Akzent, Klangfarbe, Tempo, Ausdruck) für diese erwachsene Figur. Sie spricht Deutsch.
 Name: ${v.name}
 Geschlecht: ${v.gender || 'offen'}${v.isNarrator ? '\nRolle: Erzählerstimme' : ''}
@@ -20686,7 +20559,7 @@ async function deriveAllFromPortraits(btn) {
 }
 // ---------- Markenzeichen (Signature Move): spicy, unverwechselbar, aus Kern und Vorlieben ----------
 async function freshSignature(c, othersSigs) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Erotisches Rollenspiel zwischen Erwachsenen (alle über 21, alles einvernehmlich). Schreibe für ${c.name} ein neues MARKENZEICHEN (Signature Move) - das, woran Til sie im Bett sofort erkennt, auch mit geschlossenen Augen.
 So soll es sein:
 - eine konkrete, körperliche, frech-sinnliche Handlung im intimen Zusammenspiel mit Til - kein Haarezwirbeln oder Lippenlecken, sondern etwas, das sie MIT IHM tut und das richtig heiß ist
@@ -20725,7 +20598,7 @@ function sigWordsFrom(arr, steps) {
 function sigWordsOf(v) { try { const w = JSON.parse(v && v.sigWords || '[]'); return Array.isArray(w) ? w.filter(x => x && x.x) : []; } catch (e) { return []; } }
 const SIG_MOTION_SYNTAX = `Positionen 0 = ganz tief, 999 = ganz an der Spitze. Schritte: "zu 950 in 1,5s" (fahren), "halten 1s" (stillhalten), "pendeln 100-900@60 3s" (Hübe von-bis @ Takt pro Minute, Dauer), "stoßen 100-900@150 2s" (stoßend), "wiegen 100-900@40 3s" (weich und rund wie eine Sinuskurve - an den Enden sanft bremsen; gut für Zärtliches, Reiten, lange Züge), "zu 950 in 2s weich" bzw. "zu 50 in 3s abbremsend" (einzelne runde oder auslaufende Fahrt), "zittern 880-960@200 2s" (zittern), "rampe 100-950@40-180 4s" (immer schneller), oder ein Muster mit Dauer: ${Object.keys(PATTERN_INFO).filter(k => k !== 'markenzeichen').join(', ')} (z. B. "spitze_necken mittel 3s"). Beispiel: "zu 980 in 3s | halten 2s | spitze_necken langsam 4s | halten 1,5s | stoßen 100-980@150 3s | halten 1s | zittern 900-980@200 2s | rampe 100-950@40-170 6s | pendeln 600-950@30 5s"`;
 async function sigMotionFor(c) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Übersetze das Markenzeichen dieser Figur in eine Bewegungsfolge für ein Gerät (Erwachsenen-App). Die Folge soll sich unverwechselbar nach IHR anfühlen - Rhythmus, Pausen, Überraschung genau wie beschrieben.
 Figur: ${c.name}
 Markenzeichen: ${c.signature}
@@ -20838,7 +20711,7 @@ function diversityPlan(D) {
   }).filter(x => x.hint);
 }
 async function reshapeCharacter(c, hint) {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const T = TRAIT_GROUPS.flatMap(g => g.traits.map(([id, t]) => `${id} (${t})`)).join(', ');
   const sys = `Erotisches Rollenspiel zwischen Erwachsenen (alle über 21, alles einvernehmlich). Til hat viele Figuren, die sich zu sehr ähneln - diese hier soll einen deutlich anderen CHARAKTER bekommen.
 RICHTUNG: ${hint}
@@ -21174,7 +21047,7 @@ async function portfolioPlaces(figure) {
   const src = appearanceHash((v.appearance || '') + '|' + (v.notes || ''));
   if (!(Array.isArray(v.places) && v.places.length >= 4 && v.placesSrc === src)) {
     try {
-      const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+      const provider = localStorage.getItem('companion_llmProvider') || 'venice';
       const raw = await callProvider(provider, `Nenne 8 unterschiedliche Orte für Fotos dieser Figur - passend zu ihrer Art, Herkunft, ihrem Beruf und Wesen (eine Waldelfe gehört in Wald, Lichtung, Bachlauf, Baumhaus, Mondlicht; eine Feuerwehrfrau in Kletterhalle, Hafen, Wache …). Abwechslungsreich: drinnen und draußen, Tag und Nacht. Schlafzimmer oder Schloss nur, wenn es wirklich zu ihr passt.
 Name: ${v.name}
 Aussehen: ${String(v.appearance || '').slice(0, 600)}
@@ -22442,7 +22315,7 @@ async function sdPicked(win, pulseWin) {
   if (pulseWin && pulseWin !== win) addMsg('system', `⏱️ Speed-Dating: Gewählt hast du ${wv.name} - dein Puls schlug am höchsten bei ${latestVersion(pulseWin.f).name}.`);
   // Die anderen kommentieren - kurz, eifersüchtig, großmütig, ganz wie sie sind
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const raw = await callProvider(provider, `Speed-Dating ist vorbei. Til hat ${wv.name} gewählt. Die anderen Frauen (${others.join(', ')}) sagen jeweils EINEN kurzen Satz dazu - eifersüchtig, großmütig, spöttisch, enttäuscht, ganz wie sie sind. ${wv.name} sagt zum Schluss einen Satz zu Til. ${pulseWin && pulseWin !== win ? `${latestVersion(pulseWin.f).name} weiß, dass sein Herz bei ihr am schnellsten schlug, und lässt es durchblicken.` : ''}
 Figuren:\n${spd.results.map(r => '- ' + describeCharacter(characterFromVersion(r.f))).join('\n')}
 Format: „Name: Text", je eine Zeile.`, [{ role: 'user', content: 'Los.' }], 0.9, taskBudget('chat', 500), { task: 'chat' });
@@ -22516,7 +22389,7 @@ async function makePitches(count) {
   count = Math.max(1, Math.min(5, count || 3));
   const pool = surprisePool();
   if (!pool.length) { els.ptList.innerHTML = '<p class="hint" style="padding:90px 20px;">Erst ein paar Figuren anlegen.</p>'; return null; }
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const R = relations();
   const old = pitchesToday();
   const recent = old ? old.cards.slice(0, 15).map(c => c.title).filter(Boolean) : [];
@@ -23177,7 +23050,7 @@ Könnten dazukommen: ${pool.map(x => x.v.name + ' - ' + figureGist(x.v) + ((x.v.
 Tils letzte Worte: ${recentUser || '(nichts)'}
 Zuletzt in der Szene: ${recentScene.slice(0, 1000)}
 Antworte NUR als JSON: {"aktion": "keine" | "dazu" | "raus" | "tausch", "dazu": "Name oder leer", "raus": "Name oder leer", "warum": "ein kurzer Satz"}`;
-    const j = parseJsonLoose(await callProvider(localStorage.getItem('companion_llmProvider') || 'anthropic', sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.7, Math.max(300, taskBudget('draft', 300)), { task: 'draft' }));
+    const j = parseJsonLoose(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.7, Math.max(300, taskBudget('draft', 300)), { task: 'draft' }));
     if (!j || !j.aktion || j.aktion === 'keine') { logEvent('msg', { role: 'system', text: '🎼 Dirigent: Besetzung bleibt' + (j && j.warum ? ' - ' + j.warum : '') }); return; }
     const addX = j.dazu ? pool.find(x => x.v.name === matchSpeakerName(j.dazu, pool.map(y => y.v.name))) : null;
     const remC = j.raus ? cast.find(c => c.name === matchSpeakerName(j.raus, cast.map(y => y.name))) : null;
@@ -23554,7 +23427,7 @@ async function rollStoryIdea() {
   button.disabled = true;
   button.textContent = 'Würfle...';
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const idea = (await callProvider(provider, buildStoryIdeaPrompt(),
       [{ role: 'user', content: 'Gib die Idee zurück.' }],
       1.0, taskBudget('draft', 300), { task: 'draft' }))
@@ -23871,7 +23744,7 @@ els.genStoryBtn.onclick = async () => {
   if (!idea) { setStoryStatus('Bitte zuerst beschreiben, worum es gehen soll.'); return; }
   safeSet('companion_storyIdea', els.storyIdea.value);
   stopStory();
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const minutes = parseInt(els.storyLength.value, 10);
   const neueBesetzung = els.storyCastMode.value === 'neu';
 
@@ -24465,7 +24338,7 @@ function axesFor(c) {
 }
 async function rateFigures(list, onStep) {
   // list: [{ f, v }]; in Blöcken zu 10 - alle eines Blocks sieht die KI zusammen, damit sie vergleicht
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic', all = axesAll(); let ok = 0;
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice', all = axesAll(); let ok = 0;
   const others = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator);
   let lastErr = '';
   for (let i = 0; i < list.length; i += 6) {
@@ -24569,7 +24442,7 @@ function relExtract(m) {
   return { text: taken.length ? (v.name.split(' ')[0] + ': ' + taken.join(' ')).slice(0, 400) : '', clean };
 }
 async function relSuggest() {
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const pool = figureArchive.map(f => ({ f, v: latestVersion(f) })).filter(x => x.v && !x.v.isUser && !x.v.isNarrator).slice(0, 40);
   const have = relList().map(x => latestVersion(x.fa).name + ' & ' + latestVersion(x.fb).name);
   const motiv = v => ((String(v.core || '').match(/Motiv:[^\n|]*/i) || [''])[0]).slice(0, 120);
@@ -28863,7 +28736,7 @@ Es spielen mit:
 ${figs.map(f => '- ' + describeCharacter(characterFromVersion(f))).join('\n')}
 
 Schreibe eine Szenenbeschreibung in drei bis vier Sätzen, wie man sie ins Feld „Szene" schreibt: Ort mit Atmosphäre (Licht, Geräusche, Geruch), wie die Figuren dort sind und zueinander stehen, und warum ich dabei bin. Antworte NUR mit diesen Sätzen.`;
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Schreib die Szene.' }], 1.0, taskBudget('draft', 500), { task: 'draft' });
     dl.scene = String(raw || '').replace(/^["„]|["“]$/g, '').trim();
   } catch (e) { alert('Würfeln ging nicht: ' + e.message); }
@@ -29162,7 +29035,7 @@ function helpContext() {
     `Verbindungen: Gerät 1 ${on(device1) ? 'verbunden' : 'getrennt'}, Gerät 2 ${on(device2) ? 'verbunden' : 'getrennt'}, Pulsgurt ${hr.connected ? 'verbunden (' + hr.bpm + ')' : 'getrennt'}, Körpergeräusche ${micSense.analyser ? 'laufen' : 'aus'}, Kopfhörer ${(() => { try { return headphonesOn() ? 'ja' : 'nein'; } catch (e) { return '?'; } })()}.`,
     `Besetzung: ${characters.map(c => c.name + (c.isUser ? ' (Ich)' : '')).join(', ') || 'keine'}. Figuren im Archiv: ${figureArchive.length}.`,
     `Spiel: ${game.running ? game.type + ' (' + game.phase + ')' : 'keins'}. Verlauf: ${history.length} Nachrichten.`,
-    `KI: ${localStorage.getItem('companion_llmProvider') || 'anthropic'} / ${(() => { try { return modelFor('companion_model_' + (localStorage.getItem('companion_llmProvider') || 'anthropic')) || 'Standard'; } catch (e) { return '?'; } })()}; Stimme: ${localStorage.getItem('companion_ttsSource') || 'browser'}.`,
+    `KI: ${localStorage.getItem('companion_llmProvider') || 'venice'} / ${(() => { try { return modelFor('companion_model_' + (localStorage.getItem('companion_llmProvider') || 'venice')) || 'Standard'; } catch (e) { return '?'; } })()}; Stimme: ${localStorage.getItem('companion_ttsSource') || 'browser'}.`,
     `Speicher: ${storageDiag}.`,
     HELP.errs.length ? `Fehler seit dem Start: ${HELP.errs.slice(-6).map(x => new Date(x.t).toLocaleTimeString('de-DE') + ' ' + x.m).join(' | ')}` : 'Keine Programmfehler seit dem Start.',
   ];
@@ -29320,7 +29193,7 @@ async function helpAsk(text, opts) {
   HELP.msgs.push({ role: 'user', content: opts.payload || text, display: opts.payload ? text : undefined });
   HELP.busy = true; helpRender();
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     // Nur die letzten Nachrichten mitschicken; frühere Protokolle nicht erneut
     const convo = HELP.msgs.slice(-10).map((m, i, a) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: (m.display && i < a.length - 1) ? m.display : m.content }));
     while (convo.length && convo[0].role !== 'user') convo.shift();
@@ -29568,7 +29441,7 @@ VERLAUF (neuer Teil):
 ${wbShorten(fresh)}`;
   let parsed = null;
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const raw = await callProvider(provider, sys, [{ role: 'user', content: user }], 0.2, taskBudget('draft', 1400), { task: 'draft' });
     const m = String(raw || '').match(/\{[\s\S]*\}/);
     parsed = m ? JSON.parse(m[0]) : null;
@@ -30492,7 +30365,7 @@ async function tdPhoto(file) {
   try { const box = els.transcript.lastElementChild; if (box) { const im = document.createElement('img'); im.src = img; im.style.cssText = 'display:block; max-width:140px; border-radius:10px; margin-top:6px;'; box.appendChild(im); } } catch (e) {}
   let desc = '';
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     desc = String(await callProvider(provider, 'Du siehst ein Foto, das ein erwachsener Mann (Til) in einem einvernehmlichen Spiel unter Erwachsenen von sich selbst gemacht und geschickt hat. Beschreibe in zwei, drei sachlichen Sätzen genau, was zu sehen ist: Körperteile, Pose, Kleidung oder Nacktheit, Licht, Umgebung. Keine Bewertung, keine Einleitung.', [{ role: 'user', content: 'Hier das Foto.', images: [img] }], 0.2, taskBudget('vision', 300), { task: 'vision' }) || '').trim();
   } catch (e) { desc = ''; }
   logEvent('msg', { role: 'system', text: `Pflicht-Foto angesehen: ${desc ? desc.slice(0, 200) : '(Bildmodell konnte es nicht beschreiben)'}` });
@@ -30634,7 +30507,7 @@ Figuren: ${figs.map(v => v.name + ': ' + figureGist(v)).join('\n')}
 Die Figuren stellen diese Karte Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. Erwachsene, erotisch, in ihrer eigenen Art zu sprechen. 1 bis 3 Zeilen, jede von einer dieser Figuren, zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
 Antworte NUR als JSON: {"voice": [{"name": "...", "text": "..."}]}`;
     try {
-      const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+      const provider = localStorage.getItem('companion_llmProvider') || 'venice';
       const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.95, taskBudget('draft', 600), { task: 'draft' }));
       c.voice = pvClean(j && j.voice, c);
     } catch (e) { c.voice = []; }
@@ -31043,7 +30916,7 @@ async function riskTalk(auto) {
   HELP.busy = true; helpRender();
   let text = '';
   try {
-    const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const ask = auto
       ? `[Hinweis der App, nicht von Til: Der Nutzungsindex steht auf ${R.index} (${Lv.name}). Sprich Til jetzt von dir aus darauf an - in 4 bis 7 Sätzen: sag ehrlich, was dir auffällt (mit 2-3 konkreten Werten), frag, wie es ihm gerade geht und ob er das selbst so sieht, und biete an, gemeinsam eine Grenze einzurichten. Erwähne kurz, dass Hilfe von außen kein Scheitern ist (Suchtberatung, Hausarzt/Psychotherapeut). Am Ende passende Knöpfe.]`
       : `[Til möchte über seinen Nutzungsindex reden. Erkläre ihm kurz, was die Werte bedeuten und was dir auffällt, und frag nach, wie es ihm damit geht.]`;
@@ -33597,7 +33470,7 @@ async function avkFaceLm(v, force) {
   const sys = `Du bekommst das Porträt einer erwachsenen Figur mit einem feinen Koordinatengitter (Linien bei 0.1, 0.2 … 0.9; Ursprung oben links, x nach rechts, y nach unten). Bestimme möglichst genau die Mitte der Pupille des Auges auf der LINKEN Bildseite, die Mitte der Pupille des Auges auf der RECHTEN Bildseite, die Nasenspitze, die Mitte des Mundes (zwischen den Lippen) und die Kinnspitze. Werte als Anteil von Breite und Höhe mit drei Nachkommastellen.
 Antworte NUR als JSON: {"eyeImgLeft":[x,y],"eyeImgRight":[x,y],"nose":[x,y],"mouth":[x,y],"chin":[x,y],"frontal":true}
 "frontal" ist false, wenn der Kopf deutlich zur Seite gedreht ist.`;
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   for (const model of (typeof visionCandidates === 'function' ? visionCandidates() : []).concat([undefined]).slice(0, 3)) {
     try {
       const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Hier das Porträt.', image: data }], 0, taskBudget('vision', 300), model ? { task: 'vision', model } : { task: 'vision' });
@@ -35486,7 +35359,7 @@ async function avkGyro(on) {
 async function avkPanoLocation() {
   const scene = (localStorage.getItem('companion_sceneDesc') || '').trim().slice(0, 600);
   const recent = (typeof history !== 'undefined' ? history.slice(-8) : []).map(m => String(m.content || '').replace(/<<[^>]*>>/g, '').trim()).filter(Boolean).join('\n').slice(-2000);
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = 'Du beschreibst Orte für ein 360-Grad-Panoramabild. Antworte NUR mit einem englischen Satz (max. 40 Wörter): wo die Szene gerade spielt, Raum oder Landschaft, Tageszeit, Licht, Stimmung, auffällige Einrichtung. KEINE Personen, keine Körper, nichts Sexuelles. Wenn unklar: ein gemütliches, warm beleuchtetes Schlafzimmer am Abend.';
   try { const out = await callProvider(provider, sys, [{ role: 'user', content: `Szene: ${scene || '-'}\nVerlauf:\n${recent || '-'}` }], 0.5, 200, { task: 'draft' }); const t = cleanModelText(out || '').replace(/["„“”]/g, '').trim(); if (t && !looksLikeRefusal(t)) return t.slice(0, 300); } catch (e) {}
   return 'a cozy bedroom in the evening, warm candle light, soft fabrics, wooden furniture, large window with city lights';
@@ -37479,7 +37352,7 @@ async function avkAnimeFromImage(figId, onMsg, opts) {
 Lies aus Bild 1 ab und antworte NUR als JSON-Objekt:
 {"hairColor":"#rrggbb","eyeColor":"#rrggbb","skin":"pale|fair|olive|tan|brown|dark","elf":true|false,"bust":"small|medium|large|very large","body":"slim|athletic|curvy|voluptuous","hips":"narrow|medium|wide","outfit":[{"t":"${G}","c":"#rrggbb","p":"${Pt}","o":0.3-1}],${cands.length ? '"model":Nummer des Modells mit der ähnlichsten Frisur (Länge, Form, Pony, Zöpfe),' : ''}"reason":"kurz"}
 Regeln: Farben als Hex so, wie sie wirken (Haare: Mittelton, nicht Glanzlichter). "elf": true nur bei spitzen Ohren. "outfit": nur Kleidungsstücke, die im Bild zu sehen sind, sonst []; ein Kleid = "bodysuit" + "skirt"; Unterwäsche aus Spitze = "lace", Netzstrümpfe = "net", glänzend = "satin"; "o" < 1 nur bei durchsichtigem Stoff.`;
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Hier die Bilder.', images: imgs }], 0.2, taskBudget('vision', 700), { task: 'vision' });
   const j = parseJsonLoose(raw) || {};
   if (!j.hairColor && !j.eyeColor) throw new Error('Das Bild-Modell hat nicht geantwortet (Einstellungen → Modelle je Aufgabe → „Bilder verstehen")');
@@ -37959,7 +37832,7 @@ async function avkMeFromImage() {
   const sys = `Du bekommst ein Bild eines erwachsenen Mannes (der Nutzer selbst). Lies sein Aussehen ab und antworte NUR als JSON:
 {"build":"slim|average|athletic|muscular|heavy","age":30,"skin":"pale|fair|olive|tan|brown|dark","hair":"platinum blonde|golden blonde|dark blonde|light brown|chestnut brown|black|auburn|red|silver|bald","eyes":"blue|green|brown|grey"}
 Schätze nur, was zu sehen ist; ist etwas nicht erkennbar, lass das Feld weg.`;
-  const provider = localStorage.getItem('companion_llmProvider') || 'anthropic';
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Hier das Bild.', images: [url] }], 0.2, taskBudget('vision', 300), { task: 'vision' });
   const j = parseJsonLoose(raw) || {};
   if (!j.build && !j.skin && !j.hair) throw new Error('Das Bild-Modell hat nicht geantwortet (Einstellungen → Modelle je Aufgabe → „Bilder verstehen")');
