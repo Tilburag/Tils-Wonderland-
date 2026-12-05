@@ -1194,9 +1194,7 @@
       <p class="hint">Das Mikrofon bleibt im Anruf offen, auch während sie spricht. Piept dein Handy dabei ständig, schalte es aus - dann kannst du nur in den ersten Sekunden einer Antwort dazwischenreden.</p>
       <label for="speechMic">Mikrofon für die Spracherkennung</label>
       <select id="speechMic">
-        <option value="headset">Kopfhörer-Mikrofon, immer offen - dazwischenreden wie im Telefonat</option>
-        <option value="phone">Handy-Mikrofon</option>
-        <option value="system">Wie Android es wählt</option>
+        <option value="system">Wie Android es wählt (andere Wege erkennen auf Android nichts)</option>
       </select>
       <p class="hint">Kopfhörer-Mikrofon: Die App öffnet das Mikrofon der Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (wie ein Telefonat, mit Echounterdrückung) - du kannst jederzeit reinreden. Dabei klingt über Bluetooth alles in Telefonqualität. Handy-Mikrofon: Die App gibt der Spracherkennung selbst das Mikrofon des Handys, mit Echo- und Rauschunterdrückung. Die Kopfhörer müssen dann nicht in den Telefonmodus schalten (Musik setzt nicht aus, Stimmen bleiben klar). Klappt es damit schlechter, auf „Wie Android es wählt" stellen.</p>
       <label for="speechGap">Sprechpause bis zum Absenden</label>
@@ -3706,8 +3704,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.90';
+const APP_VERSION = '3.91';
 const CHANGELOG = [
+  { v: '3.91', date: '2026-12-05', items: [
+    '↩ Spracherkennung wieder wie vor 3.89: Android wählt das Mikrofon. „Kopfhörer-Mikrofon" und „Handy-Mikrofon" sind entfernt - Chrome auf Android hat darüber nie ein Wort erkannt',
+  ] },
   { v: '3.90', date: '2026-12-05', items: [
     '📞 Dazwischenreden wie im Telefonat: neue Wahl „Kopfhörer-Mikrofon, immer offen" - die App öffnet das Mikrofon deiner Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (mit Echounterdrückung). Redest du rein, hält die Figur an, sobald zwei Wörter von dir erkannt sind - nicht erst, wenn dein Satz fertig ist',
     '🎧 Oben auf die Statuszeile (Gerät · Gurt · 🎧) tippen → „Kopfhörer & Mikrofon": dort direkt einstellen, wo du die Figuren hörst, womit du sprichst und ob du dazwischenreden willst - wirkt sofort, auch mitten im Anruf',
@@ -6556,7 +6557,9 @@ function audioPlayState() {
 // 3.89: Eigene Mikrofonspur für die Spracherkennung (Chrome kann der Erkennung seit Version 135 eine Spur übergeben).
 // Ohne sie wählt Android selbst - mit Bluetooth-Kopfhörern meist deren Mikrofon, und jedes Öffnen schaltet sie in den
 // Telefonmodus (Musik setzt aus, Stimmen dumpf). Die Spur bleibt den ganzen Anruf offen, mit Echo- und Rauschunterdrückung.
-function speechMicMode() { return localStorage.getItem('companion_speechMic') || 'phone'; }
+// 3.91: Chrome auf Android nimmt die übergebene Spur zwar an, erkennt daraus aber nichts (Protokoll 3.90: Mikrofon „an", nie ein Wort).
+// Bis eine eigene Spracherkennung kommt, wählt wieder Android das Mikrofon.
+function speechMicMode() { return 'system'; }
 const SPEECH_MIC_LABELS = { headset: 'Kopfhörer-Mikrofon (immer offen)', phone: 'Handy-Mikrofon', system: 'wie Android es wählt' };
 function micTrackLive() { return !!(mic.track && mic.track.readyState === 'live' && !mic.track.muted); }
 async function ensureMicTrack() {
@@ -24497,7 +24500,7 @@ function openStatusSheet() {
         <label for="hpSound" style="margin-top:4px;">Wo hörst du die Figuren?</label>
         <select id="hpSound"><option value="kopfhoerer">Kopfhörer</option><option value="lautsprecher">Lautsprecher des Handys</option></select>
         <label for="hpMic">Womit sprichst du?</label>
-        <select id="hpMic"><option value="headset">Kopfhörer-Mikrofon - immer offen, jederzeit reinreden</option><option value="phone">Handy-Mikrofon</option><option value="system">Wie Android es wählt</option></select>
+        <select id="hpMic"><option value="system">Wie Android es wählt</option></select>
         <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0;"><input type="checkbox" id="hpBarge" style="width:auto;"><span>Dazwischenreden, während sie spricht</span></label>
         <p class="hint" id="hpHint" style="margin:8px 0 0;"></p>
       </div>`;
