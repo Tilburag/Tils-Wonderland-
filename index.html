@@ -1540,6 +1540,11 @@
         <input type="checkbox" id="showStage" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">Sprechende Figur groß im Live-Bereich</span>
       </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
+        <input type="checkbox" id="quietSys" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">Ruhiger Gesprächsverlauf</span>
+      </label>
+      <p class="hint">Im Live-Gespräch erscheinen nur noch wichtige Hinweise (Fehler, Verbindung, „bereit“, Ergebnisse). Kanten, Finale, Tempo und Puls sagen dir die Figuren selbst. Im Protokoll steht weiterhin alles.</p>
     </details>
 
     <details class="subsection">
@@ -3666,8 +3671,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.11';
+const APP_VERSION = '4.12';
 const CHANGELOG = [
+  { v: '4.12', date: '2026-12-05', items: [
+    'Körper statt Anzeige: Im Live-Gespräch erscheinen nur noch wichtige Hinweise (Fehler, Verbindung, „bereit", Ergebnisse). Kanten, Finale, Tempo und Puls hörst du von den Figuren. Im Protokoll steht weiter alles. Abschaltbar unter Einstellungen → Anzeige → „Ruhiger Gesprächsverlauf".',
+  ] },
   { v: '4.11', date: '2026-12-05', items: [
     'Nähe hörbar (Kopfhörer mit Raumklang): Wer gerade das Gerät führt, rückt nah an dich heran und klingt trockener und präsenter. Die anderen treten etwas zurück. Sagt eine Figur selbst, wo sie ist (oben, neben dir, hinter dir …), gilt das wie bisher.',
   ] },
@@ -5670,8 +5678,15 @@ function showToast(text, isWarning) {
   while (els.toastHost.children.length > 2) els.toastHost.firstChild.remove();
 }
 
+// 4.12: Ruhiger Gesprächsverlauf - im Live-Gespräch nur wichtige Systemzeilen zeigen (Protokoll bekommt alles)
+const IMPORTANT_SYS = /fehl|fehler|konnte nicht|nicht (geladen|verbunden|erreichbar|möglich|übernommen)|keine verbindung|internet|verbunden|getrennt|bitte|angehalten|wartet|bereit|schlüssel|guthaben|abgebrochen|braucht|mindestens|niemand|gekommen|geschafft|gewonnen|sieg|punktlandung|zu früh|zu spät|🏆|⚠|❗|💾|📷|wähle|stimm ab|abstimm/i;
+function quietSysOn() { return localStorage.getItem('companion_quietSys') !== '0'; }
+function quietSysHides(text) {
+  try { return quietSysOn() && currentMode === 'live' && inSession() && !IMPORTANT_SYS.test(String(text || '')); } catch (e) { return false; }
+}
 function addMsg(role, text) {
   logEvent('msg', { role, text });
+  if (role === 'system' && quietSysHides(text)) return;
 
   // Fehlgeschlagen/konnte nicht: als Warnung einfärben, damit ein Problem nicht
   // wie eine Bestätigung aussieht.
@@ -24813,6 +24828,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }
 els.showStage.onchange = () => { safeSet('companion_liveStage', els.showStage.checked ? 'true' : 'false'); if (currentMode === 'live' && els.livePanel.style.display !== 'none') els.liveStage.style.display = els.showStage.checked ? 'flex' : 'none'; };
 els.stageWave.innerHTML = Array.from({ length: 22 }, (_, i) => `<span style="animation-delay:${(i * 73) % 700}ms"></span>`).join('');
 showHome();
