@@ -2192,10 +2192,10 @@
     <span class="hint" id="swCount" style="margin:0;"></span>
   </div>
   <div id="swStage" style="flex:1; min-height:0; position:relative; margin:4px 14px; touch-action:none;"></div>
-  <div style="display:flex; justify-content:center; gap:18px; padding:12px 0 calc(env(safe-area-inset-bottom, 0px) + 16px);">
-    <button type="button" id="swNo" class="dock-round" aria-label="Weiter" style="width:58px; height:58px; flex-basis:58px; font-size:22px;">✕</button>
-    <button type="button" id="swChat" class="dock-round" aria-label="Jetzt allein mit ihr" style="width:58px; height:58px; flex-basis:58px; font-size:22px;">💬</button>
-    <button type="button" id="swYes" class="dock-round dock-main" aria-label="In die Szene" style="width:58px; height:58px; flex-basis:58px; font-size:22px;">♥</button>
+  <div style="display:flex; justify-content:center; align-items:flex-start; gap:18px; padding:12px 0 calc(env(safe-area-inset-bottom, 0px) + 12px);">
+    <div style="display:flex; flex-direction:column; align-items:center; gap:4px;"><button type="button" id="swNo" class="dock-round" aria-label="Weiter" style="width:58px; height:58px; flex-basis:58px; font-size:22px;">✕</button><span class="hint" style="margin:0; font-size:11.5px;">Weiter</span></div>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:4px;"><button type="button" id="swChat" class="dock-round" aria-label="Direkt ins Gespräch" style="width:66px; height:66px; flex-basis:66px; font-size:26px; border:2px solid var(--accent);">💬</button><span class="hint" style="margin:0; font-size:11.5px; font-weight:600;">Gespräch</span></div>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:4px;"><button type="button" id="swYes" class="dock-round dock-main" aria-label="In die Szene" style="width:58px; height:58px; flex-basis:58px; font-size:22px;">♥</button><span class="hint" style="margin:0; font-size:11.5px;">In die Szene</span></div>
   </div>
 </div>
 <div id="pitchView" style="display:none; position:fixed; inset:0; z-index:2043; background:#0b0709;">
@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.33';
+const APP_VERSION = '4.34';
 const CHANGELOG = [
+  { v: '4.34', date: '2026-12-05', items: [
+    'Direkt ins Gespräch: Beim Durchswipen ist der 💬-Knopf jetzt größer und beschriftet („Gespräch"), und auf jeder Figurenkarte gibt es neben „In die Szene" einen 💬-Knopf. Ein Tipp - und du bist sofort allein mit ihr im Live-Gespräch.',
+  ] },
   { v: '4.33', date: '2026-12-05', items: [
     '🎁 Neue Figur, eigens für dich: Nova Reyes (31), Moderatorin der Nachtsendung „Nachtfrequenz". Tiefe, warme Radiostimme, hört jeden Atemzug, gibt das Tempo vor und reicht es dir dann zurück, moderiert Duelle und mag es, wenn du die Augen zu hast. Sie liegt in deinem Figurenarchiv; Bild und Stimme entstehen von selbst, sobald die App läuft. Mit „Du bist auf Sendung" hat sie auch ihr eigenes Markenzeichen am Gerät.',
   ] },
@@ -22171,6 +22174,19 @@ function flipSwipe(card, f) {
   back.onclick = (e) => { e.stopPropagation(); back.remove(); };
   card.appendChild(back);
 }
+// 4.34: Direkt ins Gespräch mit einer Figur (du + sie, Live-Gespräch startet sofort) - aus dem Durchswipen und der Figurenkarte
+function chatWithFigure(f) {
+  if (!f) return;
+  try { const v = latestVersion(f); const issue = ageIssue(characterFromVersion(f)); if (issue) { showToast(`${v.name} kann nicht mitspielen (${issue})`); return; } } catch (e) {}
+  try { stopSigMoment(true); } catch (e) {}
+  const meFig = archiveMeFigure();
+  switchMode('live');
+  characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f)].filter(Boolean);
+  saveCharacters(); renderLivePanel();
+  els.swipeView.style.display = 'none';
+  try { els.figCard.style.display = 'none'; } catch (e) {}
+  els.liveStartBtn.click();
+}
 function swipeAct(kind) {
   if (sw.busy) return;   // Doppelwisch übersprang sonst eine Figur
   const f = sw.list[sw.i]; if (!f) return;
@@ -22184,12 +22200,7 @@ function swipeAct(kind) {
       sw.i++; renderSwipe(); return;
     }
     if (kind === 'yes') { addFigureToCast(f.id); saveCharacters(); }
-    if (kind === 'chat') {
-      const meFig = archiveMeFigure();
-      switchMode('live');
-      characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f)].filter(Boolean);
-      saveCharacters(); renderLivePanel(); els.swipeView.style.display = 'none'; els.liveStartBtn.click(); return;
-    }
+    if (kind === 'chat') { chatWithFigure(f); return; }
     sw.i++; renderSwipe();
   }, 260);
 }
@@ -23441,12 +23452,14 @@ function showFigureCard(figure) {
       <button type="button" class="btn-secondary" id="fcPlay" aria-label="Stimme anhören" style="flex:0 0 52px; padding:0;">▶</button>
       <button type="button" class="btn-secondary" id="fcEdit" style="flex:1;">Bearbeiten</button>
       ${v.isUser ? '' : '<button type="button" class="btn-secondary" id="fcMore" aria-label="Mehr" style="flex:0 0 52px; padding:0;">⋯</button>'}
+      ${v.isUser || v.isNarrator ? '' : '<button type="button" class="btn-secondary" id="fcChat" aria-label="Direkt ins Gespräch" title="Direkt ins Gespräch" style="flex:0 0 52px; padding:0; font-size:20px;">💬</button>'}
       ${v.isUser || v.isNarrator ? '' : `<button type="button" class="btn-primary" id="fcCast" style="flex:1.3;" ${inCast ? 'disabled' : ''}>${inCast ? 'In der Szene ✓' : 'In die Szene'}</button>`}
     </div>`;
   els.figCard.style.display = 'block';
   els.figCard.scrollTop = 0;
   upgradeImg(els.figCard.querySelector('.fc-hero img'), v);
   document.getElementById('fcBack').onclick = () => { els.figCard.style.display = 'none'; };
+  { const b = document.getElementById('fcChat'); if (b) b.onclick = () => chatWithFigure(figure); }
   renderGallery(document.getElementById('fcGallery'), figure);
   const more = document.getElementById('fcMore');
   if (more) more.onclick = () => {
