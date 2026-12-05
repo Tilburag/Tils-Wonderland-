@@ -2978,6 +2978,8 @@ function renderTaskModels() {
 // 3.96: Es gibt nur noch Venice. Ein früher gespeicherter anderer Anbieter wird umgestellt.
 els.llmProvider.value = 'venice';
 try { if (localStorage.getItem('companion_llmProvider') !== 'venice') localStorage.setItem('companion_llmProvider', 'venice'); } catch (e) {}
+// 4.08: günstige Venice-Stimmen entfernt - Zuordnungen löschen (alles läuft über ElevenLabs)
+try { localStorage.removeItem('companion_veniceVoices'); } catch (e) {}
 // 4.05: Wahrheit oder Pflicht entfernt - alte Einstellung aufräumen
 try { localStorage.removeItem('companion_truthdare'); if (localStorage.getItem('companion_game') === 'truthdare') localStorage.setItem('companion_game', ''); } catch (e) {}
 els.ttsSource.value = localStorage.getItem('companion_ttsSource') || 'browser';
@@ -3662,8 +3664,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.07';
+const APP_VERSION = '4.08';
 const CHANGELOG = [
+  { v: '4.08', date: '2026-12-05', items: [
+    'Die „Günstigen Stimmen" von Venice sind entfernt (Menüpunkt 🗣 und Zuordnung zu Figuren). Alle Figuren sprechen wieder über ElevenLabs.',
+  ] },
   { v: '4.07', date: '2026-12-05', items: [
     'Aufgeräumt (unsichtbar): Die Aufbereitung jeder gesprochenen Zeile (günstige Stimme, Untertitel, Mund und Stellung der 3D-Figur) steht jetzt in einer Funktion statt in vier Schichten. Für dich ändert sich nichts.',
   ] },
@@ -28875,7 +28880,7 @@ function spSum(days) {
   const D = spGet(); const S = { usd: 0, text: 0, img: 0, edit: 0, el: 0, chars: 0, video: 0, sfx: 0, textUsd: 0, imgUsd: 0, editUsd: 0 };
   for (let i = 0; i < days; i++) {
     const T = D.days[spDay(Date.now() - i * 86400000)]; if (!T) continue;
-    S.usd += T.usd; S.text += T.text.n; S.textUsd += T.text.usd || 0; S.img += T.img.n; S.imgUsd += T.img.usd || 0; S.edit += T.edit.n; S.editUsd += T.edit.usd || 0; S.el += T.el.n; S.chars += T.el.chars; S.video += T.video.n; S.sfx += T.sfx.n; if (T.vt) { S.vt = (S.vt || 0) + T.vt.usd; S.vtChars = (S.vtChars || 0) + T.vt.chars; }
+    S.usd += T.usd; S.text += T.text.n; S.textUsd += T.text.usd || 0; S.img += T.img.n; S.imgUsd += T.img.usd || 0; S.edit += T.edit.n; S.editUsd += T.edit.usd || 0; S.el += T.el.n; S.chars += T.el.chars; S.video += T.video.n; S.sfx += T.sfx.n;
   }
   return S;
 }
@@ -28901,7 +28906,6 @@ function spCardHtml() {
       ${row(`Bilder über Vorlage (${w.edit})`, spUsd(w.editUsd))}
       ${w.video ? row('Videos', w.video + ' (Preis je nach Modell)') : ''}
       ${row(`Stimmen ElevenLabs (${w.el})`, w.chars.toLocaleString('de-DE') + ' Zeichen')}
-      ${w.vt ? row(`Venice-Stimmen (${(w.vtChars || 0).toLocaleString('de-DE')} Zeichen)`, spUsd(w.vt)) : ''}
       ${w.sfx ? row('Geräusche/Musik erzeugt', String(w.sfx)) : ''}
       <p class="hint" style="margin:6px 0 0;">Venice-Beträge sind aus Listenpreisen und den Token-Angaben gerechnet; der Guthabenstand kommt direkt von Venice${sp.at ? ' (Stand ' + new Date(sp.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}. ElevenLabs rechnet in Zeichen bzw. Credits deines Tarifs.</p>
     </details></div>`;
@@ -29063,58 +29067,11 @@ setTimeout(function bkCheck() {
 }, 40000);
 OV_DEFS.push(['bkSheet', () => { const v = document.getElementById('bkSheet'); return !!v && v.style.display !== 'none'; }, () => closeSheet('bkSheet')]);
 
-// =====================================================================
-// ======================= 🗣 GÜNSTIGE STIMMEN (VENICE) =======================
-// =====================================================================
-// Venice hat eigene Sprachmodelle, viele deutlich billiger als ElevenLabs.
-// Hier kann man sie anhören und einzelnen Figuren (oder dem Erzähler) geben.
-// Klangmarken wie [lacht] verstehen sie nicht - die werden weggelassen.
-const VT_KEY = 'companion_veniceVoices';
-const VT_FALLBACK = [
-  { id: 'tts-inworld-1-5-max', name: 'Inworld 1.5 Max', usd: 12.5, voices: ['Ashley', 'Craig'] },
-  { id: 'tts-xai-v1', name: 'xAI', usd: 18.75, voices: ['eve', 'ara', 'luna', 'carina', 'rex', 'sal', 'leo', 'orion'] },
-  { id: 'tts-gradium-v1', name: 'Gradium', usd: 47.5, voices: ['Emma', 'Mia', 'Elise', 'Valentina', 'Alice', 'Maximilian', 'Kent', 'Leo'] },
-  { id: 'tts-kokoro', name: 'Kokoro (eher Englisch)', usd: 3.5, voices: ['af_sky', 'af_bella', 'am_adam'] },
-  { id: 'tts-qwen3-1-7b', name: 'Qwen 3 1.7B', usd: 112.5, voices: ['Vivian', 'Serena', 'Dylan'] },
-];
-const vt = { models: null };
-function vtMap() { try { return JSON.parse(localStorage.getItem(VT_KEY) || '{}'); } catch (e) { return {}; } }
-function vtSetMap(m) { safeSet(VT_KEY, JSON.stringify(m)); }
-async function vtModels() {
-  if (vt.models) return vt.models;
-  try {
-    const key = apiKeyFor('companion_apiKey_venice');
-    const r = await fetch('https://api.venice.ai/api/v1/models?type=tts', { headers: key ? { Authorization: 'Bearer ' + key } : {} });
-    if (r.ok) {
-      const j = await r.json();
-      const list = (j.data || []).map(m => ({ id: m.id, name: (m.model_spec && m.model_spec.name) || m.id, usd: m.model_spec && m.model_spec.pricing && m.model_spec.pricing.input ? m.model_spec.pricing.input.usd : null, voices: (m.model_spec && m.model_spec.voices) || [] })).filter(m => m.voices.length && !/elevenlabs/.test(m.id));
-      if (list.length) { vt.models = list.sort((a, b) => (a.usd ?? 99) - (b.usd ?? 99)); return vt.models; }
-    }
-  } catch (e) {}
-  vt.models = VT_FALLBACK; return vt.models;
-}
-function vtLang(model) { return /qwen|minimax/.test(model) ? 'German' : 'de'; }
-async function vtFetch(text, sel) {
-  const key = apiKeyFor('companion_apiKey_venice');
-  if (!key) throw new Error('kein Venice-Schlüssel');
-  const body = { model: sel.model, input: String(text).slice(0, 4000), voice: sel.voice, response_format: 'mp3', speed: sel.speed || 1, language: vtLang(sel.model) };
-  let r = await fetch('https://api.venice.ai/api/v1/audio/speech', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 400) { delete body.language; r = await fetch('https://api.venice.ai/api/v1/audio/speech', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
-  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 160); } catch (e) {} throw new Error('Venice-Stimme ' + r.status + (d ? ': ' + d : '')); }
-  return URL.createObjectURL(await r.blob());
-}
-function vtFor(role) {
-  const m = vtMap();
-  if (!role) return null;
-  if (/^(narrator|erzähler)$/i.test(role) && m.narrator) return m.narrator;
-  const c = characters.find(x => x.name === role);
-  return c && c.figureId && m[c.figureId] ? m[c.figureId] : null;
-}
-// Sprachaufbereitung für jede gesprochene Zeile (4.07: früher vier Wickel an drei Stellen)
+// Sprachaufbereitung für jede gesprochene Zeile (4.07: früher vier Wickel an drei Stellen; 4.08: ohne Venice-Stimmen)
 function prepareSpeech(text, role, timed, ctx) {
   // 3D: Was gesprochen wird, steuert Stellung und zweite Hand
   try { avkFromText(text); } catch (e) {}
-  const r = vtSpeech(text, role, timed, ctx) || prepareSpeechBase(text, role, timed, ctx);
+  const r = prepareSpeechBase(text, role, timed, ctx);
   if (r && typeof r.play === 'function') {
     const op = r.play;
     r.play = function () {
@@ -29129,88 +29086,10 @@ function prepareSpeech(text, role, timed, ctx) {
   }
   return r;
 }
-// Günstige Venice-Stimme, wenn der Figur eine zugeordnet ist - sonst null
-function vtSpeech(text, role, timed, ctx) {
-    const sel = vtFor(role);
-    if (!sel || isMuted || !/[\p{L}\p{N}]/u.test(stripAudioTags(String(text || '')))) return null;
-    const pending = vtFetch(stripAudioTags(text), sel).catch(err => ({ error: err }));
-    return {
-      play: async (onStart) => {
-        if (isMuted) return;
-        const gen = playbackGeneration;
-        const r = await pending;
-        if (playbackGeneration !== gen) return;
-        if (r && r.error) { logEvent('msg', { role: 'system', text: `${r.error.message} - nehme die normale Stimme.` }); return prepareSpeechBase(text, role, false, ctx).play(onStart); }
-        return playElevenUrl(r, onStart, stripAudioTags(text), role, null, false);
-      },
-    };
-}
-async function vtOpen() {
-  const wrap = sheetWrap('vtSheet', '🗣 Günstige Stimmen');
-  const body = wrap.querySelector('.sheet-body');
-  body.innerHTML = '<p class="hint">Lade die Stimmen von Venice …</p>';
-  openSheet('vtSheet');
-  const models = await vtModels();
-  const st = { model: models[0].id, voice: models[0].voices[0], speed: 1 };
-  const paint = () => {
-    const M = models.find(m => m.id === st.model) || models[0];
-    if (!M.voices.includes(st.voice)) st.voice = M.voices[0];
-    const map = vtMap();
-    const assigned = Object.entries(map).map(([id, s]) => { const f = id === 'narrator' ? null : getFigure(id); return { id, s, name: id === 'narrator' ? 'Erzähler' : f ? latestVersion(f).name : '?' }; });
-    const perMin = u => u == null ? '' : ` · ca. ${(u / 10).toFixed(2).replace('.', ',')} ct/Min`;
-    body.innerHTML = `<p class="hint" style="margin-top:0;">Zum Vergleich: ElevenLabs über Venice kostet etwa 6 ct pro gesprochener Minute. Klangmarken wie [lacht] gehen bei diesen Stimmen verloren. Wie gut Deutsch klingt, ist je Modell verschieden - am besten anhören.</p>
-      <label for="vtModel">Modell</label>
-      <select id="vtModel" style="width:100%;">${models.map(m => `<option value="${esc(m.id)}" ${m.id === st.model ? 'selected' : ''}>${esc(m.name)}${perMin(m.usd)}</option>`).join('')}</select>
-      <label for="vtVoice" style="margin-top:8px;">Stimme</label>
-      <select id="vtVoice" style="width:100%;">${M.voices.map(v => `<option ${v === st.voice ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-      <label for="vtSpeed" style="margin-top:8px;">Tempo <span id="vtSpeedVal">${st.speed.toFixed(2)}</span></label>
-      <input type="range" id="vtSpeed" min="0.7" max="1.3" step="0.05" value="${st.speed}" style="width:100%;">
-      <textarea id="vtText" rows="2" style="width:100%; box-sizing:border-box; margin-top:8px;">Hallo, schön, dass du da bist. Komm näher … ich hab schon auf dich gewartet.</textarea>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
-        <button type="button" id="vtPlay" class="btn-secondary">▶ Probe hören</button>
-        <button type="button" id="vtGive" class="btn-primary">Einer Figur geben</button>
-      </div>
-      <div id="vtInfo" class="hint" style="min-height:18px;"></div>
-      ${assigned.length ? `<div class="home-label" style="margin-top:12px;">Vergeben</div>${assigned.map(a => `<div style="display:flex; gap:8px; align-items:center; font-size:13.5px; padding:6px 0; border-bottom:1px solid var(--line);"><span style="flex:1;">${esc(a.name)} · ${esc(a.s.voice)} <span style="color:var(--text-dim);">(${esc(a.s.model.replace(/^tts-/, ''))})</span></span><button type="button" class="btn-secondary" data-vtdel="${esc(a.id)}" style="width:auto; padding:4px 10px; font-size:12px;">entfernen</button></div>`).join('')}` : ''}`;
-    body.querySelector('#vtModel').onchange = e => { st.model = e.target.value; paint(); };
-    body.querySelector('#vtVoice').onchange = e => { st.voice = e.target.value; };
-    body.querySelector('#vtSpeed').oninput = e => { st.speed = parseFloat(e.target.value); body.querySelector('#vtSpeedVal').textContent = st.speed.toFixed(2); };
-    body.querySelector('#vtPlay').onclick = async () => {
-      const i = body.querySelector('#vtInfo'); i.textContent = 'Erzeuge …';
-      try { const url = await vtFetch(body.querySelector('#vtText').value, st); const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); a.play(); i.textContent = ''; }
-      catch (e) { i.textContent = e.message; }
-    };
-    body.querySelector('#vtGive').onclick = () => {
-      const pool = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser; });
-      openFigurePicker({ title: `${st.voice} geben an …`, hint: 'Die Figur spricht dann mit dieser Venice-Stimme statt ElevenLabs.', items: [{ id: 'narrator', name: 'Erzähler', image: '' }].concat(pool.map(figurePickItem)),
-        onDone: ids => { const m = vtMap(); m[ids[0]] = { model: st.model, voice: st.voice, speed: st.speed }; vtSetMap(m); paint(); } });
-    };
-    body.querySelectorAll('[data-vtdel]').forEach(b => b.onclick = () => { const m = vtMap(); delete m[b.dataset.vtdel]; vtSetMap(m); paint(); });
-  };
-  paint();
-}
-OV_DEFS.push(['vtSheet', () => { const v = document.getElementById('vtSheet'); return !!v && v.style.display !== 'none'; }, () => closeSheet('vtSheet')]);
 {
   const mk = (id, glyph, title, sub, fn) => { const it = document.createElement('button'); it.className = 'drawer-item'; it.id = id; it.innerHTML = `<span class="glyph">${glyph}</span><span>${title}<span class="sub">${sub}</span></span>`; it.onclick = () => { setDrawer(false); fn(); }; return it; };
   const ref = document.getElementById('navWb') || els.navSetup;
-  ref.parentNode.insertBefore(mk('navVt', '🗣', 'Günstige Stimmen', 'Venice-Stimmen anhören und vergeben', vtOpen), ref.nextSibling);
   ref.parentNode.insertBefore(mk('navBk', '💾', 'Sicherung', 'jetzt sichern, Kennwort merken', () => bkOpen('')), ref.nextSibling);
-}
-// Verbrauch: Venice-Stimmen mitzählen
-{
-  const f = window.fetch;
-  window.fetch = async function (input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url) || '';
-    const res = await f.call(window, input, init);
-    try {
-      if (res.ok && url.startsWith('https://api.venice.ai/api/v1/audio/speech')) {
-        const b = JSON.parse(init && init.body || '{}'); const chars = String(b.input || '').length;
-        const M = (vt.models || VT_FALLBACK).find(m => m.id === b.model); const usd = chars * ((M && M.usd) || 20) / 1e6;
-        const T = spToday(); T.vt = T.vt || { n: 0, chars: 0, usd: 0 }; T.vt.n++; T.vt.chars += chars; T.vt.usd += usd; T.usd += usd; spSave();
-      }
-    } catch (e) {}
-    return res;
-  };
 }
 
 // 3.97: Felder im Live-Start mit den Einstellungen von „Auf die Minute" verbinden
