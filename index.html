@@ -3671,8 +3671,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.14';
+const APP_VERSION = '4.15';
 const CHANGELOG = [
+  { v: '4.15', date: '2026-12-05', items: [
+    'Raumklang lebendiger: Geht eine Figur während sie spricht irgendwohin (zum Fenster, näher, hinter dich), hörst du sie den ganzen Satz über langsam dorthin gehen statt zu springen. Mehr Stellungswechsel werden erkannt (steigt auf dich, rutscht hinunter, legt sich neben dich, dreht dir den Rücken zu …), und die Figuren sagen bei einem Wechsel eher, wo sie jetzt sind.',
+    'Ortswechsel: Wenn es passt, dürfen die Figuren mit dir den Ort wechseln (von der Bar ins Schlafzimmer, von der Lichtung an den See …). Sagen sie es, wechseln Geräuschkulisse und Nachhall sofort, und alle kommen hörbar aus der Ferne an ihre Plätze im neuen Raum.',
+  ] },
   { v: '4.14', date: '2026-12-05', items: [
     'Zwischenreaktionen: Während eine Figur länger spricht, reagiert ab und zu eine andere leise von ihrem Platz aus - ein „Mhm", Kichern, ein Seufzer oder ein Laut, der zu dem passt, was gerade passiert. Höchstens alle 25 Sekunden, nur mit ElevenLabs-Stimmen und eingeschalteten Lauten. Ein Laut wird einmal erzeugt und dann gespeichert.',
   ] },
@@ -9075,15 +9079,15 @@ function seatOf(role) {
 // Wo ist sie gerade? Aus Zeile oder Erzählung: über dir (reitet), unter dir (Mund, kniet), am Ohr, hinter dir …
 const voicePose = {};
 const POSE_RULES = [
-  ['oben', /(reitet|reite dich|auf dir (sitzt|sitzend|liegt)|setzt sich auf (dich|deine)|über dir|beugt sich über dich|sinkt auf dich|rittlings)/],
-  ['unten', /(zwischen deinen (beinen|schenkeln)|kniet (vor|zwischen)|nimmt (dich|ihn) in den mund|leckt|lutscht|bläst|mit (der zunge|den lippen) (an|über) dein|zu deinen füßen|am fußende|von unten)/],
+  ['oben', /(reitet|reite dich|auf dir (sitzt|sitzend|liegt)|setzt sich auf (dich|deine)|über dir|beugt sich über dich|sinkt auf dich|rittlings|klettert auf dich|steigt auf dich|rutscht (an dir )?(hoch|hinauf|nach oben))/],
+  ['unten', /(legt sich unter dich|unter dir|rutscht (an dir )?(hinunter|herunter|runter|nach unten)|gleitet (an dir )?(hinab|hinunter|nach unten)|sinkt vor dir auf die knie|geht vor dir (in die knie|auf die knie)|zwischen deinen (beinen|schenkeln)|kniet (vor|zwischen)|nimmt (dich|ihn) in den mund|leckt|lutscht|bläst|mit (der zunge|den lippen) (an|über) dein|zu deinen füßen|am fußende|von unten)/],
   ['hinten', /(hinter dir|von hinten an dich|schmiegt sich von hinten|in deinem rücken)/],
   ['ohr', /(ins ohr|an dein(em)? ohr|haucht|flüster|raunt|wispert)/],
-  ['neben', /(legt sich neben dich|neben dir|an deiner seite|kuschelt sich an dich|schmiegt sich an dich)/],
+  ['neben', /(legt sich neben dich|neben dir|an deiner seite|kuschelt sich an dich|schmiegt sich an dich|steigt von dir (ab|herunter)|rollt sich (von dir )?(zur seite|neben dich)|lässt sich neben dich fallen)/],
   // neu: Seiten, Wege und Entfernung - die Stimme wandert mit (links/rechts ins Ohr, um dich herum, näher, weiter weg)
   ['links', /(links (von|neben) dir|an deiner linken|zu deiner linken|auf deiner linken|(in|an) dein(em)? linke[sn]? ohr|linke[sn]? ohr|stehe links|stellt sich links)/],
   ['rechts', /(rechts (von|neben) dir|an deiner rechten|zu deiner rechten|auf deiner rechten|(in|an) dein(em)? rechte[sn]? ohr|rechte[sn]? ohr|stehe rechts|stellt sich rechts)/],
-  ['vorn', /(direkt vor dir|stellt sich vor dich|stehe (direkt )?vor dir|steht (direkt )?vor dir|vor dich hin)/],
+  ['vorn', /(direkt vor dir|stellt sich vor dich|stehe (direkt )?vor dir|steht (direkt )?vor dir|vor dich hin|dreht dir den rücken zu|vor dir auf alle viere|beugt sich vor dir nach vorn)/],
   ['kreis', /(um dich herum|umkreist dich|umrundet dich|(läuft|geht|schleicht|kreist|tanzt|wandert) (langsam )?um dich|einmal um dich)/],
   ['nah', /(kommt (ganz )?nah|tritt näher|kommt näher|kommt zu dir|beugt sich (nah )?zu dir)/],
   ['fern', /(entfernt sich|tritt zurück|geht (zur tür|ans fenster|zum fenster|weg|ein paar schritte)|weiter weg|durch den raum)/],
@@ -9158,7 +9162,7 @@ function routeAudio(el, kind, role, text) {
   const ctx = ensureAudioCtx();
   if (!ctx || ctx.state !== 'running') return;   // lieber normal als stumm
   try {
-    setRoom(amb.key || 'room');
+    setRoom(amb.key || amb.place || 'room');
     const src = ctx.createMediaElementSource(el); el.__avSrc = src;   // die 3D-Ansicht hört für den Mund mit
     // 3D-Klang (HRTF): jede Figur hat ihren festen Platz um dich herum, dazu Höhe und Nähe nach dem, was sie gerade tut
     const prox = kind === 'sfx' ? 'normal' : proximity(text);
@@ -9184,7 +9188,9 @@ function routeAudio(el, kind, role, text) {
         } else if (prev && Math.hypot(prev[0] - x, prev[1] - y, prev[2] - z) > 0.2) {
           // sie geht hörbar von ihrem letzten Platz zum neuen, statt zu springen
           set('setValueAtTime', prev);
-          const T = Math.min(2.2, 0.5 + Math.hypot(prev[0] - x, prev[1] - y, prev[2] - z) * 0.9);
+          // 4.15: Hat diese Zeile die Position gerade erst gesetzt („ich gehe zum Fenster …"), geht sie hörbar langsam während des Sprechens
+          const fresh = vp && Date.now() - (vp.t || 0) < 4000;
+          const T = fresh ? Math.max(1.5, Math.min(6, String(text || '').length * 0.04)) : Math.min(2.2, 0.5 + Math.hypot(prev[0] - x, prev[1] - y, prev[2] - z) * 0.9);
           pan.positionX.linearRampToValueAtTime(x, t0 + T); pan.positionY.linearRampToValueAtTime(y, t0 + T); pan.positionZ.linearRampToValueAtTime(z, t0 + T);
         } else { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; }
       } else pan.setPosition(x, y, z);
@@ -9630,6 +9636,32 @@ async function setAmbience(key, fresh) {
   if (amb.url) { const old = amb.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) {} }, 8000); }
   amb.url = URL.createObjectURL(blob);
   loopAmbience(amb.url, key);
+}
+// 4.15: Ortswechsel - „wir gehen rüber ins Schlafzimmer", „sie führt dich hinaus auf die Lichtung" …
+// Dann wechselt der Ort sofort (ohne die übliche Wartezeit): Geräuschkulisse und Nachhall wechseln, und alle
+// kommen hörbar aus der Ferne an ihre Plätze im neuen Raum.
+const MOVE_RE = /\b(gehen|geht|gehe|wechseln|wechselt|ziehen|zieht|bringen|bringt|führen|führt|folgen|folgt|nehmen|nimmt|laufen|läuft|schlendern|schlendert|tragen|trägt|ziehe|komm(t)? mit|lass(t)? uns)\b[^.!?\n]{0,50}?\b(ins|in die|in den|in das|zum|zur|an den|an die|ans|auf die|auf den|nach draußen|hinaus|hinüber|rüber|raus)\b[^.!?\n]{0,40}/gi;
+function detectLocationMove(text) {
+  const t = String(text || '').toLowerCase(); let m, found = null;
+  MOVE_RE.lastIndex = 0;
+  while ((m = MOVE_RE.exec(t))) { const key = detectAmbienceIn([m[0]]); if (key) found = { key, at: m[0] }; }
+  return found;
+}
+function applyLocationMove(text) {
+  const mv = detectLocationMove(text);
+  if (!mv || mv.key === (amb.key || amb.place)) return false;
+  amb.place = mv.key;   // Ort auch ohne Geräuschkulisse merken (für den Nachhall)
+  amb.pendingKey = null; amb.switchAt = Date.now();
+  logEvent('msg', { role: 'system', text: `Ortswechsel: ${AMBIENCES[mv.key].label} („${mv.at.trim().slice(0, 60)}")` });
+  setAmbience(ambienceEnabled() && !isMuted ? mv.key : null).catch(() => {});
+  if (!(ambienceEnabled() && !isMuted)) { try { setRoom(mv.key); } catch (e) {} }
+  // Alle kommen von weiter weg an ihren Platz im neuen Raum; alte Stellungen gelten nicht mehr
+  try {
+    Object.keys(voicePose).forEach(k => delete voicePose[k]);
+    spatial.lastPos = spatial.lastPos || {};
+    aiCharacters().filter(c => !c.isNarrator).forEach((c, i) => { const az = (seatOf(c.name) || 0) * 0.3 * Math.PI / 180, d = 2.6; spatial.lastPos[c.name] = [Math.sin(az) * d, 0, -Math.cos(az) * d]; });
+  } catch (e) {}
+  return true;
 }
 function updateAmbience() {
   if (!ambienceEnabled() || isMuted) { if (amb.key) setAmbience(null); return; }
@@ -18196,7 +18228,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -18706,7 +18738,13 @@ function applyQuickTempo(wish) {
 // Raumklang: Til hört, wo jede steht - sie dürfen das nutzen
 function spaceBlock() {
   if (!spatialEnabled() || typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
-  return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt.`;
+  return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt. Wechselt ihr die Stellung, sagt kurz, wo ihr jetzt seid (über ihm, zwischen seinen Beinen, neben ihm, hinter ihm, vor ihm) - seine Ohren folgen euch. Wer passend zur Szene um ihn herumgeht, spricht dabei weiter.`;
+}
+// 4.15: Ortswechsel - wenn es zur Geschichte passt, darf die Gruppe den Ort wechseln (Geräusche und Raumklang ziehen mit)
+function placeMoveBlock() {
+  if (typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
+  if (sceneStep < 3) return '';
+  return `\n\nORTSWECHSEL: Wenn es zur Geschichte passt, dürft ihr gemeinsam den Ort wechseln - von der Bar ins Schlafzimmer, von der Lichtung an den See, aus dem Club nach Hause, unter die Dusche. Sagt es dann deutlich in einer Zeile (z. B. „Komm, wir gehen rüber ins Schlafzimmer."), damit Til es hört - Geräusche und Raumklang wechseln mit. Nicht zu oft, und nur, wenn es die Szene weiterbringt.`;
 }
 function togetherBlock() {
   const f = characters.filter(c => !c.isUser && !c.isNarrator); if (f.length < 2) return '';
@@ -18933,6 +18971,7 @@ async function askEnsemble(userText, options) {
       generation = playbackGeneration;
       logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf.' });
     }
+    try { applyLocationMove(replyText); } catch (e) {}
     try { updateAmbience(); } catch (e) {}
 
     const lines = dedupeLines(enforceTurn(parseEnsembleText(replyText)), replyText);
