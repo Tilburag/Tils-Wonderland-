@@ -3667,8 +3667,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.03';
+const APP_VERSION = '4.04';
 const CHANGELOG = [
+  { v: '4.04', date: '2026-12-05', items: [
+    'Aufgeräumt (unsichtbar): Die Spiele-Liste, die Kachel-Untertitel und die Spielbeschreibungen von Versuchung, Im Takt, Auf die Minute und Wahrheit oder Pflicht stehen jetzt an einer Stelle statt in vier nachträglichen Ergänzungen. Für dich ändert sich nichts.',
+  ] },
   { v: '4.03', date: '2026-12-05', items: [
     'Aufgeräumt (unsichtbar): Toter Code entfernt - sechs alte Fassungen von Funktionen, die später komplett ersetzt worden waren (Spieleliste, Spielauswahl, Einstellungen, Auswertung, 3D-Modellliste, 3D-Datei wählen), und sechs Funktionen, die nirgends mehr aufgerufen wurden. An der Bedienung ändert sich nichts.',
   ] },
@@ -24962,10 +24965,20 @@ const GAME_INFO = {
   couple: { icon: '👫', title: 'Zu zweit', go: () => openCouple() },
   talk: { icon: '🗣', title: 'Wünsche ansprechen', go: () => openTalk() },
   showcase: { icon: '🎬', title: 'Vorgemacht', go: () => openShowcase() },
+  // 4.04: früher nachträglich in den jeweiligen Spiel-Abschnitten eingehängt
+  arcade: { icon: '🌠', title: 'Versuchung', go: () => arChoose() },
+  rhythm: { icon: '🎵', title: 'Im Takt', go: () => rtChoose() },
+  deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
+  truthdare: { icon: '🍾', title: 'Wahrheit oder Pflicht', go: () => tdOpenSetup() },
 };
+// Untertitel der Spiel-Kacheln (4.04: die Arcade-, Minuten- und Flaschen-Zeilen standen vorher in vier Wickeln verteilt)
 function gameSub(key) {
   try {
     const r = gameRecords();
+    if (key === 'arcade') { const b = arBest(); return b ? `Rekord ${b.toLocaleString('de-DE')}` : 'ausweichen, abwehren, durchhalten'; }
+    if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
+    if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
+    if (key === 'truthdare') return 'Flasche drehen, Fotos, Pflichten';
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
@@ -25066,7 +25079,8 @@ els.homeStoryBtn.onclick = () => enterStory();
 // ---------- Spielen ----------
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
-  ['Mit Gerät', ['hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
+  ['Arcade', ['arcade', 'rhythm']],
+  ['Mit Gerät', ['deadline', 'truthdare', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
@@ -26907,12 +26921,6 @@ function closeArcade() {
 }
 
 // In „Spielen" einhängen, Zurück-Taste = Pause bzw. schließen
-GAME_INFO.arcade = { icon: '🌠', title: 'Versuchung', go: () => arChoose() };
-{
-  const g = PLAY_GROUPS.find(x => x[0] === 'Mit Gerät'); if (g) g[1].unshift('arcade');
-  const orig = gameSub;
-  gameSub = function (key) { if (key === 'arcade') { const b = arBest(); return b ? `Rekord ${b.toLocaleString('de-DE')}` : 'ausweichen, abwehren, durchhalten'; } return orig(key); };
-}
 OV_DEFS.push(['arcadeView', () => ar.active, () => { if (ar.over || ar.paused) closeArcade(); else arPause(); }]);
 
 // =====================================================================
@@ -27660,19 +27668,6 @@ function rtEnd(came) {
 }
 
 // ---------- Die Arcade-Spiele in „Spielen" einhängen ----------
-GAME_INFO.rhythm = { icon: '🎵', title: 'Im Takt', go: () => rtChoose() };
-{
-  PLAY_GROUPS.forEach(g => { g[1] = g[1].filter(k => k !== 'arcade'); });
-  const i = PLAY_GROUPS.findIndex(x => x[0] === 'Mit Gerät');
-  PLAY_GROUPS.splice(i < 0 ? 1 : i, 0, ['Arcade', ['arcade', 'rhythm']]);
-  const orig = gameSub;
-  gameSub = function (key) {
-    try {
-      if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
-    } catch (e) {}
-    return orig(key);
-  };
-}
 
 // =====================================================================
 // ======================= ⏱ AUF DIE MINUTE =======================
@@ -27999,15 +27994,6 @@ function dlFinish() {
   onCame = function () { try { dlFinish(); } catch (e) {} return origCame.apply(this, arguments); };
 }
 // In „Spielen" einhängen
-GAME_INFO.deadline = { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() };
-{
-  const g = PLAY_GROUPS.find(x => x[0] === 'Mit Gerät'); if (g) g[1].unshift('deadline');
-  const orig = gameSub;
-  gameSub = function (key) {
-    if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
-    return orig(key);
-  };
-}
 
 // =====================================================================
 // ======================= ? HILFE: MILA =======================
@@ -29505,12 +29491,6 @@ function tdRefuse() {
   // Neues Foto-Feld bei jedem Zustand neu - nach dem Foto zurücksetzen
   const origEnd = endGame;
   endGame = function () { if (tdRunning()) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} } return origEnd.apply(this, arguments); };
-}
-GAME_INFO.truthdare = { icon: '🍾', title: 'Wahrheit oder Pflicht', go: () => tdOpenSetup() };
-{
-  const g = PLAY_GROUPS.find(x => x[0] === 'Mit Gerät'); if (g) g[1].splice(1, 0, 'truthdare');
-  const orig = gameSub;
-  gameSub = function (key) { if (key === 'truthdare') return 'Flasche drehen, Fotos, Pflichten'; return orig(key); };
 }
 
 // =====================================================================
