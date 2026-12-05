@@ -3680,8 +3680,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.18';
+const APP_VERSION = '4.19';
 const CHANGELOG = [
+  { v: '4.19', date: '2026-12-05', items: [
+    'Neu auf Start: „🌒 Abend starten". Ein Tipp genügt - deine letzte Besetzung ist da, Kopfhörer und Raumklang sind an, der Anruf läuft, und die Figuren begrüßen dich mit ein, zwei Sätzen, wo ihr gerade seid.',
+    'Mit dem kleinen 🌑 auf der Karte stellst du ein, ob dabei gleich der Vorhang zugeht (Bildschirm dunkel). Läuft schon ein Gespräch, fragt die App vorher nach.',
+  ] },
   { v: '4.18', date: '2026-12-05', items: [
     '🎭 Heimliche Ziele: Zu Beginn eines Live-Abends bekommt jede Figur verdeckt ein Ziel, passend zu ihrem Charakter und ihren Beziehungen (z. B. dich ganz für sich haben, dich zum Betteln bringen, eine andere eifersüchtig machen, heimlich mit einer anderen flirten). Sie verfolgen es beiläufig. Nach deinem Höhepunkt oder wenn du fragst („verratet eure Ziele"), lösen sie auf, wer was vorhatte und ob es geklappt hat. Abschaltbar im Einrichtungsblatt unter den Regeln. Nicht in „Zu zweit" und „Wünsche ansprechen".',
   ] },
@@ -22885,7 +22889,7 @@ function avaHtml(name, image) {
 }
 function castForHome() {
   if (currentMode === 'live') return characters.filter(c => !c.isUser && !c.isNarrator);
-  try { const raw = JSON.parse(localStorage.getItem('companion_characters_live') || 'null'); if (Array.isArray(raw)) return raw.filter(c => !c.isUser && !c.isNarrator); } catch (e) {}
+  try { const raw = JSON.parse(localStorage.getItem(castKey('live')) || 'null'); if (Array.isArray(raw)) return raw.filter(c => !c.isUser && !c.isNarrator); } catch (e) {}
   return characters.filter(c => !c.isUser && !c.isNarrator);
 }
 function gameTileDefs() {
@@ -25389,6 +25393,7 @@ const GAME_INFO = {
   arcade: { icon: '🌠', title: 'Versuchung', go: () => arChoose() },
   rhythm: { icon: '🎵', title: 'Im Takt', go: () => rtChoose() },
   deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
+  evening: { icon: '🌒', title: 'Abend starten', go: () => startEvening() },
 };
 // Untertitel der Spiel-Kacheln (4.04: die Arcade-, Minuten- und Flaschen-Zeilen standen vorher in vier Wickeln verteilt)
 function gameSub(key) {
@@ -25415,6 +25420,7 @@ function gameSub(key) {
     if (key === 'couple') return 'eine Stimme führt euch beide';
     if (key === 'talk') return 'üben mit Coach';
     if (key === 'showcase') return 'zwei zeigen, wie es geht';
+    if (key === 'evening') return 'ein Tipp, alles läuft';
   } catch (e) {}
   return '';
 }
@@ -25425,6 +25431,36 @@ function gameTile(key) {
   b.innerHTML = `<span class="pt-ic">${g.icon}</span><b>${esc(g.title)}</b><span>${esc(gameSub(key))}</span>`;
   b.onclick = () => g.go();
   return b;
+}
+// 4.19: „Abend starten" - ein Tipp genügt: letzte Live-Besetzung, Kopfhörer + Raumklang, Anruf an,
+// auf Wunsch gleich der Vorhang, und die Figuren begrüßen dich (die Atmosphäre setzt sich aus der Szene)
+function eveningCurtain() { return localStorage.getItem('companion_eveningCurtain') === 'true'; }
+function eveningGreeting(names) {
+  const late = new Date().getHours() >= 22 || new Date().getHours() < 4;
+  return `(Der Abend beginnt gerade: Til kommt herein, die Kopfhörer sind auf, es ist ${late ? 'schon spät in der Nacht' : 'Abend'}. ${names.length > 1 ? 'Die Figuren sind schon da und begrüßen ihn - jede kurz, mit ihrer eigenen Art, gern auch untereinander ein Blick oder eine Bemerkung.' : 'Sie ist schon da und begrüßt ihn.'} Sagt in ein, zwei Sätzen, wo ihr seid und wie es sich gerade anfühlt, und holt ihn dann zu euch - mit einer Frage oder einer Einladung. Noch keine Bewegung, noch nichts vorwegnehmen.)`;
+}
+function startEvening() {
+  const cast = castForHome();
+  if (!cast.length) { showToast('Erst eine Besetzung wählen - danach startet der Abend mit einem Tipp', true); enterLive({ setup: true }); return; }
+  if (history.length) {
+    if (!confirm('Das laufende Gespräch beenden und einen neuen Abend beginnen?')) return;
+    try { writeDiaries(history.slice()); } catch (e) {}
+    resetSession('abend');
+    try { els.transcript.innerHTML = ''; } catch (e) {}
+  }
+  safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_spatial', 'true');
+  try { els.callMode.value = 'kopfhoerer'; els.liveSpatial.checked = true; } catch (e) {}
+  try { ensureAudioCtx(); } catch (e) {}
+  switchMode('live');
+  try { renderLivePanel(); } catch (e) {}
+  try { els.gameSelect.value = ''; } catch (e) {}   // ein Abend ist freies Gespräch, kein Spiel
+  logEvent('msg', { role: 'system', text: '🌒 Abend gestartet mit ' + castNames().join(', ') });
+  try { noteRecent('evening'); } catch (e) {}
+  try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
+  // Den Anruf noch im selben Tipp starten - das Mikrofon braucht die Berührung
+  try { if (!callActive && recognizer) els.talkBtn.click(); } catch (e) {}
+  if (eveningCurtain()) setTimeout(() => { try { if (inSession()) openPad(); } catch (e) {} }, 1800);
+  setTimeout(() => { if (currentMode === 'live' && inSession() && !history.length) askActive(eveningGreeting(castNames()), { silent: true, speak: true }).catch(() => {}); }, 900);
 }
 function renderHomeExtras() {
   const cont = document.getElementById('homeContinue');
@@ -25443,6 +25479,17 @@ function renderHomeExtras() {
     card.onclick = () => { if (live) { switchMode('live'); updateSessionTitle(); } else info.go(); };
     cont.appendChild(card);
   }
+  // 🌒 Abend starten: ein Tipp, alles läuft
+  try {
+    const ec = castForHome().map(c => String(c.name).split(' ')[0]);
+    if (ec.length) {
+      const c0 = document.createElement('div'); c0.className = 'home-continue'; c0.id = 'homeEvening'; c0.style.cssText = 'margin-top:8px; cursor:pointer;';
+      const cur = eveningCurtain();
+      c0.innerHTML = `<span class="hc-ic">🌒</span><span class="hc-tx"><span class="hc-lbl">Abend starten</span><b>${esc(ec.slice(0, 3).join(' & '))}${ec.length > 3 ? ' +' + (ec.length - 3) : ''}</b><span>Kopfhörer · Raumklang · Anruf${cur ? ' · Vorhang' : ''} - ein Tipp</span></span><button type="button" class="hc-curtain" title="Vorhang gleich mit zuziehen (an/aus)" style="background:none; border:0; color:inherit; font-size:18px; padding:4px 8px; opacity:${cur ? 1 : 0.45};">🌑</button><span class="hc-go">▶</span>`;
+      c0.onclick = (e) => { if (e.target.closest('.hc-curtain')) { e.stopPropagation(); safeSet('companion_eveningCurtain', cur ? 'false' : 'true'); showToast(cur ? 'Abend ohne Vorhang' : 'Abend mit Vorhang - der Bildschirm wird gleich dunkel'); renderHomeExtras(); return; } startEvening(); };
+      cont.appendChild(c0);
+    }
+  } catch (e) {}
   // Nächste Folge: die zuletzt erzählte Besetzung mit ihrem offenen Faden wieder aufnehmen
   try {
     const all = threadsAll(), th = Object.values(all).filter(x => x.ids && x.ids.length && x.next).sort((a, b) => b.t - a.t)[0];
