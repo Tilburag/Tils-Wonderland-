@@ -3671,8 +3671,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.15';
+const APP_VERSION = '4.16';
 const CHANGELOG = [
+  { v: '4.16', date: '2026-12-05', items: [
+    'Geräusche genauer: „Herzklopfen" oder „mein Herz rast" ist jetzt ein Herzschlag statt ein Türklopfen. Klopfen gibt es nur noch an Tür, Fenster oder Wand. Ebenfalls korrigiert: Gläser nur beim Anstoßen mit Gläsern (nicht bei „stößt an dich"), das quietschende Bett nur, wenn es wirklich knarrt (sonst raschelt die Decke), Schritte nicht mehr bei „die Tür geht zu", Hand-Geräusche nicht mehr beim Streicheln über Wange oder Haar, nasse Geräusche nicht mehr bei nassem Gras oder feuchter Luft.',
+  ] },
   { v: '4.15', date: '2026-12-05', items: [
     'Raumklang lebendiger: Geht eine Figur während sie spricht irgendwohin (zum Fenster, näher, hinter dich), hörst du sie den ganzen Satz über langsam dorthin gehen statt zu springen. Mehr Stellungswechsel werden erkannt (steigt auf dich, rutscht hinunter, legt sich neben dich, dreht dir den Rücken zu …), und die Figuren sagen bei einem Wechsel eher, wo sie jetzt sind.',
     'Ortswechsel: Wenn es passt, dürfen die Figuren mit dir den Ort wechseln (von der Bar ins Schlafzimmer, von der Lichtung an den See …). Sagen sie es, wechseln Geräuschkulisse und Nachhall sofort, und alle kommen hörbar aus der Ferne an ihre Plätze im neuen Raum.',
@@ -9872,23 +9875,25 @@ setInterval(() => {
 // Sperrzeit und insgesamt höchstens eines alle 20 Sekunden - sonst wird es
 // zur Geräuschkulisse aus lauter Effekten.
 const SFX_EVENTS = [
-  { key: 'knock',   label: 'Klopfen',          re: /\b(klopf\w*|pocht\w* an)\b/,                                   prompt: 'Two firm knocks on a wooden door', dur: 2 },
+  // 4.16: Herz vor Tür - „Herzklopfen" / „mein Herz klopft" war bisher ein Türklopfen
+  { key: 'heart',   label: 'Herzschlag',       re: /herzklopf\w*|herzschlag|herz\w*\s+(\w+\s+){0,2}(klopf\w*|pocht\w*|rast|hämmer\w*|pumpt|schlägt|pocht)|(klopf\w*|pocht\w*|hämmer\w*|rast)\s+(\w+\s+){0,2}(mein|dein|ihr|sein)\s+herz/, prompt: 'A close, deep human heartbeat heard with the ear pressed on a chest, steady and slightly fast, warm and muffled, no other sounds', dur: 4, cool: 90000 },
+  { key: 'knock',   label: 'Klopfen',          re: /\b(es klopft|klopf\w* (\w+ ){0,2}(an|gegen) (die |der |deine |meine |eure |unsere )?(tür|türe|fenster|scheibe|wand)|an die tür (ge)?klopf\w*|pocht\w* an (die |der )?tür)\b/, prompt: 'Two firm knocks on a wooden door', dur: 2 },
   { key: 'whip',    label: 'Peitsche',         re: /\b(peitsche[nr]?|peitschenhieb\w*|reitgerte|gerte|flogger)\b(?!\s+(?:der|die|das)\s+(?:wind|regen|sturm|schnee|wellen|böen))|knall\w*.{0,25}\b(peitsche|gerte)\b/, prompt: 'A single sharp crack of a leather whip in a quiet room', dur: 1.5, cool: 15000 },
   { key: 'cuffs',   label: 'Handschellen',     re: /\bhandschelle\w*\b/,                                        prompt: 'Metal handcuffs clicking shut, a short rattle of the chain', dur: 2 },
   { key: 'chain',   label: 'Kette',            re: /\b(kette|ketten)\b.{0,25}\b(rassel\w*|klirr\w*|spann\w*)\b|kettenrasseln/, prompt: 'A heavy metal chain rattling and clinking', dur: 2.5 },
   { key: 'door',    label: 'Tür',              re: /\b(tür|türe)\b.{0,30}\b(öffne\w*|auf|zu|schließ\w*|fällt ins schloss)\b/, prompt: 'A wooden door opening slowly with a soft creak, then closing', dur: 3 },
   { key: 'clothes', label: 'Kleidung',         re: /\b(auszieh\w*|zieh\w* .{0,25}\baus\b|reißverschluss|streif\w* .{0,25}(stoff|kleid|hemd|bluse|hose|slip|bh)|knöpf\w* .{0,15}auf)\b/, prompt: 'Clothes rustling and a zipper being pulled down slowly', dur: 3 },
-  { key: 'glass',   label: 'Gläser',           re: /(anstoß\w*|stoß\w* .{0,25}\ban\b|gläser\w*|\bglas\b|\bprost\b|schenk\w* .{0,15}\bein\b|einschenk\w*)/,          prompt: 'Two wine glasses clinking together, then wine being poured', dur: 3 },
+  { key: 'glass',   label: 'Gläser',           re: /(anstoßen|stoß\w* (\w+ ){0,3}(mit (den |unseren |euren )?gläsern|auf (dich|uns|euch|den abend))|gläser\w*|\bglas\b|\bprost\b|schenk\w* .{0,15}\bein\b|einschenk\w*)/,          prompt: 'Two wine glasses clinking together, then wine being poured', dur: 3 },
   { key: 'window',  label: 'Fenster',          re: /\b(fenster|dach|dachluke|terrassentür)\b.{0,30}\b(öffne\w*|auf|aufgestoßen|aufreiß\w*)\b|öffne\w* .{0,20}\b(fenster|dach)\b/, prompt: 'A large window being opened, then fresh outside air and distant birdsong flowing in', dur: 4 },
   { key: 'birds',   label: 'Vögel',            re: /\b(vögel|vogel|zwitscher\w*|spatzen|amseln|flattern\w*)\b/, prompt: 'A flock of small birds fluttering in through an open window, wings flapping, lively chirping and singing close by', dur: 6 },
-  { key: 'hand',    label: 'Hand',             re: /(\b(hand|hände|händen|finger\w*)\b.{0,40}(umschließ|umfass|reib|streich|pump|gleit|massier|wichs)|\bwichs\w*|runterhol\w*|handjob)/, prompt: 'Rhythmic soft skin rubbing sounds of a hand stroking, slightly wet and intimate', dur: 4 },
+  { key: 'hand',    label: 'Hand',             re: /(\b(hand|hände|händen|finger\w*|faust)\b.{0,40}(umschließ|umfass|pump|wichs)|\bwichs\w*|runterhol\w*|handjob)/, prompt: 'Rhythmic soft skin rubbing sounds of a hand stroking, slightly wet and intimate', dur: 4 },
   { key: 'kiss',    label: 'Kuss',             re: /\b(küss\w*|kuss|knutsch\w*)\b/,                                prompt: 'Soft intimate kissing sounds, lips gently smacking', dur: 3 },
-  { key: 'steps',   label: 'Schritte',         re: /\b(schritte|schreitet|kommt (herein|näher|zu dir)|geht (zu|auf|hinüber)|barfuß über)\b/, prompt: 'Slow footsteps on a wooden floor, then stopping', dur: 3 },
-  { key: 'bed',     label: 'Bett',             re: /\b(bett|matratze|laken)\b/,                                       prompt: 'An old wooden bed creaking rhythmically, mattress springs', dur: 4 },
+  { key: 'steps',   label: 'Schritte',         re: /\b(schritte|schreitet|kommt (herein|näher|zu dir)|geht (hinüber|rüber|zu dir|zum|zur|durch den raum)|barfuß über)\b/, prompt: 'Slow footsteps on a wooden floor, then stopping', dur: 3 },
+  { key: 'bed',     label: 'Bett',             re: /\b(bett|matratze|bettgestell)\b.{0,30}\b(knarr\w*|quietsch\w*|wackel\w*|bebt|ächz\w*|schaukel\w*)|\b(knarr\w*|quietsch\w*|ächz\w*)\b.{0,20}\b(bett|matratze)\b/, prompt: 'An old wooden bed creaking rhythmically, mattress springs', dur: 4 },
   { key: 'slap',    label: 'Klaps',            re: /\b(klaps|klatsch\w*|haut auf den|auf (den|deinen|meinen) (po|hintern))\b/, prompt: 'A single sharp playful slap on bare skin', dur: 1.5 },
   { key: 'skin',    label: 'Körper',           re: /\b(stöß\w*|stoß\w*|reite\w*|haut an haut|rammt?\w*)\b/,          prompt: 'Rhythmic soft skin-on-skin slapping sounds, bodies moving together', dur: 4 },
-  { key: 'wet',     label: 'Nasse Geräusche',  re: /\b(schmatz\w*|glitsch\w*|nass\w*|feucht\w*|gleitgel)\b|(^|\s)öl\b/,       prompt: 'Soft wet squelching sounds, slow and rhythmic', dur: 3 },
-  { key: 'sheets',  label: 'Decke',            re: /\b(decke|bettdecke|kissen)\b/,                                    prompt: 'Bed sheets and a duvet rustling softly', dur: 2.5 },
+  { key: 'wet',     label: 'Nasse Geräusche',  re: /\b(schmatz\w*|glitsch\w*|gleitgel)\b|\b(nass\w*|feucht\w*)\b(?!\s+(vom|von|wie)\s+(regen|tau|gras|schnee))(?!\s+(luft|gras|wiese|haare|straße))|(^|\s)öl\b/,       prompt: 'Soft wet squelching sounds, slow and rhythmic', dur: 3 },
+  { key: 'sheets',  label: 'Decke',            re: /\b(decke|bettdecke|kissen|laken)\b|\b(legt|setzt|lässt|wirft) (sich|dich) .{0,15}\b(aufs|ins|auf das) bett\b/,                                    prompt: 'Bed sheets and a duvet rustling softly', dur: 2.5 },
 ];
 const SFX_COOLDOWN_MS = 60000;
 const SFX_GLOBAL_GAP_MS = 20000;
