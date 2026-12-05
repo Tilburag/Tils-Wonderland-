@@ -3722,8 +3722,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.94';
+const APP_VERSION = '3.95';
 const CHANGELOG = [
+  { v: '3.95', date: '2026-12-05', items: [
+    'Aufgeräumt: Das Spiel „Das Haus" ist entfernt (wurde nicht gespielt). Nachtjagd, Versuchung und Im Takt bleiben.',
+    'Aufgeräumt: In den Einstellungen sind die reinen Verweis-Zeilen „Spielregeln", „Gesunder Umgang" und „Figuren-Konfigurator" weg - die Dinge stehen dort, wo sie hingehören (Einrichtungsblatt, Ich, Figuren).',
+    'Aufgeräumt: Die alte Kopie index-1.html (Version 1.39) ist aus dem Projekt gelöscht.',
+  ] },
   { v: '3.94', date: '2026-12-05', items: [
     '🎯 Das Gerät folgt den Worten: Sagt eine Figur „hoch", „bis zur Spitze", „runter", „zum Schaft", „langsam", „schneller" oder „warte", fährt das Gerät genau bei diesem Wort dorthin bzw. ändert das Tempo. Abschaltbar und zeitlich nachstellbar unter Gerät 1 („Gerät folgt den Worten", „Zeitlicher Abgleich").',
     '🎯 Was die Figur am Gerät ausdrücklich angibt, wird nicht mehr verschoben (vorher landete „zu 850" bei 720 und „ganz runter" in der Mitte). „Langsam" im Text bremst einen zu schnellen Marker. Kleine Schreibfehler der KI („zu 1000", „zuhalten") werden repariert statt verworfen.',
@@ -25433,9 +25438,6 @@ function renderSettingsView() {
     });
     if (settingsSections().some(sec => groupOf(sec) === 'misc')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'set-row'; b.innerHTML = `<span class="set-ic">⋯</span><span class="set-tx"><b>Weitere</b><s>${esc(settingsSections().filter(sec => groupOf(sec) === 'misc').map(sec => sec.querySelector('summary').textContent.trim()).join(' · ').slice(0, 80))}</s></span><span class="set-chev">›</span>`; b.onclick = () => { settingsUi.mode = 'misc'; renderSettingsView(); window.scrollTo(0, 0); }; menu.appendChild(b); }
     const links = [
-      ['🎮', 'Spielregeln', 'stehen jetzt im Einrichtungsblatt vor jedem Gespräch', () => enterLive({ setup: true, focus: document.querySelector('.rules-in-sheet') })],
-      ['⏳', 'Gesunder Umgang', 'unter „Ich"', () => showMe()],
-      ['🧩', 'Figuren-Konfigurator', 'unter „Figuren"', () => showFigures()],
       ['🎛️', 'Bewegungsmuster', 'alle Muster ansehen, testen, Lücken finden', () => openMoves()],
     ].concat(experimentalOn() ? [['🧪', 'Testlabor', 'Versuchsfunktionen testen', () => openLab()]] : []);
     links.forEach(([ic, t, s, go]) => {
@@ -27097,7 +27099,7 @@ GAME_INFO.arcade = { icon: '🌠', title: 'Versuchung', go: () => arChoose() };
 OV_DEFS.push(['arcadeView', () => ar.active, () => { if (ar.over || ar.paused) closeArcade(); else arPause(); }]);
 
 // =====================================================================
-// ============ 🎮 Spiele-Hülle für Nachtjagd, Im Takt, Das Haus ============
+// ============ 🎮 Spiele-Hülle für Nachtjagd und Im Takt ============
 // =====================================================================
 // Alle drei Spiele teilen sich eine Vollbild-Bühne: Leinwand, Kopfzeile,
 // Sprechblase, „Kurz davor" / „Gekommen" unten und ein Blatt für Pause und
@@ -28722,486 +28724,18 @@ function rtEnd(came) {
   };
 }
 
-// =====================================================================
-// ======================= 🏚️ DAS HAUS =======================
-// =====================================================================
-// Ein dunkles Herrenhaus, nur deine Taschenlampe und ein paar Kerzen. Finde
-// drei Schlüssel und schleich zum Ausgang. Im Haus gehen sie umher - jede mit
-// eigenem Blickfeld. Sieht dich eine zu lange, hat sie dich erwischt: dann
-// bist du für 30 Sekunden ihr - das Gerät gehört ihr. Danach lässt sie dich
-// laufen. Rennen ist schneller, aber laut. In Schränken bist du unsichtbar.
-// Jedes Stockwerk wird enger. Es endet, wenn du gekommen bist.
-const HS_MAP = [
-  '######################',
-  '#......#.....W#......#',
-  '#.C....#......#..BB..#',
-  '#......D......D..BB..#',
-  '#..K...#..TT..#...K.C#',
-  '#......#..TT..#......#',
-  '###D#######D######D###',
-  '#....................#',
-  '#..L.....,,,,,....L..#',
-  '#........,,,,,.......#',
-  '#.K......,,,,,.....K.#',
-  '####D######D#####D####',
-  '#.....#.......#......#',
-  '#.bb..#..SSS..#..W...#',
-  '#.....D.......D......#',
-  '#.K...#...C...#..TT..#',
-  '#..C..#.......#..TT.K#',
-  '####D##########D######',
-  '#....................#',
-  '#..L....,,,,,,...L...#',
-  '#.......,,,,,,.......#',
-  '#.W.....,,P,,,.....W.#',
-  '##########EE##########',
-];
-const HS_TS = 44;
-const HS_SOLID = new Set(['#', 'B', 'S', 'T', 'L', 'b', 'C']);
-const HS_LINES = {
-  start: ['Ich weiß, dass du hier bist.', 'Komm raus, komm raus …', 'Versteck dich ruhig. Ich finde dich.'],
-  hear: ['Was war das?', 'Hab ich da was gehört?', 'Bist du das?'],
-  sus: ['Da ist doch wer …', 'Ich seh dich gleich.', 'Bleib, wo du bist.'],
-  caught: ['Hab ich dich. Jetzt gehörst du mir.', 'Erwischt. Halt still.', 'Da bist du ja. Jetzt bezahlst du.'],
-  mid: ['Noch nicht weglaufen.', 'Gefällt dir das?', 'Ich bin noch nicht fertig mit dir.'],
-  release: ['Lauf. Ich zähl bis zehn.', 'Na gut, du darfst gehen … diesmal.', 'Lauf weg. Ich krieg dich wieder.'],
-  key: ['Die Schlüssel nützen dir nichts.', 'Du suchst den Ausgang? Süß.'],
-  open: ['Die Tür ist offen? Dann beeil dich.'],
-  floor: ['Ein Stockwerk tiefer. Wir werden schneller.', 'Du kommst nicht weit.'],
-  edge: ['Atme. Ich warte.', 'Schon so weit? Dann halt still.'],
-};
-const hs = {};
-function hsTile(tx, ty) { return (HS_MAP[ty] || '')[tx] || '#'; }
-function hsSolidAt(x, y) { const ch = hsTile(Math.floor(x / HS_TS), Math.floor(y / HS_TS)); return HS_SOLID.has(ch) || (ch === 'E' && hs.keys < 3); }
-function hsWallAt(x, y) { return hsTile(Math.floor(x / HS_TS), Math.floor(y / HS_TS)) === '#'; }
-function hsCenter(tx, ty) { return { x: (tx + 0.5) * HS_TS, y: (ty + 0.5) * HS_TS }; }
-function hsTiles(ch) { const out = []; HS_MAP.forEach((r, y) => [...r].forEach((c, x) => { if (c === ch) out.push([x, y]); })); return out; }
-
-function hsChoose() {
-  const pool = pickFigures(999).sort((a, b) => latestVersion(a).name.localeCompare(latestVersion(b).name));
-  if (!pool.length) { alert('Keine Figur für das Spiel.'); return; }
-  openFigurePicker({
-    title: '🏚️ Wer wartet im Haus?', hint: 'Bis zu drei. Sie gehen im Dunkeln umher - wer dich erwischt, hat dich 30 Sekunden lang.',
-    items: pool.map(f => figurePickItem(f)), multi: true, max: 3,
-    random: () => pickFigures(Math.min(3, pool.length)).map(f => f.id),
-    onDone: ids => { const fs = ids.map(getFigure).filter(Boolean); if (fs.length) hsStart(fs); },
-  });
-}
-function hsStart(figs) {
-  g3Open({ key: 'house', title: 'Das Haus', figs,
-    init: () => hsInit(figs), step: hsStep, draw: hsDraw, down: hsDown, move: hsMove, up: hsUp, end: hsEnd, edge: hsEdge,
-    resume: () => { if (hs.caught) hsCaughtMotion(true); },
-    resize: () => { hs.dark = null; },
-  });
-  noteSession('house', 'Das Haus mit ' + figs.map(f => g3First(latestVersion(f).name)).join(' & '), figs.map(f => g3First(latestVersion(f).name)));
-}
-async function hsInit(figs) {
-  Object.assign(hs, { figs, imgs: {}, floor: 1, score: 0, caughtN: 0, keysTotal: 0, keys: 0, keyPos: [], joy: null, player: null, enemies: [], caught: null,
-    noiseT: 0, beatT: 0, mapCv: null, dark: null, cam: { x: 0, y: 0 }, floorT: 0, msgT: 0, dust: [], openSaid: false, lastHeard: 0 });
-  figs.forEach(f => g3Img(f).then(im => { hs.imgs[f.id] = im; }));
-  if (g3.meFig) g3Img(g3.meFig).then(im => { hs.meImg = im; });
-  for (let i = 0; i < 70; i++) hs.dust.push({ x: Math.random() * HS_MAP[0].length * HS_TS, y: Math.random() * HS_MAP.length * HS_TS, p: Math.random() * 6, s: Math.random() });
-  hsPrerender();
-  hsSetupFloor();
-  setTimeout(() => g3Say(latestVersion(figs[0]).name, g3Pick(HS_LINES.start), { force: true }), 900);
-}
-function hsSetupFloor() {
-  const P = hsTiles('P')[0];
-  hs.player = Object.assign(hsCenter(P[0], P[1]), { a: -Math.PI / 2, hidden: false, sprint: false, step: 0 });
-  hs.keys = 0; hs.openSaid = false;
-  hs.keyPos = hsTiles('K').sort(() => Math.random() - 0.5).slice(0, 3).map(([x, y]) => Object.assign(hsCenter(x, y), { got: false, p: Math.random() * 6 }));
-  // Wer patrouilliert: erst zwei, ab Stockwerk 2 alle - und schneller
-  const n = hs.floor === 1 ? Math.min(2, hs.figs.length) : Math.min(3, Math.max(hs.figs.length, Math.min(3, hs.floor)));
-  const starts = [[3, 2], [18, 3], [11, 9], [3, 14], [17, 13], [18, 19]].sort(() => Math.random() - 0.5);
-  hs.enemies = [];
-  for (let i = 0; i < n; i++) {
-    const f = hs.figs[i % hs.figs.length];
-    const s = starts[i];
-    hs.enemies.push(Object.assign(hsCenter(s[0], s[1]), { f, name: latestVersion(f).name, a: 0, baseA: Math.random() * 6, path: [], wait: g3Rand(0.5, 2), sus: 0, state: 'patrol', stun: 0, look: Math.random() * 6, said: 0 }));
-  }
-  hs.floorT = 0;
-  g3Toast(hs.floor === 1 ? 'Finde drei Schlüssel 🗝️' : `Stockwerk ${hs.floor}`, 1800);
-}
-// ---------- Statische Karte einmal vorzeichnen ----------
-function hsPrerender() {
-  const cols = HS_MAP[0].length, rows = HS_MAP.length, T = HS_TS;
-  const cv = document.createElement('canvas'); cv.width = cols * T; cv.height = rows * T;
-  const c = cv.getContext('2d');
-  const rnd = (x, y, k) => (g3Hash(x + ',' + y + ',' + k) % 1000) / 1000;
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const ch = HS_MAP[y][x], X = x * T, Y = y * T;
-    // Boden: Dielen
-    const tone = 52 + Math.floor(rnd(x, y, 0) * 14);
-    c.fillStyle = `rgb(${tone + 14},${tone - 6},${tone - 22})`; c.fillRect(X, Y, T, T);
-    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1;
-    for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(X, Y + i * T / 4); c.lineTo(X + T, Y + i * T / 4); c.stroke(); }
-    const off = Math.floor(rnd(x, y, 1) * T);
-    for (let i = 0; i < 4; i++) { c.beginPath(); const xx = X + ((off + i * 17) % T); c.moveTo(xx, Y + i * T / 4); c.lineTo(xx, Y + (i + 1) * T / 4); c.stroke(); }
-    if (ch === ',') { // Teppich
-      c.fillStyle = '#5a1424'; c.fillRect(X, Y, T, T);
-      c.strokeStyle = 'rgba(230,180,90,0.35)'; c.lineWidth = 1.5;
-      c.beginPath(); c.moveTo(X + T / 2, Y + 6); c.lineTo(X + T - 6, Y + T / 2); c.lineTo(X + T / 2, Y + T - 6); c.lineTo(X + 6, Y + T / 2); c.closePath(); c.stroke();
-    }
-    if (ch === '#') {
-      c.fillStyle = '#1b1218'; c.fillRect(X, Y, T, T);
-      c.fillStyle = '#2b1d26'; c.fillRect(X, Y, T, T * 0.72);
-      c.fillStyle = 'rgba(255,230,200,0.06)'; c.fillRect(X, Y, T, 3);
-      // Tapetenmuster
-      c.fillStyle = 'rgba(200,150,170,0.06)'; for (let i = 0; i < 3; i++) c.fillRect(X + 6 + i * 14, Y + 6, 2, T * 0.6);
-    }
-  }
-  // Möbel (über die Kacheln, damit sie zusammenhängen)
-  const shadow = (x, y, w, h) => { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x + 4, y + 5, w, h); };
-  const groups = (ch) => { const seen = new Set(); const out = []; hsTiles(ch).forEach(([x, y]) => { const k = x + ',' + y; if (seen.has(k)) return; let w = 1, h = 1; while (HS_MAP[y][x + w] === ch) w++; while ((HS_MAP[y + h] || '')[x] === ch) h++; for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) seen.add((x + i) + ',' + (y + j)); out.push({ x: x * T, y: y * T, w: w * T, h: h * T }); }); return out; };
-  groups('B').forEach(r => { shadow(r.x + 3, r.y + 3, r.w - 6, r.h - 6); c.fillStyle = '#3a2418'; g3RR(c, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 6); c.fill(); c.fillStyle = '#7a1c34'; g3RR(c, r.x + 7, r.y + r.h * 0.32, r.w - 14, r.h * 0.62, 6); c.fill(); c.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < 4; i++) c.fillRect(r.x + 7, r.y + r.h * 0.32 + 8 + i * 14, r.w - 14, 2); c.fillStyle = '#e8dcd2'; g3RR(c, r.x + 10, r.y + 9, r.w / 2 - 14, r.h * 0.18, 6); c.fill(); g3RR(c, r.x + r.w / 2 + 4, r.y + 9, r.w / 2 - 14, r.h * 0.18, 6); c.fill(); });
-  groups('S').forEach(r => { shadow(r.x + 2, r.y + 6, r.w - 4, r.h - 10); c.fillStyle = '#2a3a5a'; g3RR(c, r.x + 2, r.y + 6, r.w - 4, r.h - 10, 10); c.fill(); c.fillStyle = '#3a4e78'; for (let i = 0; i < 3; i++) { g3RR(c, r.x + 8 + i * (r.w - 16) / 3, r.y + 14, (r.w - 16) / 3 - 4, r.h - 26, 6); c.fill(); } });
-  groups('T').forEach(r => { shadow(r.x + 6, r.y + 6, r.w - 12, r.h - 12); c.fillStyle = '#4a2c16'; g3RR(c, r.x + 6, r.y + 6, r.w - 12, r.h - 12, 4); c.fill(); c.fillStyle = 'rgba(240,230,210,0.85)'; g3RR(c, r.x + 12, r.y + 12, r.w - 24, r.h - 24, 3); c.fill(); c.fillStyle = '#8a1a2a'; c.beginPath(); c.arc(r.x + r.w / 2, r.y + r.h / 2, 7, 0, Math.PI * 2); c.fill(); });
-  groups('b').forEach(r => { shadow(r.x + 4, r.y + 6, r.w - 8, r.h - 12); c.fillStyle = '#d8d4dc'; g3RR(c, r.x + 4, r.y + 6, r.w - 8, r.h - 12, 16); c.fill(); c.fillStyle = '#6a8ab0'; g3RR(c, r.x + 10, r.y + 12, r.w - 20, r.h - 24, 12); c.fill(); });
-  groups('L').forEach(r => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; c.fillStyle = '#4a2a1a'; c.beginPath(); c.arc(cx, cy, 12, 0, Math.PI * 2); c.fill(); for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; c.fillStyle = i % 2 ? '#1f5a2a' : '#2d7a3a'; c.beginPath(); c.ellipse(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10, 11, 5, a, 0, Math.PI * 2); c.fill(); } });
-  groups('W').forEach(r => { shadow(r.x + 4, r.y + 2, r.w - 8, r.h - 6); c.fillStyle = '#3a2416'; g3RR(c, r.x + 4, r.y + 2, r.w - 8, r.h - 6, 3); c.fill(); c.strokeStyle = '#1a0e08'; c.lineWidth = 2; c.beginPath(); c.moveTo(r.x + r.w / 2, r.y + 4); c.lineTo(r.x + r.w / 2, r.y + r.h - 6); c.stroke(); c.fillStyle = '#c9a040'; c.fillRect(r.x + r.w / 2 - 5, r.y + r.h / 2 - 2, 2, 6); c.fillRect(r.x + r.w / 2 + 3, r.y + r.h / 2 - 2, 2, 6); });
-  hsTiles('C').forEach(([x, y]) => { const X = x * T + T / 2, Y = y * T + T / 2; c.fillStyle = '#2a1a10'; c.beginPath(); c.arc(X, Y, 10, 0, Math.PI * 2); c.fill(); c.fillStyle = '#efe2c8'; c.beginPath(); c.arc(X, Y, 5, 0, Math.PI * 2); c.fill(); });
-  hsTiles('D').forEach(([x, y]) => { c.fillStyle = 'rgba(30,18,10,0.5)'; c.fillRect(x * T + 4, y * T + 4, T - 8, T - 8); });
-  hs.mapCv = cv;
-}
-
-// ---------- Eingabe: Joystick ----------
-function hsDown(x, y, e) { hs.joy = { id: e.pointerId, ox: x, oy: y, x, y }; }
-function hsMove(x, y, e) { if (hs.joy && hs.joy.id === e.pointerId) { hs.joy.x = x; hs.joy.y = y; } }
-function hsUp(x, y, e) { if (hs.joy && hs.joy.id === e.pointerId) hs.joy = null; }
-
-// ---------- Sichtlinie und Wege ----------
-function hsLos(x1, y1, x2, y2) {
-  const d = Math.hypot(x2 - x1, y2 - y1); const n = Math.ceil(d / 10);
-  for (let i = 1; i < n; i++) { const k = i / n; if (hsWallAt(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k)) return false; }
-  return true;
-}
-function hsPath(fx, fy, tx, ty) {
-  const W = HS_MAP[0].length, H = HS_MAP.length;
-  const s = [Math.floor(fx / HS_TS), Math.floor(fy / HS_TS)], g = [Math.floor(tx / HS_TS), Math.floor(ty / HS_TS)];
-  const key = (x, y) => y * W + x; const prev = new Map([[key(s[0], s[1]), -1]]); const q = [s];
-  while (q.length) {
-    const [x, y] = q.shift(); if (x === g[0] && y === g[1]) break;
-    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) return; const ch = HS_MAP[ny][nx]; if (HS_SOLID.has(ch) || ch === 'E' || ch === 'W') return; const k = key(nx, ny); if (prev.has(k)) return; prev.set(k, key(x, y)); q.push([nx, ny]); });
-  }
-  const out = []; let k = key(g[0], g[1]); if (!prev.has(k)) return [];
-  while (k !== -1) { out.unshift(hsCenter(k % W, Math.floor(k / W))); k = prev.get(k); }
-  return out.slice(1);
-}
-function hsRandomTarget() {
-  const W = HS_MAP[0].length, H = HS_MAP.length;
-  for (let i = 0; i < 40; i++) { const x = Math.floor(Math.random() * W), y = Math.floor(Math.random() * H); const ch = HS_MAP[y][x]; if (ch === '.' || ch === ',' || ch === 'K' || ch === 'D') return hsCenter(x, y); }
-  return hsCenter(10, 7);
-}
-
-// ---------- Schleife ----------
-function hsStep(dt) {
-  hs.floorT += dt;
-  const p = hs.player;
-  if (hs.caught) { hsCaughtStep(dt); hsCam(dt); return; }
-  // Bewegung
-  let mx = 0, my = 0, mag = 0;
-  if (hs.joy) { const dx = hs.joy.x - hs.joy.ox, dy = hs.joy.y - hs.joy.oy; const d = Math.hypot(dx, dy); if (d > 8) { mag = Math.min(1, d / 60); mx = dx / d; my = dy / d; } }
-  p.sprint = mag > 0.9;
-  const speed = (p.sprint ? 175 : 95) * mag;
-  if (mag > 0) {
-    p.a = Math.atan2(my, mx);
-    const r = 12;
-    const nx = p.x + mx * speed * dt; if (![[-r, -r], [r, -r], [-r, r], [r, r]].some(([ox, oy]) => hsSolidAt(nx + ox, p.y + oy))) p.x = nx;
-    const ny = p.y + my * speed * dt; if (![[-r, -r], [r, -r], [-r, r], [r, r]].some(([ox, oy]) => hsSolidAt(p.x + ox, ny + oy))) p.y = ny;
-    p.step += dt * speed / 30;
-  }
-  const tile = hsTile(Math.floor(p.x / HS_TS), Math.floor(p.y / HS_TS));
-  p.hidden = tile === 'W';
-  // Lärm beim Rennen
-  if (p.sprint && mag > 0) {
-    hs.noiseT -= dt;
-    if (hs.noiseT <= 0) {
-      hs.noiseT = 0.45; g3Ring(0, 0, 'rgba(255,220,180,0.7)', { r0: 10, vr: 260, life: 0.55, w: 2 }); g3.rings[g3.rings.length - 1].world = { x: p.x, y: p.y };
-      hs.enemies.forEach(e => { if (e.stun <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 190 && e.state !== 'chase') { e.state = 'investigate'; e.path = hsPath(e.x, e.y, p.x, p.y); e.wait = 0; if (g3.t - hs.lastHeard > 6) { hs.lastHeard = g3.t; g3Say(e.name, g3Pick(HS_LINES.hear), { gap: 4 }); } } });
-    }
-  }
-  // Schlüssel
-  hs.keyPos.forEach(k => { if (!k.got && Math.hypot(k.x - p.x, k.y - p.y) < 24) { k.got = true; hs.keys++; hs.keysTotal++; hs.score += 150; g3Sfx.key(); g3Toast(`🗝️ ${hs.keys}/3`, 1200); hsBurstWorld(k.x, k.y, ['#ffe066', '#fff'], 30); if (hs.keys === 3) { g3Toast('Der Ausgang ist offen! ⬇', 2000); if (!hs.openSaid) { hs.openSaid = true; g3Say(hs.enemies[0] && hs.enemies[0].name, g3Pick(HS_LINES.open), { force: true }); } } else if (Math.random() < 0.4) g3Say(hs.enemies[0] && hs.enemies[0].name, g3Pick(HS_LINES.key), { gap: 6 }); } });
-  // Ausgang
-  if (hs.keys >= 3 && tile === 'E') { hsEscape(); return; }
-  // Sie
-  let maxSus = 0;
-  hs.enemies.forEach(e => {
-    if (e.stun > 0) { e.stun -= dt; e.a += dt * 0.4; return; }
-    const lvl = hs.floor;
-    const sp = (e.state === 'chase' ? 112 : e.state === 'investigate' ? 96 : 62) + lvl * 7;
-    if (e.wait > 0) { e.wait -= dt; e.look += dt; e.a = e.baseA + Math.sin(e.look * 1.4) * 1.1; }
-    else {
-      if (!e.path.length) {
-        if (e.state === 'investigate') { e.state = 'patrol'; e.wait = 2.2; e.baseA = e.a; }
-        else { e.path = hsPath(e.x, e.y, ...Object.values(hsRandomTarget())); if (!e.path.length) e.wait = 1; }
-      }
-      const n = e.path[0];
-      if (n) {
-        const dx = n.x - e.x, dy = n.y - e.y, d = Math.hypot(dx, dy);
-        if (d < 4) { e.path.shift(); if (!e.path.length && e.state === 'patrol') { e.wait = g3Rand(1, 2.6); e.baseA = e.a; } }
-        else { e.x += dx / d * Math.min(d, sp * dt); e.y += dy / d * Math.min(d, sp * dt); const ta = Math.atan2(dy, dx); let da = ((ta - e.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; e.a += da * Math.min(1, dt * 7); e.baseA = e.a; }
-      }
-    }
-    // Sieht sie mich?
-    const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
-    const range = 210 + lvl * 10, half = 0.62;
-    let da = Math.abs(((Math.atan2(dy, dx) - e.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const sees = !p.hidden && ((d < range && da < half && hsLos(e.x, e.y, p.x, p.y)) || d < 34);
-    if (sees) {
-      e.sus += dt * (0.7 + 1.9 * (1 - d / range)) * (p.sprint ? 1.4 : 1) * (1 + lvl * 0.08);
-      if (e.sus > 0.45 && e.state !== 'chase') { e.state = 'chase'; if (g3.t - (e.said || 0) > 6) { e.said = g3.t; g3Say(e.name, g3Pick(HS_LINES.sus), { gap: 3 }); } }
-      if (e.state === 'chase') { e.path = [{ x: p.x, y: p.y }]; }
-    } else {
-      e.sus = Math.max(0, e.sus - dt * 0.35);
-      if (e.state === 'chase' && e.sus < 0.2) { e.state = 'investigate'; e.path = hsPath(e.x, e.y, p.x, p.y).slice(0, 6); }
-    }
-    if (e.sus >= 1) { hsCaught(e); }
-    maxSus = Math.max(maxSus, e.sus);
-  });
-  // Herzschlag, wenn es eng wird
-  hs.beatT -= dt;
-  if (maxSus > 0.25 && hs.beatT <= 0) { hs.beatT = 0.75 - maxSus * 0.35; g3Tone(58, 0.18, { type: 'sine', vol: 0.25 + maxSus * 0.25 }); }
-  hs.maxSus = maxSus;
-  hs.score += dt * 2;
-  hsCam(dt);
-  g3Hud(`🗝️ ${hs.keys}/3 · ${Math.round(hs.score).toLocaleString('de-DE')}`, `Stockwerk ${hs.floor} · ${hs.caughtN}× erwischt${p.hidden ? ' · 🚪 versteckt' : p.sprint ? ' · 🏃 laut' : ''}${g3HrText()}`);
-}
-function hsCam(dt) {
-  const p = hs.player; const W = g3.W, H = g3.H;
-  const mw = HS_MAP[0].length * HS_TS, mh = HS_MAP.length * HS_TS;
-  const tx = g3Clamp(p.x - W / 2, -40, mw - W + 40), ty = g3Clamp(p.y - H * 0.48, -80, mh - H + 120);
-  hs.cam.x += (tx - hs.cam.x) * Math.min(1, dt * 6); hs.cam.y += (ty - hs.cam.y) * Math.min(1, dt * 6);
-}
-function hsBurstWorld(x, y, col, n) { g3Burst(x - hs.cam.x, y - hs.cam.y, col, n, { max: 220 }); }
-
-// ---------- Erwischt ----------
-function hsCaught(e) {
-  if (hs.caught) return;
-  hs.caughtN++;
-  hs.score = Math.max(0, hs.score - 120);
-  hs.caught = { e, t: 0, dur: 30, phase: -1, said: false };
-  hs.joy = null;
-  g3Sfx.alarm(); g3.flash = 1; g3.flashCol = '255,30,90'; g3.shake = 0.8;
-  try { navigator.vibrate && navigator.vibrate([60, 40, 120]); } catch (x) {}
-  g3Say(e.name, g3Pick(HS_LINES.caught), { force: true, level: 1 });
-  try { logEvent('msg', { role: 'system', text: `Das Haus: von ${g3First(e.name)} erwischt (Stockwerk ${hs.floor}).` }); } catch (x) {}
-  hsCaughtMotion(true);
-}
-function hsCaughtMotion(force) {
-  const C = hs.caught; if (!C) return;
-  const ph = Math.min(2, Math.floor(C.t / 10));
-  if (!force && ph === C.phase) return;
-  C.phase = ph;
-  const L = hs.floor;
-  const reqs = [
-    { low: 200, high: 900, bpm: Math.min(140, 55 + L * 8), texture: 'smooth' },
-    { low: 80, high: 970, bpm: Math.min(185, 95 + L * 9), texture: g3Pick(['pulse', 'smooth']) },
-    { low: 30, high: 990, bpm: Math.min(225, 135 + L * 10), texture: g3Pick(['accel', 'smooth', 'tremor']) },
-  ];
-  const rest = Math.max(0.5, (ph + 1) * 10 - C.t);
-  g3Move(reqs[ph], rest * 1000, `${g3First(C.e.name)} hat dich (Phase ${ph + 1})`);
-  if (ph === 1 && !C.said) { C.said = true; g3Say(C.e.name, g3Pick(HS_LINES.mid), { force: true, level: 2 }); }
-}
-function hsCaughtStep(dt) {
-  const C = hs.caught;
-  C.t += dt;
-  hsCaughtMotion(false);
-  if (g3.edgeUntil && g3.edgeUntil <= Date.now()) { g3.edgeUntil = 0; hsCaughtMotion(true); }
-  if (Math.random() < dt * 16) g3Burst(g3Rand(0, g3.W), g3Rand(g3.H * 0.15, g3.H * 0.8), ['#ff4f7a', '#ff9ec0'], 1, { max: 70, heart: true, grav: -30 });
-  g3Hud(`Erwischt · ${Math.ceil(C.dur - C.t)} s`, `${g3First(C.e.name)} lässt dich noch nicht gehen${g3HrText()}`);
-  if (C.t >= C.dur) {
-    g3Stop();
-    g3Say(C.e.name, g3Pick(HS_LINES.release), { force: true });
-    C.e.stun = 6; C.e.sus = 0; C.e.state = 'patrol'; C.e.path = [];
-    hs.enemies.forEach(o => { o.sus = 0; if (o.state === 'chase') { o.state = 'patrol'; o.path = []; } });
-    // Ein Stück weg von ihr: zurück zum Eingang
-    const P = hsTiles('P')[0]; Object.assign(hs.player, hsCenter(P[0], P[1]));
-    hs.caught = null;
-    g3Toast('Lauf!', 1200);
-  }
-}
-function hsEscape() {
-  const bonus = Math.max(0, 600 - Math.round(hs.floorT * 3)) + 800 - hs.caughtN * 50;
-  hs.score += Math.max(300, bonus);
-  g3Sfx.win();
-  g3.flash = 0.8; g3.flashCol = '120,255,170';
-  hs.floor++;
-  try { logEvent('msg', { role: 'system', text: `Das Haus: Stockwerk ${hs.floor - 1} entkommen.` }); } catch (x) {}
-  hsSetupFloor();
-  if (hs.enemies[0]) setTimeout(() => g3Say(hs.enemies[0].name, g3Pick(HS_LINES.floor), { force: true }), 900);
-}
-function hsEdge() {
-  if (hs.caught) g3Say(hs.caught.e.name, g3Pick(HS_LINES.edge), { force: true });
-}
-
-// ---------- Zeichnen ----------
-function hsDraw(c, W, H) {
-  const t = g3.t, cam = hs.cam, p = hs.player;
-  if (!p) return;
-  c.fillStyle = '#050307'; c.fillRect(-10, -10, W + 20, H + 20);
-  c.save(); c.translate(-Math.round(cam.x), -Math.round(cam.y));
-  if (hs.mapCv) c.drawImage(hs.mapCv, 0, 0);
-  // Ausgang
-  hsTiles('E').forEach(([x, y]) => { const open = hs.keys >= 3; c.fillStyle = open ? `rgba(90,255,160,${0.35 + 0.25 * Math.sin(t * 4)})` : '#3a0a14'; c.fillRect(x * HS_TS + 2, y * HS_TS + 4, HS_TS - 4, HS_TS - 8); c.font = '18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; if (x === hsTiles('E')[0][0]) c.fillText(open ? '🚪' : '🔒', (x + 1) * HS_TS, y * HS_TS + HS_TS / 2); });
-  // Schlüssel
-  hs.keyPos.forEach(k => { if (k.got) return; const b = Math.sin(t * 3 + k.p) * 3; c.save(); c.shadowColor = '#ffe066'; c.shadowBlur = 18; c.font = '22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🗝️', k.x, k.y + b); c.restore(); });
-  // Kerzenflammen
-  hsTiles('C').forEach(([x, y], i) => { const X = x * HS_TS + HS_TS / 2, Y = y * HS_TS + HS_TS / 2; const fl = 0.8 + 0.2 * Math.sin(t * 13 + i * 2) * Math.sin(t * 7 + i); c.fillStyle = '#ffd36b'; c.beginPath(); c.ellipse(X, Y - 3, 3 * fl, 6 * fl, 0, 0, Math.PI * 2); c.fill(); });
-  c.restore();
-  // Dunkelheit mit Lichtern
-  hsDarkness(c, W, H);
-  c.save(); c.translate(-Math.round(cam.x), -Math.round(cam.y));
-  // Blickfelder
-  hs.enemies.forEach(e => {
-    if (e.stun > 0) return;
-    const range = 210 + hs.floor * 10, half = 0.62;
-    const col = e.state === 'chase' ? '255,40,80' : e.state === 'investigate' ? '255,170,60' : '255,120,180';
-    const g = c.createRadialGradient(e.x, e.y, 10, e.x, e.y, range);
-    g.addColorStop(0, `rgba(${col},0.22)`); g.addColorStop(1, `rgba(${col},0)`);
-    c.fillStyle = g;
-    // Kegel an Wänden abschneiden
-    c.beginPath(); c.moveTo(e.x, e.y);
-    const N = 22;
-    for (let i = 0; i <= N; i++) {
-      const a = e.a - half + (2 * half) * i / N;
-      let r = range; for (let s = 12; s < range; s += 12) { if (hsWallAt(e.x + Math.cos(a) * s, e.y + Math.sin(a) * s)) { r = s; break; } }
-      c.lineTo(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r);
-    }
-    c.closePath(); c.fill();
-  });
-  // Sie (immer sichtbar durch ihr eigenes Leuchten)
-  hs.enemies.forEach(e => {
-    const R = 17;
-    c.save();
-    c.shadowColor = e.state === 'chase' ? '#ff2d55' : '#ff7ad9'; c.shadowBlur = 22;
-    c.beginPath(); c.arc(e.x, e.y, R + 3, 0, Math.PI * 2); c.fillStyle = e.state === 'chase' ? '#ff2d55' : '#ff7ad9'; c.fill();
-    c.restore();
-    g3DrawPortrait(c, hs.imgs[e.f.id], e.x - R, e.y - R, 2 * R, 2 * R, { round: true, letter: e.name, tint: e.stun > 0 ? 'rgba(80,80,140,0.5)' : null });
-    // Blickrichtung
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(e.x + Math.cos(e.a) * (R + 7), e.y + Math.sin(e.a) * (R + 7), 3, 0, Math.PI * 2); c.fill();
-    if (e.sus > 0.05 || e.stun > 0) {
-      c.font = '800 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillStyle = e.stun > 0 ? '#9fb8ff' : e.sus > 0.45 ? '#ff2d55' : '#ffd24d';
-      c.fillText(e.stun > 0 ? '💤' : e.sus > 0.45 ? '!' : '?', e.x, e.y - R - 14);
-      if (e.stun <= 0) { c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(e.x - 18, e.y - R - 6, 36, 4); c.fillStyle = '#ff2d55'; c.fillRect(e.x - 18, e.y - R - 6, 36 * Math.min(1, e.sus), 4); }
-    }
-  });
-  // Du
-  if (!hs.caught) {
-    const bob = Math.sin(p.step * 2) * 1.5;
-    c.save(); c.globalAlpha = p.hidden ? 0.45 : 1;
-    c.shadowColor = '#7fe8ff'; c.shadowBlur = 14;
-    c.beginPath(); c.arc(p.x, p.y + bob, 15, 0, Math.PI * 2); c.fillStyle = '#7fe8ff'; c.fill();
-    c.restore();
-    c.save(); c.globalAlpha = p.hidden ? 0.45 : 1;
-    g3DrawPortrait(c, hs.meImg, p.x - 13, p.y - 13 + bob, 26, 26, { round: true, letter: g3.me || 'I' });
-    c.restore();
-  }
-  // Lärmringe in Weltkoordinaten
-  g3.rings.forEach(r => { if (r.world) { r.x = r.world.x - cam.x; r.y = r.world.y - cam.y; } });
-  c.restore();
-  // Staub im Licht
-  c.save(); c.globalCompositeOperation = 'lighter';
-  hs.dust.forEach(d => { const x = d.x - cam.x + Math.sin(t * 0.3 + d.p) * 12, y = d.y - cam.y + Math.cos(t * 0.25 + d.p) * 12; if (x < 0 || y < 0 || x > W || y > H) return; if (Math.hypot(x - (p.x - cam.x), y - (p.y - cam.y)) > 220) return; c.globalAlpha = 0.25 + 0.25 * Math.sin(t * 2 + d.p); c.fillStyle = '#ffe9c8'; c.fillRect(x, y, 1.6, 1.6); });
-  c.restore();
-  // Spannung am Rand
-  if (hs.maxSus > 0.05 && !hs.caught) { const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7); v.addColorStop(0, 'rgba(255,0,60,0)'); v.addColorStop(1, `rgba(255,0,60,${hs.maxSus * 0.4})`); c.fillStyle = v; c.fillRect(0, 0, W, H); }
-  // Joystick
-  if (hs.joy && !hs.caught) {
-    const j = hs.joy; const dx = j.x - j.ox, dy = j.y - j.oy, d = Math.hypot(dx, dy), k = d > 60 ? 60 / d : 1;
-    c.save(); c.globalAlpha = 0.5; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(j.ox, j.oy, 60, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = p.sprint ? '#ffb34f' : '#fff'; c.beginPath(); c.arc(j.ox + dx * k, j.oy + dy * k, 24, 0, Math.PI * 2); c.fill(); c.restore();
-  } else if (!hs.caught && hs.floorT < 6) {
-    c.font = '13px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,0.7)';
-    c.fillText('Finger auflegen und ziehen · ganz ausziehen = rennen (laut)', W / 2, H - 92);
-  }
-  // Mini-Karte
-  hsMinimap(c, W, H);
-  if (hs.caught) hsDrawCaught(c, W, H, t);
-}
-function hsDarkness(c, W, H) {
-  if (!hs.dark || hs.dark.width !== Math.round(W) || hs.dark.height !== Math.round(H)) { hs.dark = document.createElement('canvas'); hs.dark.width = Math.round(W); hs.dark.height = Math.round(H); }
-  const d = hs.dark.getContext('2d'), cam = hs.cam, p = hs.player, t = g3.t;
-  d.globalCompositeOperation = 'source-over';
-  d.clearRect(0, 0, W, H);
-  d.fillStyle = 'rgba(2,1,6,0.95)'; d.fillRect(0, 0, W, H);
-  d.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r, a) => { const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.55})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, Math.PI * 2); d.fill(); };
-  const px = p.x - cam.x, py = p.y - cam.y;
-  hole(px, py, 115, 0.95);
-  // Taschenlampe
-  if (!hs.caught) {
-    const r = 270, half = 0.5;
-    const g = d.createRadialGradient(px, py, 10, px, py, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.7, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    d.fillStyle = g; d.beginPath(); d.moveTo(px, py);
-    for (let i = 0; i <= 18; i++) { const a = p.a - half + 2 * half * i / 18; let rr = r; for (let s = 14; s < r; s += 14) { if (hsWallAt(p.x + Math.cos(a) * s, p.y + Math.sin(a) * s)) { rr = s + 10; break; } } d.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr); }
-    d.closePath(); d.fill();
-  }
-  hsTiles('C').forEach(([x, y], i) => { const fl = 0.9 + 0.1 * Math.sin(t * 11 + i * 3); hole((x + 0.5) * HS_TS - cam.x, (y + 0.5) * HS_TS - cam.y, 150 * fl, 0.85); });
-  hs.enemies.forEach(e => hole(e.x - cam.x, e.y - cam.y, 70, 0.6));
-  if (hs.keys >= 3) hsTiles('E').forEach(([x, y]) => hole((x + 0.5) * HS_TS - cam.x, (y + 0.5) * HS_TS - cam.y, 110, 0.8));
-  c.drawImage(hs.dark, 0, 0, W, H);
-  // Warme Kerzenfarbe obendrauf
-  c.save(); c.globalCompositeOperation = 'lighter';
-  hsTiles('C').forEach(([x, y], i) => { const X = (x + 0.5) * HS_TS - cam.x, Y = (y + 0.5) * HS_TS - cam.y; if (X < -160 || Y < -160 || X > W + 160 || Y > H + 160) return; const g = c.createRadialGradient(X, Y, 2, X, Y, 140); g.addColorStop(0, 'rgba(255,170,70,0.22)'); g.addColorStop(1, 'rgba(255,170,70,0)'); c.fillStyle = g; c.beginPath(); c.arc(X, Y, 140, 0, Math.PI * 2); c.fill(); });
-  c.restore();
-}
-function hsMinimap(c, W, H) {
-  const s = 4, mw = HS_MAP[0].length * s, mh = HS_MAP.length * s, x0 = W - mw - 12, y0 = 64;
-  c.save(); c.globalAlpha = 0.75;
-  c.fillStyle = 'rgba(0,0,0,0.55)'; g3RR(c, x0 - 4, y0 - 4, mw + 8, mh + 8, 6); c.fill();
-  HS_MAP.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') { c.fillStyle = '#4a3a44'; c.fillRect(x0 + x * s, y0 + y * s, s, s); } }));
-  hs.keyPos.forEach(k => { if (!k.got) { c.fillStyle = '#ffe066'; c.fillRect(x0 + k.x / HS_TS * s - 1.5, y0 + k.y / HS_TS * s - 1.5, 3, 3); } });
-  hsTiles('E').forEach(([x, y]) => { c.fillStyle = hs.keys >= 3 ? '#5dff9a' : '#a03040'; c.fillRect(x0 + x * s, y0 + y * s, s, s); });
-  c.fillStyle = '#7fe8ff'; c.beginPath(); c.arc(x0 + hs.player.x / HS_TS * s, y0 + hs.player.y / HS_TS * s, 2.5, 0, Math.PI * 2); c.fill();
-  c.restore();
-}
-function hsDrawCaught(c, W, H, t) {
-  const C = hs.caught, e = C.e;
-  const k = Math.min(1, C.t / 0.6);
-  c.fillStyle = `rgba(20,0,10,${0.75 * k})`; c.fillRect(0, 0, W, H);
-  const pw = Math.min(W * 0.66, 280) * (0.8 + 0.2 * k) * (1 + Math.sin(t * 6) * 0.015 * (C.phase + 1)), ph = pw * 1.3;
-  const x = (W - pw) / 2, y = H * 0.16;
-  c.save(); c.globalAlpha = k; c.shadowColor = '#ff2d55'; c.shadowBlur = 40 + Math.sin(t * 6) * 15;
-  g3RR(c, x - 4, y - 4, pw + 8, ph + 8, 20); c.fillStyle = '#ff2d55'; c.fill(); c.restore();
-  c.save(); c.globalAlpha = k; g3DrawPortrait(c, hs.imgs[e.f.id], x, y, pw, ph, { radius: 16, letter: e.name }); c.restore();
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = '700 22px sans-serif'; c.fillStyle = '#fff'; c.fillText(`${g3First(e.name)} hat dich erwischt`, W / 2, y + ph + 34);
-  // Countdown-Ring
-  const cx = W / 2, cy = y + ph + 92, r = 30, frac = 1 - C.t / C.dur;
-  c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,0.15)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
-  c.strokeStyle = '#ff4f7a'; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); c.stroke();
-  c.font = '800 20px sans-serif'; c.fillStyle = '#fff'; c.fillText(Math.ceil(C.dur - C.t), cx, cy + 1);
-  c.font = '13px sans-serif'; c.fillStyle = '#ffc9d6'; c.fillText(['Sie fängt langsam an …', 'Sie wird schneller …', 'Sie gibt alles …'][Math.max(0, C.phase)], W / 2, cy + 50);
-}
-function hsEnd(came) {
-  const entry = { score: Math.round(hs.score), name: hs.figs.map(f => g3First(latestVersion(f).name)).join(' & '), floor: hs.floor, caught: hs.caughtN, keys: hs.keysTotal, t: Date.now() };
-  const S = g3Save('companion_house', entry);
-  if (hs.caught) g3Say(hs.caught.e.name, 'Da bist du ja gekommen … in meinen Händen.', { force: true });
-  return {
-    label: entry.score > S.best ? '✨ Neuer Rekord' : came ? 'Gekommen' : 'Beendet',
-    big: entry.score.toLocaleString('de-DE'),
-    sub: `${hs.floor - 1} Stockwerk${hs.floor - 1 === 1 ? '' : 'e'} entkommen · ${hs.keysTotal} Schlüssel · ${hs.caughtN}× erwischt`,
-    html: g3Bestlist(S.list, x => `${esc(x.name)} · ${x.floor - 1}↓ · ${x.caught}×`, entry),
-    again: () => hsStart(hs.figs), againLabel: 'Nochmal ins Haus',
-  };
-}
-
-// ---------- Die drei neuen Spiele in „Spielen" einhängen ----------
+// ---------- Die Arcade-Spiele in „Spielen" einhängen ----------
 GAME_INFO.hunt = { icon: '🗺️', title: 'Nachtjagd', go: () => njChoose() };
 GAME_INFO.rhythm = { icon: '🎵', title: 'Im Takt', go: () => rtChoose() };
-GAME_INFO.house = { icon: '🏚️', title: 'Das Haus', go: () => hsChoose() };
 {
   PLAY_GROUPS.forEach(g => { g[1] = g[1].filter(k => k !== 'arcade'); });
   const i = PLAY_GROUPS.findIndex(x => x[0] === 'Mit Gerät');
-  PLAY_GROUPS.splice(i < 0 ? 1 : i, 0, ['Arcade', ['hunt', 'arcade', 'rhythm', 'house']]);
+  PLAY_GROUPS.splice(i < 0 ? 1 : i, 0, ['Arcade', ['hunt', 'arcade', 'rhythm']]);
   const orig = gameSub;
   gameSub = function (key) {
     try {
       if (key === 'hunt') { const d = njLoad(); const n = Object.keys(d.team).length; return n ? `${n} im Team · 🏅 ${d.badges.length}` : 'sammeln, kämpfen, Abzeichen'; }
       if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
-      if (key === 'house') { const b = g3Scores('companion_house')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')}` : 'schleichen, verstecken, entkommen'; }
     } catch (e) {}
     return orig(key);
   };
@@ -29566,7 +29100,6 @@ const HELP_GAMES = {
   hunt: 'Nachtjagd: Stadtkarte mit Vierteln, Figuren treffen und im Rundenkampf gewinnen (Kompliment, Necken, Standhaft, Verführen); ihre Angriffe = Gerät, Team, Abzeichen, Königin der Nacht.',
   arcade: 'Versuchung: Arcade - als Mond ausweichen, jeder Treffer = Bewegung, wird alle 30 s schwerer.',
   rhythm: 'Im Takt: Noten auf drei Bahnen im Takt tippen; gut getroffen = du hast die Kontrolle, verpasst = sie übernimmt.',
-  house: 'Das Haus: Schleichspiel, drei Schlüssel finden, nicht gesehen werden; erwischt = 30 s Gerät.',
   deadline: 'Auf die Minute: Zeit und Zahl der Kanten einstellen, Figuren wählen, Szene würfeln - genau zur Zielminute sollst du kommen; die Figuren und die App steuern nach Plan und Zustand (Puls/Körpergeräusche).',
   hercall: 'Sie entscheidet: die Figur legt heimlich fest, wie viele Kanten und ob du darfst.',
   challenge: 'Durchhalten: eine Zeit lang nicht kommen, alle zwei Minuten heftiger, Figuren wetten.',
