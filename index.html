@@ -1147,6 +1147,12 @@
       </label>
       <p class="hint" id="localSpeechInfo">An: Deine Stimme wird ausschließlich auf dem Handy in Text umgewandelt - weder Ton noch Text gehen an Google. Kann das Handy das für Deutsch nicht, hört die App im Anruf nicht zu; du schreibst dann. Aus: Chrome darf dafür auch Google-Server nutzen.</p>
 
+      <!-- 3.99: Kopfhörer, Mikrofon und Dazwischenreden stehen nur noch im 🎧-Blatt; die Felder bleiben versteckt,
+           weil Speichern und Abgleich sie noch lesen -->
+      <label>Kopfhörer &amp; Mikrofon</label>
+      <p class="hint" style="margin-top:2px;">Wo du hörst, womit du sprichst, welches Mikrofon und ob du dazwischenreden kannst, stellst du im 🎧-Blatt ein - auch mitten im Anruf.</p>
+      <button class="btn-secondary" type="button" onclick="try { openStatusSheet.hpOpen = true; openStatusSheet(); } catch (e) {}">🎧 Kopfhörer &amp; Mikrofon einstellen</button>
+      <div hidden>
       <label for="callMode">Verhalten im Sprachanruf</label>
       <select id="callMode">
         <option value="lautsprecher">Lautsprecher - abwechselnd sprechen</option>
@@ -1163,6 +1169,7 @@
         <option value="system">Android/Google (wie bisher)</option>
       </select>
       <p class="hint">Kopfhörer-Mikrofon: Die App öffnet das Mikrofon der Bluetooth-Kopfhörer selbst und lässt es den ganzen Anruf offen (wie ein Telefonat, mit Echounterdrückung) - du kannst jederzeit reinreden. Dabei klingt über Bluetooth alles in Telefonqualität. Handy-Mikrofon: Die App gibt der Spracherkennung selbst das Mikrofon des Handys, mit Echo- und Rauschunterdrückung. Die Kopfhörer müssen dann nicht in den Telefonmodus schalten (Musik setzt nicht aus, Stimmen bleiben klar). Klappt es damit schlechter, auf „Wie Android es wählt" stellen.</p>
+      </div>
       <label for="speechGap">Sprechpause bis zum Absenden</label>
       <select id="speechGap">
         <option value="900">Kurz (0,9 s)</option>
@@ -1258,13 +1265,7 @@
         <label for="d1lead" style="margin-top:8px;">Zeitlicher Abgleich Gerät ↔ Stimme</label>
         <select id="d1lead" onchange="safeSet('companion_motionLead', this.value)"><option value="auto">automatisch (mit Bluetooth-Kopfhörern 0,2 s später)</option><option value="-400">Gerät 0,4 s später</option><option value="-200">Gerät 0,2 s später</option><option value="0">genau gleichzeitig</option><option value="200">Gerät 0,2 s früher</option><option value="400">Gerät 0,4 s früher</option></select>
         <p class="hint">Bluetooth-Kopfhörer spielen die Stimme etwas verzögert ab - dann muss das Gerät etwas später starten, damit „hoch" und die Bewegung zusammenfallen. Fühlt es sich zu früh oder zu spät an, hier nachstellen.</p>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="toyPrefsOn" style="width:auto;" onchange="safeSet('companion_toyPrefs', this.checked ? '1' : '0'); if (this.checked) assignToyPrefs()">Spielzeug-Wünsche der Figuren (manche wollen nur Gerät 1, nur Gerät 2 oder beides - und fordern es ein)</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="roomMapOn" style="width:auto;" onchange="safeSet('companion_roomMap', this.checked ? '1' : '0')">Raumkarte in der Sitzung (wo die Figuren sind, wer spricht - gold, wer das Gerät führt - roter Ring)</label>
-        <label for="twistSel" style="margin-top:10px;">Überraschende Wendungen in Szenen</label>
-        <select id="twistSel" onchange="safeSet('companion_twists', this.value)"><option value="aus">aus</option><option value="selten">selten (alle 9-13 Antworten)</option><option value="mittel">ab und zu (alle 5-8)</option><option value="oft">oft (alle 4-6)</option></select>
-        <p class="hint">Ein unsichtbarer Regisseur wirft ab und zu eine Wendung in die Szene - Ortswechsel, Augenbinde, eine Wette, ein Geständnis, ein abrupter Stopp … - passend zu den Figuren, nie zweimal dieselbe. Was es war, steht erst hinterher im Protokoll.</p>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="lively" style="width:auto;" onchange="safeSet('companion_lively', this.checked ? '1' : '0')">Lebendige Bewegung (läuft eine Bewegung lange gleich, atmet sie leicht in Tempo und Länge)</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1swsig" style="width:auto;" onchange="safeSet('companion_swipeSig', this.checked ? '1' : '0')">Beim Vorstellen (Durchswipen) Markenzeichen am Gerät vorführen</label>
         <p class="hint">Die Bewegung neigt sich leicht nach der Art der Figur, die gerade spricht (bestimmt, zärtlich, neckend, drängend), und nach dem, was passiert: Mund kürzer an der Spitze, Hand über die ganze Länge, Reiten tief unten, von hinten lang und kräftig, „zum ersten Mal" zart und langsam.</p>
         <p class="hint">Für einen Vibrationsmotor, der über einen kleinen MOSFET an einem Vibe-Pin deines Boards hängt (TCode V0-V2). Er folgt der Bewegung: beim Zittern und Zitterhub stark, bei Stößen im Takt, sonst je nach Tempo.</p>
       </details>
@@ -1440,6 +1441,14 @@
       <p class="hint" style="margin-left:18px;">Die Figur legt zu Beginn heimlich fest, wie oft sie dich an die Kante bringt. Wenn du glaubst, jetzt darfst du, kann sie „noch nicht" sagen - dann kommen ein paar Kanten dazu, wie viele verrät sie nicht. Am Ende darfst du. Nur mit „Echtes Nein erlauben" kann sie es dir ganz verweigern; dann steht das Gerät 15 Minuten still. Betteln kann sie umstimmen, muss aber nicht. Stopp und Sicherheitswort wirken immer.</p>
       <p class="hint" style="margin-left:18px;">Sobald du „kurz davor" meldest oder der Regler über 85 geht, bremst das Gerät sofort auf langsam - unabhängig davon, was die Figur schreibt - und die Figur lässt dich zappeln. Erst nach der eingestellten Zahl darf es weitergehen bis zum Ende.</p>
 
+      <!-- 3.99: Szenen-Einstellungen, vorher unter „Gerät 1" -->
+      <p class="hint" style="margin:14px 0 0; font-weight:600; color:var(--text);">Szene</p>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="toyPrefsOn" style="width:auto;" onchange="safeSet('companion_toyPrefs', this.checked ? '1' : '0'); if (this.checked) assignToyPrefs()">Spielzeug-Wünsche der Figuren (manche wollen nur Gerät 1, nur Gerät 2 oder beides - und fordern es ein)</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="roomMapOn" style="width:auto;" onchange="safeSet('companion_roomMap', this.checked ? '1' : '0')">Raumkarte in der Sitzung (wo die Figuren sind, wer spricht - gold, wer das Gerät führt - roter Ring)</label>
+      <label for="twistSel" style="margin-top:10px;">Überraschende Wendungen in Szenen</label>
+      <select id="twistSel" onchange="safeSet('companion_twists', this.value)"><option value="aus">aus</option><option value="selten">selten (alle 9-13 Antworten)</option><option value="mittel">ab und zu (alle 5-8)</option><option value="oft">oft (alle 4-6)</option></select>
+      <p class="hint">Ein unsichtbarer Regisseur wirft ab und zu eine Wendung in die Szene - Ortswechsel, Augenbinde, eine Wette, ein Geständnis, ein abrupter Stopp … - passend zu den Figuren, nie zweimal dieselbe. Was es war, steht erst hinterher im Protokoll.</p>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1swsig" style="width:auto;" onchange="safeSet('companion_swipeSig', this.checked ? '1' : '0')">Beim Vorstellen (Durchswipen) Markenzeichen am Gerät vorführen</label>
     </details>
     <details class="subsection">
       <summary>⏳ Gesunder Umgang</summary>
@@ -3660,8 +3669,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.98';
+const APP_VERSION = '3.99';
 const CHANGELOG = [
+  { v: '3.99', date: '2026-12-05', items: [
+    'Aufgeräumt: Wendungen, Raumkarte, Spielzeug-Wünsche und „Markenzeichen beim Durchswipen" stehen nicht mehr unter Gerät 1, sondern im Einrichtungsblatt vor dem Gespräch (Abschnitt „Regeln & Szene").',
+    'Aufgeräumt: Kopfhörer, Mikrofon und Dazwischenreden werden nur noch an einer Stelle eingestellt - im 🎧-Blatt. In den Einstellungen führt ein Knopf direkt dorthin.',
+  ] },
   { v: '3.98', date: '2026-12-05', items: [
     'Behoben: Scheiterte eine Antwort im Selbstlauf (etwa bei einem Fehler von Venice), fragte die App sofort wieder und wieder an, bis sie einfror. Jetzt hält der Selbstlauf beim ersten Fehler an.',
     'Aufgeräumt: Nachtjagd und Fotoshooting sind entfernt. Unter Arcade bleiben Versuchung und Im Takt, unter Begegnungen Zufallsbegegnung, Speed-Dating und Durchswipen.',
@@ -24734,7 +24747,7 @@ const setupSheet = sheetWrap('setupSheet', 'Bevor es losgeht');
   // Spielregeln aus den Einstellungen hierher - man stellt sie vor jedem Spiel ein
   const rules = [...document.querySelectorAll('#setupPanel > details.subsection')].find(d => /Spiel\s*&\s*Ablauf/.test(d.querySelector('summary').textContent));
   if (rules) {
-    rules.querySelector('summary').textContent = 'Regeln: Hinhalten · Sie entscheidet · Bereit-Check';
+    rules.querySelector('summary').textContent = 'Regeln & Szene: Hinhalten · Sie entscheidet · Wendungen · Raumkarte';
     rules.classList.add('rules-in-sheet');
     const startRow = els.liveStartBtn.closest('.btn-row');
     els.liveSetup.insertBefore(rules, startRow);
