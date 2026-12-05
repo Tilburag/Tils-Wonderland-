@@ -3671,6 +3671,7 @@ const APP_VERSION = '4.01';
 const CHANGELOG = [
   { v: '4.01', date: '2026-12-05', items: [
     'Figuren-Seite aufgeräumt: Die neun Knöpfe für alle Figuren (aktueller Stand, Aussehen, Galerien, Stimmen, Markenzeichen, Charakter-Karte, Beziehungen, Schärfen, Bewegungsmuster) liegen jetzt eingeklappt unter „🧰 Werkzeuge". Die Figuren stehen dadurch gleich oben.',
+    'Live-Bühne: Die Raumkarte sitzt jetzt klein oben neben dem Namen der sprechenden Figur und verdeckt keinen Text mehr.',
   ] },
   { v: '4.00', date: '2026-12-05', items: [
     'Aufgeräumt: Die Einstellung „Woher die Bewegungswerte kommen" ist weg. Die App macht es jetzt immer so: Schreibt die Figur Bewegungen in ihren Text, gelten die ab dem ersten Wort. Fehlen sie, leitet ein zweiter Schritt sie ab. Wörter wie „hoch" oder „langsam" setzt das Gerät immer genau zum Wort um. Mit Gerät 2 übernimmt immer der zweite Schritt.',
@@ -17235,9 +17236,11 @@ function roomMapTick() {
   const show = inSession() && currentMode === 'live' && spatialEnabled() && localStorage.getItem('companion_roomMap') !== '0' && aiCharacters().filter(c => !c.isNarrator).length >= 1;
   if (!show) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.id = 'roomMap'; el.title = 'Raumkarte - antippen zum Ausblenden';
-    el.style.cssText = 'position:fixed; right:22px; top:calc(env(safe-area-inset-top,0px) + 150px); width:112px; height:112px; transform:scale(0.86); transform-origin:top right; border-radius:50%; background:rgba(15,9,12,0.72); border:1px solid rgba(255,255,255,0.14); z-index:1500; pointer-events:auto;';
-    el.onclick = () => { safeSet('companion_roomMap', '0'); el.style.display = 'none'; showToast('Raumkarte aus - unter Gerät 1 wieder einschaltbar'); };
-    document.body.appendChild(el); }
+    // 4.01: Die Karte sitzt jetzt in der Kopfzeile der Bühne (neben dem Namen) statt frei über dem Text - dort verdeckte sie Zeilen.
+    el.style.cssText = 'position:relative; flex:none; align-self:center; width:112px; height:112px; transform:scale(0.62); margin:-21px -21px -21px 0; border-radius:50%; background:rgba(15,9,12,0.72); border:1px solid rgba(255,255,255,0.14); pointer-events:auto;';
+    el.onclick = () => { safeSet('companion_roomMap', '0'); el.style.display = 'none'; showToast('Raumkarte aus - im Einrichtungsblatt unter „Regeln & Szene" wieder einschaltbar'); };
+    const stage = document.getElementById('liveStage');
+    if (stage) stage.appendChild(el); else { el.style.position = 'fixed'; el.style.right = '22px'; el.style.top = '150px'; el.style.zIndex = '1500'; document.body.appendChild(el); } }
   el.style.display = '';
   const cast = aiCharacters().filter(c => !c.isNarrator), speak = window.__lastVoiceRole, drive = motionTint.who;
   const dots = cast.map(c => { const P = posFor(c.name, 'normal'), r = Math.PI / 180, R = P.st === 'oben' || P.st === 'unten' ? 22 : 40, az = P.st === 'hinten' || P.st === 'neben' ? P.az : seatOf(c.name);
