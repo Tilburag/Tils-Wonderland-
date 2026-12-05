@@ -1430,6 +1430,10 @@
         <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveDuelOffer" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">⚔ Figuren schlagen manchmal selbst ein Duell vor (du sagst einfach ja oder nein)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveTurnImages" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">🖼 Bilder an Wendepunkten (Ortswechsel, Höhepunkt - höchstens 3 pro Abend, kostet Venice-Guthaben)</span>
       </label>
@@ -3692,8 +3696,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.23';
+const APP_VERSION = '4.24';
 const CHANGELOG = [
+  { v: '4.24', date: '2026-12-05', items: [
+    'Duell aus dem Gespräch: In manchen Abenden schlägt eine Figur von selbst ein Duell vor („Ich gegen Élodie - und du entscheidest"). Sagst du ja, läutet sie es ein und es läuft wie das Duell-Spiel, mit Glocke und Zügen. Sagst du nein, ist es vom Tisch.',
+    'Am Ende fragen die beiden, wer gewonnen hat - sag einfach den Namen, keine Kachel nötig. Das gilt jetzt auch im normalen Duell und im Turnier.',
+    'Abschalten unter Live → Einrichtung: „⚔ Figuren schlagen manchmal selbst ein Duell vor".',
+  ] },
   { v: '4.23', date: '2026-12-05', items: [
     'Atmen in der Stille: Am Anfang jetzt ganz langsam, tief und ruhig - lange ein, lange aus, mit größeren Pausen. Erst wenn es zur Sache geht (Nähe-Regler, Tempo des Geräts), wird es schneller. In den ersten Antworten bleibt es immer ruhig.',
     'Auch das schnelle Atmen bleibt jetzt weich und luftig - nicht mehr rau oder röchelnd. Die neuen Atemzüge werden beim ersten Mal einmalig neu erzeugt.',
@@ -12826,7 +12835,7 @@ function gameTurnPrompt() {
       const lenHint = left < 25 ? ` Es bleiben nur noch ${left} Sekunden: höchstens ein, zwei kurze Sätze.` : left < 45 ? ' Fasse dich kurz - zwei, drei Sätze.' : '';
       return `(${label}: ${cur} gegen ${other}. Jetzt ist NUR ${cur} am Zug - noch ${left} Sekunden.${lenHint} ${cur} spricht und handelt allein, zeigt ihre ganze Art und sagt auch, dass sie dieses Duell gewinnen will. ${other} darf höchstens EINEN kurzen, eifersüchtigen oder spöttischen Satz sagen. Alle anderen schweigen. Der Wettstreit muss spürbar sein.)`;
     }
-    if (game.phase === 'vote') return `(${label} - ABSTIMMUNG: Die Zeit ist um. ${d.a} und ${d.b} werben jetzt direkt um Tils Stimme - jede sagt ihm in ein, zwei Sätzen, warum SIE gewinnen sollte, und stichelt gegen die andere. Noch kein Höhepunkt.)`;
+    if (game.phase === 'vote') return `(${label} - ABSTIMMUNG: Die Zeit ist um. ${d.a} und ${d.b} werben jetzt direkt um Tils Stimme - jede sagt ihm in ein, zwei Sätzen, warum SIE gewinnen sollte, und stichelt gegen die andere. Zum Schluss fragt eine von beiden ihn ausdrücklich: „Wer hat gewonnen, Til? Sag einfach den Namen." Noch kein Höhepunkt.)`;
     if (game.phase === 'finale') return `(${game.type === 'tournament' ? 'TURNIER' : 'DUELL'} - FINALE: ${d.winner} hat gewonnen und feiert ihren Sieg. Sie nimmt sich Til jetzt als Preis und steigert bis zum Höhepunkt. Die Verliererin ärgert sich hörbar und schaut zu.)`;
   }
   if (game.type === 'challenge' && (game.phase === 'play' || game.phase === 'won')) {
@@ -12930,7 +12939,8 @@ function startAutoForGame() {
   if (autoPlaying) return;
   autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop();
 }
-function startGame(type) {
+function startGame(type, opts) {
+  opts = opts || {};
   if (type === 'deadline') return dlStart();
   const cast = aiCharacters().filter(c => !c.isNarrator);
   if (!cast.length) { addMsg('system', 'Für ein Spiel braucht es mindestens eine Figur in der Besetzung.'); return; }
@@ -12956,10 +12966,11 @@ function startGame(type) {
     addMsg('system', `🎮 Durchhalte-Challenge: ${fmtTime(game.durationMs)}, ${game.difficulty}. Halte durch!\n🎲 Wetten: ` + game.bets.map(b => `${b.name.split(' ')[0]} ${b.ms ? 'tippt ' + fmtTime(b.ms) : 'sagt: er schafft es'}`).join(' · '));
     startAutoForGame();
   } else if (type === 'duel') {
-    const [a, b] = duelists();
+    const [a, b] = opts.a && opts.b ? [opts.a, opts.b] : duelists();
     Object.assign(game.duel, { a, b, rounds: parseInt(els.gameRounds.value, 10), turnMs: parseInt(els.gameTurn.value, 10) * 1000, round: 1, turn: 0, turnStarted: Date.now(), winner: null });
     addMsg('system', `🎮 Duell: ${a} gegen ${b}, ${game.duel.rounds} Runden. ${a} beginnt.`);
-    startAutoForGame();
+    try { ringBell(1); } catch (e) {}
+    if (!opts.noAuto) startAutoForGame();
   } else if (type === 'tournament') {
     if (cast.length < 3) { addMsg('system', 'Für ein Turnier braucht es mindestens drei Figuren in der Besetzung.'); game.running = false; return; }
     const names = cast.map(c => c.name).sort(() => Math.random() - 0.5);
@@ -13034,7 +13045,7 @@ function gameTick() {
   }
   renderGameHud();
 }
-function voteDuel(name) {
+function voteDuel(name, spoken) {
   if (game.phase !== 'vote') return;   // Doppeltipp zählte doppelt
   game.phase = 'voted';
   const d = game.duel;
@@ -13043,6 +13054,7 @@ function voteDuel(name) {
     game.tour.history.push({ winner: name, loser, stage: game.tour.stageLabel });
     game.tour.next.push(name);
     addMsg('system', `✓ ${name.split(' ')[0]} kommt weiter, ${loser.split(' ')[0]} scheidet aus.`);
+    if (spoken) { setTimeout(nextTournamentMatch, 300); return; }
     els.textInput.value = `${name.split(' ')[0]} kommt weiter, ${loser.split(' ')[0]} scheidet aus.`;
     sendTypedMessage();
     setTimeout(nextTournamentMatch, 300);
@@ -13054,6 +13066,7 @@ function voteDuel(name) {
   if (inDanger) endEdge('Finale');
   const r = gameRecords(); r.duelWins = r.duelWins || {}; r.duelWins[name] = (r.duelWins[name] || 0) + 1; saveGameRecords(r);
   logEvent('msg', { role: 'system', text: 'Duell: Siegerin ' + name });
+  if (spoken) { addMsg('system', `👑 ${name.split(' ')[0]} hat gewonnen.`); renderGameHud(); return; }
   els.textInput.value = `${name.split(' ')[0]} hat gewonnen!`;
   sendTypedMessage();
   startAutoForGame();
@@ -18412,7 +18425,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -19470,10 +19483,64 @@ async function askEnsemble(userText, options) {
   }
 }
 
+// 4.24: Duell aus dem Gespräch heraus - in manchen Abenden schlägt eine Figur von selbst ein Duell vor.
+// Sagt Til ja, läutet sie es ein und es läuft wie das Duell-Spiel; am Ende fragen sie, wer gewonnen hat,
+// und Til sagt einfach den Namen. Keine Kachel nötig.
+const duelOffer = { conv: -1, eligible: false, state: 'none', a: '', b: '', at: 0 };
+function duelOfferOn() { return localStorage.getItem('companion_duelOffer') !== '0'; }
+function duelOfferBlock() {
+  try {
+    if (!duelOfferOn() || currentMode !== 'live' || game.running || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
+    try { if (hostActive() || hsp.active) return ''; } catch (e) {}
+    if (duelOffer.conv !== convId) Object.assign(duelOffer, { conv: convId, eligible: Math.random() < 0.4, state: 'none', a: '', b: '', at: 0 });
+    if (duelOffer.state === 'offered' && duelOffer.n === replyCount() && duelOffer.text) return duelOffer.text;   // derselbe Aufruf noch einmal (Wiederholung)
+    if (duelOffer.state === 'offered') {
+      if (Date.now() - duelOffer.at > 240000) { duelOffer.state = 'done'; return ''; }
+      return `\n\nDUELL-VORSCHLAG STEHT IM RAUM: ${duelOffer.a} hat Til ein Duell gegen ${duelOffer.b} vorgeschlagen. Er hat noch nicht klar ja oder nein gesagt - wenn es passt, hakt eine von beiden kurz nach. Noch nicht anfangen.`;
+    }
+    const cs = aiCast(); if (!duelOffer.eligible || duelOffer.state !== 'none' || cs.length < 2 || sceneStep < 5 || Math.random() > 0.15) return '';
+    const shuf = cs.slice().sort(() => Math.random() - 0.5);
+    const byDom = shuf.slice().sort((x, y) => { try { return ((figureStats(getFigure(y.figureId)) || {}).dom || 50) - ((figureStats(getFigure(x.figureId)) || {}).dom || 50); } catch (e) { return 0; } });
+    const a = byDom[0], b = shuf.find(c => c !== a);
+    Object.assign(duelOffer, { state: 'offered', a: a.name, b: b.name, at: Date.now(), n: replyCount() });
+    logEvent('msg', { role: 'system', text: `⚔ Duell-Angebot: ${a.name.split(' ')[0]} schlägt ein Duell gegen ${b.name.split(' ')[0]} vor` });
+    return duelOffer.text = `\n\nVORSCHLAG IN DIESER ANTWORT: ${a.name} hat Lust auf einen Wettstreit und schlägt Til ein DUELL vor: ${a.name} gegen ${b.name} - abwechselnd ist jede eine Weile allein dran, und am Ende entscheidet Til, wer ihn mehr angemacht hat. ${b.name} reagiert in ihrer Art darauf (nimmt die Herausforderung an, spottet, ziert sich). Am Ende fragt ${a.name} Til ausdrücklich, ob er das Duell will. Noch NICHT damit anfangen - erst seine Antwort abwarten.`;
+  } catch (e) { return ''; }
+}
+const DUEL_YES = /(^|[^\p{L}])(ja+|jo|jep|gerne?|okay|ok|klar|na klar|los|auf geht'?s|machen wir|mach(t)? (das|es|ruhig)|einverstanden|unbedingt|auf jeden fall|bin dabei|warum nicht|fangt an|leg(t)? los|duell!?|her damit|let'?s go)($|[^\p{L}])/iu;
+const DUEL_NO = /(^|[^\p{L}])(nein|nö+|nee|lieber nicht|kein duell|nicht jetzt|später|keine lust|lass(t)? (das|mal)|ohne duell)($|[^\p{L}])/iu;
+function duelNameIn(text, names) {
+  const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const t = norm(text);
+  const hit = names.filter(n => { const f = norm(n.split(' ')[0]); return f.length >= 2 && new RegExp('(^|[^a-z])' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z])').test(t); });
+  return hit.length === 1 ? hit[0] : null;
+}
+// Vor der Antwort: Tils Worte zum Angebot oder zur Abstimmung deuten. Gibt true zurück, wenn danach der Selbstlauf starten soll.
+function duelOnUserText(text) {
+  const t = String(text || '');
+  if (game.running && (game.type === 'duel' || game.type === 'tournament') && game.phase === 'vote') {
+    const w = duelNameIn(t, [game.duel.a, game.duel.b]);
+    if (w) { voteDuel(w, true); logEvent('msg', { role: 'system', text: '⚔ Gesprochen gewählt: ' + w }); return game.type === 'duel' || game.running; }
+    return false;
+  }
+  if (duelOffer.conv !== convId || duelOffer.state !== 'offered' || game.running || duelOffer.n === replyCount()) return false;   // erst, wenn der Vorschlag ausgesprochen ist
+  if (DUEL_NO.test(t)) { duelOffer.state = 'done'; logEvent('msg', { role: 'system', text: '⚔ Duell abgelehnt' }); return false; }
+  if (!DUEL_YES.test(t)) return false;
+  if (!characters.some(c => c.name === duelOffer.a) || !characters.some(c => c.name === duelOffer.b)) { duelOffer.state = 'done'; return false; }
+  duelOffer.state = 'done';
+  logEvent('msg', { role: 'system', text: `⚔ Duell angenommen: ${duelOffer.a} gegen ${duelOffer.b}` });
+  startGame('duel', { a: duelOffer.a, b: duelOffer.b, noAuto: true });
+  return true;
+}
 // Routes whatever the user types or says to whichever mode is active, so the
 // input controls at the bottom don't need to know which one that is.
 function askActive(text, options) {
   try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) setTimeout(() => sigShowAll(), 6000); } catch (e) {}
+  // 4.24: Ja zum Duell-Angebot oder gesprochene Wahl der Siegerin - erst die Antwort darauf, dann läuft das Spiel von selbst weiter
+  if (!(options && options.silent) && currentMode === 'live') {
+    let go = false; try { go = duelOnUserText(text); } catch (e) {}
+    if (go) return askEnsemble(text, options).finally(() => { try { if (game.running && (game.type === 'duel' || game.type === 'tournament') && game.phase !== 'over') startAutoForGame(); } catch (e) {} });
+  }
   return askEnsemble(text, options);
 }
 // 3.84: „Zeigt mal eure Markenzeichen" - vorher kam nur Text. Jetzt führt die App sie nacheinander am Gerät vor
@@ -25180,6 +25247,7 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveDuelOffer'); if (g) { g.checked = duelOfferOn(); g.onchange = () => safeSet('companion_duelOffer', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveTurnImages'); if (g) { g.checked = turnImagesOn(); g.onchange = () => safeSet('companion_turnImages', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveBodyReact'); if (g) { g.checked = bodyReactOn(); g.onchange = () => safeSet('companion_bodyReact', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveIncoming'); if (g) { g.checked = ringOn(); g.onchange = () => safeSet('companion_incomingCalls', g.checked ? '1' : '0'); } }
