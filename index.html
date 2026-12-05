@@ -1289,6 +1289,10 @@
         <label for="d1vibe">Vibration am Board</label>
         <select id="d1vibe" onchange="safeSet('companion_d1_vibe', this.value)"><option value="off">aus</option><option value="V0">an Ausgang V0</option><option value="V1">an Ausgang V1</option><option value="V2">an Ausgang V2</option></select>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1tint" style="width:auto;" onchange="safeSet('companion_tint', this.checked ? '1' : '0')">Figur und Handlung spürbar machen</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1words" style="width:auto;" onchange="safeSet('companion_wordAnchors', this.checked ? '1' : '0')">Gerät folgt den Worten (hoch, Spitze, runter, Schaft, langsam, schneller, warte …)</label>
+        <label for="d1lead" style="margin-top:8px;">Zeitlicher Abgleich Gerät ↔ Stimme</label>
+        <select id="d1lead" onchange="safeSet('companion_motionLead', this.value)"><option value="auto">automatisch (mit Bluetooth-Kopfhörern 0,2 s später)</option><option value="-400">Gerät 0,4 s später</option><option value="-200">Gerät 0,2 s später</option><option value="0">genau gleichzeitig</option><option value="200">Gerät 0,2 s früher</option><option value="400">Gerät 0,4 s früher</option></select>
+        <p class="hint">Bluetooth-Kopfhörer spielen die Stimme etwas verzögert ab - dann muss das Gerät etwas später starten, damit „hoch" und die Bewegung zusammenfallen. Fühlt es sich zu früh oder zu spät an, hier nachstellen.</p>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="toyPrefsOn" style="width:auto;" onchange="safeSet('companion_toyPrefs', this.checked ? '1' : '0'); if (this.checked) assignToyPrefs()">Spielzeug-Wünsche der Figuren (manche wollen nur Gerät 1, nur Gerät 2 oder beides - und fordern es ein)</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="roomMapOn" style="width:auto;" onchange="safeSet('companion_roomMap', this.checked ? '1' : '0')">Raumkarte in der Sitzung (wo die Figuren sind, wer spricht - gold, wer das Gerät führt - roter Ring)</label>
         <label for="twistSel" style="margin-top:10px;">Überraschende Wendungen in Szenen</label>
@@ -3718,8 +3722,19 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.93';
+const APP_VERSION = '3.94';
 const CHANGELOG = [
+  { v: '3.94', date: '2026-12-05', items: [
+    '🎯 Das Gerät folgt den Worten: Sagt eine Figur „hoch", „bis zur Spitze", „runter", „zum Schaft", „langsam", „schneller" oder „warte", fährt das Gerät genau bei diesem Wort dorthin bzw. ändert das Tempo. Abschaltbar und zeitlich nachstellbar unter Gerät 1 („Gerät folgt den Worten", „Zeitlicher Abgleich").',
+    '🎯 Was die Figur am Gerät ausdrücklich angibt, wird nicht mehr verschoben (vorher landete „zu 850" bei 720 und „ganz runter" in der Mitte). „Langsam" im Text bremst einen zu schnellen Marker. Kleine Schreibfehler der KI („zu 1000", „zuhalten") werden repariert statt verworfen.',
+    '🎯 Die KI hatte das Beispiel aus ihrer Anleitung wortwörtlich abgeschrieben (immer dieselbe Folge mit schnellem Zittern) - die Beispiele wechseln jetzt, und abgeschriebene werden verworfen. Die getrennte Bewegungs-KI bekommt jetzt jeden Satz einzeln statt halber Antworten.',
+    '🗣 Weniger Wiederholungen: Satzanfänge und Floskeln aller Figuren werden gemerkt und für die nächsten Antworten gesperrt („Da, Til …", „Du bleibst still. Verstanden?"). Bringt eine Antwort nur Wiederholtes, wird sie nicht vorgelesen.',
+    '🗣 Deine Worte haben Vorrang: Fragen werden beantwortet statt abgeblockt, ausdrückliche Wünsche aufgegriffen - und hast du „ich will kommen" gesagt und es ist erlaubt, hält dich niemand mehr hin.',
+    '🗣 Kauderwelsch wird abgefangen und neu geschrieben statt vorgelesen. Spielansagen („DURCHHALTE-CHALLENGE 3:45 …") werden nicht mehr als Rede vorgelesen - die App sagt die Stufe mit einem Gong an. Gefühlsregungen wie [seufzt] gehen nicht mehr verloren und werden mit v4 hörbar.',
+    '🎧 Besserer Klang: Die Spracherkennung nimmt jetzt standardmäßig das Handy-Mikrofon. Das Kopfhörer-Mikrofon schaltet Bluetooth-Kopfhörer ins Telefon-Profil - Ton nur in Telefonqualität und schlechtere Erkennung. Die Namen der Figuren werden der Erkennung als Stichwörter mitgegeben, „äh" fällt weg.',
+    '👤 Zweite Ich-Figur: Kommt eine andere Ich-Figur ins Gespräch, tauscht sie jetzt mit der bisherigen (es gibt immer genau ein „Ich"). In der Auswahl steht „(Ich)" dahinter.',
+    '💶 ElevenLabs-Guthaben steht im Protokoll und oben unter Verbindungen, Warnung ab 10 %.'
+  ] },
   { v: '3.93', date: '2026-12-05', items: [
     '🎙 Spracherkennung (Scribe) mit der offiziellen ElevenLabs-Doku abgeglichen: ein Satz konnte doppelt ankommen (Zwischen- und Endfassung). Jetzt zählt nur die Endfassung, und derselbe Satz innerhalb von 3 Sekunden nur einmal.'
   ] },
@@ -5022,6 +5037,8 @@ function buildSessionExport() {
     `Raumklang: ${spatialEnabled() ? 'an (Raum ' + (spatial.roomKey || 'room') + ', Audio ' + (spatial.ctx ? spatial.ctx.state : 'noch nicht gestartet') + ')' : 'aus'}`,
     `Geräusche zur Handlung: ${sfxEnabled() ? 'an' : 'aus'}; Steuerfläche: ${motionWish.active ? wishWords().sp + ', ' + wishWords().st : 'nicht benutzt'}`,
     `Geräuschkulisse: ${ambienceEnabled() ? (amb.key ? AMBIENCES[amb.key].label : 'an, noch kein Ort') + ', Lautstärke ' + Math.round(ambVolume() * 100) + ' %' : 'aus'}`,
+    `ElevenLabs-Guthaben: ${elevenBalanceLine()}`,
+    `Gerät folgt den Worten: ${wordAnchorsOn() ? 'ja' : 'nein'}; Abgleich Gerät ↔ Stimme: ${motionLeadMs() === 0 ? 'gleichzeitig' : (Math.abs(motionLeadMs()) / 1000).toFixed(1).replace('.', ',') + ' s ' + (motionLeadMs() > 0 ? 'früher' : 'später')} (${localStorage.getItem('companion_motionLead') || 'auto'})`,
     `Nähe-Regler: ${arousalEnabled() ? `an (jetzt ${arousal}, Höchstwert ${arousalPeak}, ${edgeCount}x kurz davor)` : 'aus'}; Hinhalten: ${edgingEnabled() ? `an, Ziel ${edgeGoal()}` : 'aus'}`,
     `Modelle eingestellt: Gespräch ${taskModelName('chat') || modelFor('companion_model_venice') || '?'} · Bewegung ${taskModelName('motion') || '(wie Gespräch)'} · Entwurf ${taskModelName('draft') || '(wie Gespräch)'} · Bilder verstehen ${taskModelName('vision') || '?'} · Bilder ${modelFor('companion_imageModel') || '?'} · Video ${(localStorage.getItem('companion_videoModel') || '').trim() || '(Standard)'} · Stimme normal ${elevenModelFor(false)}, emotional ${elevenModelFor(true)}${Object.keys(veniceSwapped).length ? ' · ersetzt: ' + Object.entries(veniceSwapped).map(([a, b]) => a + ' → ' + b).join(', ') : ''}`,
     `Modelle tatsächlich benutzt (diese Sitzung): ${modelUseLine()}`,
@@ -6445,6 +6462,7 @@ try { const co = document.getElementById('conductorOn'); if (co) co.checked = co
 try { const ts = document.getElementById('twistSel'); if (ts) ts.value = twistSetting(); const lv = document.getElementById('lively'); if (lv) lv.checked = localStorage.getItem('companion_lively') !== '0'; } catch (e) {}
 try { const sw = document.getElementById('d1swsig'); if (sw) sw.checked = localStorage.getItem('companion_swipeSig') !== '0'; } catch (e) {}
 try { const ti = document.getElementById('d1tint'); if (ti) ti.checked = localStorage.getItem('companion_tint') !== '0'; } catch (e) {}
+try { const wa = document.getElementById('d1words'); if (wa) wa.checked = localStorage.getItem('companion_wordAnchors') !== '0'; const ld = document.getElementById('d1lead'); if (ld) ld.value = localStorage.getItem('companion_motionLead') || 'auto'; } catch (e) {}
 try { const vs = document.getElementById('d1vibe'); if (vs) vs.value = localStorage.getItem('companion_d1_vibe') || 'off'; } catch (e) {}
 const device1 = createDevice(els.connectBtn, els.bleStatus, els.motionStatus, els.motionTrackFill, 'Gerät 1', 'd1');
 const device2 = createDevice(els.connectBtn2, els.bleStatus2, els.motionStatus2, els.motionTrackFill2, 'Gerät 2', 'd2');
@@ -6595,7 +6613,11 @@ const SPEECH_MIC_LABELS = { scribe: 'ElevenLabs Scribe (eigene Erkennung, immer 
 // wie bisher durch collectSpoken (Echo, Füllwörter, Sprechpause).
 const scribe = { ws: null, stream: null, ctx: null, node: null, src: null, open: false, connecting: false, connectedAt: 0, nextTryAt: 0, fails: 0, label: '', lastPartial: '', langOff: false, sentSec: 0, gated: false };
 function scribeModel() { return localStorage.getItem('companion_scribeModel') || 'scribe_v2_realtime'; }
-function scribeMicPref() { return localStorage.getItem('companion_scribeMic') || 'headset'; }
+// 3.94: Standard ist jetzt das Handy-Mikrofon. Öffnet die App das Mikrofon der Bluetooth-Kopfhörer,
+// schaltet Android sie ins Telefon-Profil: Ton nur noch in Telefonqualität (Mono, dumpf) und das
+// Mikrofon selbst überträgt schmalbandig - die Erkennung verhört sich öfter.
+function scribeMicPref() { return localStorage.getItem('companion_scribeMic') || 'phone'; }
+try { if (!localStorage.getItem('companion_scribeMicMigr394')) { if (localStorage.getItem('companion_scribeMic') === 'headset') localStorage.removeItem('companion_scribeMic'); localStorage.setItem('companion_scribeMicMigr394', '1'); } } catch (e) {}
 const SCRIBE_WORKLET = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.p=0;this.s=0;this.c=0;this.b=new Int16Array(1600);this.n=0;}
 process(i){const ch=i[0]&&i[0][0];if(!ch)return true;for(let k=0;k<ch.length;k++){this.s+=ch[k];this.c++;this.p+=1;if(this.p>=this.r){this.p-=this.r;let v=this.s/this.c;this.s=0;this.c=0;v=v>1?1:v<-1?-1:v;this.b[this.n++]=v<0?v*32768:v*32767;if(this.n===this.b.length){this.port.postMessage(this.b.slice(0));this.n=0;}}}return true;}}
 registerProcessor('scribe-pcm',P);`;
@@ -6652,6 +6674,7 @@ function scribeOnMessage(raw) {
   }
   if (/^(edited_|redacted_)|_entities$/.test(t)) return;   // Zusatz-Ereignisse, nicht eingeschaltet
   if (/error|exceeded|invalid|unauthor/i.test(t) || m.error) {
+    if (/invalid_request/i.test(t + ' ' + (m.error || '')) && !scribe.extrasOff) scribe.extrasOff = true;
     const msg = String(m.error || m.message || m.detail || JSON.stringify(m)).slice(0, 220);
     mic.errors['scribe ' + t] = (mic.errors['scribe ' + t] || 0) + 1;
     micLog('Scribe-Fehler: ' + t + ' - ' + msg);
@@ -6665,9 +6688,13 @@ async function scribeStart() {
   try {
     if (!scribe.stream || !scribe.stream.getAudioTracks().some(tr => tr.readyState === 'live')) {
       const pick = await scribePickDevice();
-      scribe.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, pick ? { deviceId: { exact: pick.deviceId } } : {}) });
+      // Mit Kopfhörern gibt es kein Echo vom Lautsprecher - die Echounterdrückung bleibt dann aus. Sie schaltet
+      // Android in den Gesprächsmodus, und der zieht Bluetooth-Kopfhörer ebenfalls ins Telefon-Profil.
+      scribe.aec = !(headphoneMode() && scribeMicPref() === 'phone');
+      scribe.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: scribe.aec, noiseSuppression: true, autoGainControl: true }, pick ? { deviceId: { exact: pick.deviceId } } : {}) });
       const tr = scribe.stream.getAudioTracks()[0];
       scribe.label = (tr && tr.label) || 'Standard';
+      try { const g = tr.getSettings(); scribe.trackInfo = `${g.sampleRate ? Math.round(g.sampleRate / 1000) + ' kHz' : '? kHz'}, Echo ${g.echoCancellation ? 'an' : 'aus'}, Rauschen ${g.noiseSuppression ? 'an' : 'aus'}`; } catch (e) { scribe.trackInfo = ''; }
       if (tr) {
         tr.addEventListener('ended', () => micLog('Scribe: Mikrofon beendet (' + scribe.label + ')'));
         tr.addEventListener('mute', () => micLog('Scribe: Mikrofon vom System stumm geschaltet'));
@@ -6689,13 +6716,19 @@ async function scribeStart() {
     if (!callActive) { scribe.connecting = false; return; }
     const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.6, Math.min(2, speechGapMs() / 1000 * 0.8))) });
     if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
+    // 3.94: Namen der Figuren und meiner als Stichwörter - Scribe hörte „Hoi"/„Nein" statt „Hi Katja"
+    if (!scribe.extrasOff) {
+      try { [...new Set((characters || []).flatMap(c => String(c.name || '').split(/\s+/)).filter(w => w.length > 1 && w.length <= 40))].slice(0, 20).forEach(w => q.append('keyterms', w)); } catch (e) {}
+      q.set('no_verbatim', 'true');
+    }
     const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q.toString());
     scribe.ws = ws;
     ws.onopen = () => {
       if (scribe.ws !== ws) return;
       scribe.open = true; scribe.connecting = false; scribe.connectedAt = Date.now();
       mic.running = true; mic.lastEvtAt = Date.now(); mic.starts++; setMicStatus(true);
-      micLog(`Scribe verbunden (${scribeModel()}, Mikrofon: ${scribe.label}, Echounterdrückung an${scribe.langOff ? ', Sprache automatisch' : ''})`);
+      micLog(`Scribe verbunden (${scribeModel()}, Mikrofon: ${scribe.label}${scribe.trackInfo ? ' - ' + scribe.trackInfo : ''}${scribe.langOff ? ', Sprache automatisch' : ''}${scribe.extrasOff ? ', ohne Namensliste' : ''})`);
+      if (/bluetooth|headset|hands-?free|sco/i.test(scribe.label)) micLog('Hinweis: Bluetooth-Mikrofon aktiv - die Kopfhörer laufen dann im Telefon-Profil (Ton in Telefonqualität). Für vollen Klang oben bei 🎧 „Mikrofon: Handy" wählen.');
     };
     ws.onmessage = (ev) => { if (scribe.ws === ws) scribeOnMessage(ev.data); };
     ws.onerror = () => { if (scribe.ws === ws) micLog('Scribe: Verbindungsfehler'); };
@@ -6707,7 +6740,8 @@ async function scribeStart() {
       if (/language/i.test(ev.reason || '')) scribe.langOff = true;
       scribe.fails = was && dur > 20 ? 0 : scribe.fails + 1;
       scribe.nextTryAt = Date.now() + Math.min(30000, scribe.fails ? 1500 * Math.pow(2, scribe.fails - 1) : 300);
-      if (scribe.fails === 2 && !scribe.langOff) { scribe.langOff = true; micLog('Scribe: versuche es ohne Sprachvorgabe'); }
+      if (scribe.fails === 1 && !was && !scribe.extrasOff) { scribe.extrasOff = true; micLog('Scribe: versuche es ohne Namensliste'); }
+      if (scribe.fails === 3 && !scribe.langOff) { scribe.langOff = true; micLog('Scribe: versuche es ohne Sprachvorgabe'); }
     };
   } catch (e) {
     scribe.connecting = false; scribe.fails++;
@@ -6732,43 +6766,6 @@ function scribeTick() {
   scribeStart();
 }
 
-function micTrackLive() { return !!(mic.track && mic.track.readyState === 'live' && !mic.track.muted); }
-async function ensureMicTrack() {
-  const mode = speechMicMode();
-  if (mode === 'system' || mic.trackFailed || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
-  if (micTrackLive() && mic.trackMode === mode) return mic.track;
-  if (mic.track) releaseMicTrack();
-  // Nicht im Kreis neu holen, wenn das System die Spur immer wieder stumm schaltet
-  mic.trackTries = (mic.trackTries || 0) + 1;
-  if (mic.trackTries > 4) { micLog('eigene Mikrofonspur klappt nicht dauerhaft (4 Versuche) - Android wählt das Mikrofon'); mic.trackFailed = true; return null; }
-  try {
-    await micDevices();
-    const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-    const isBt = l => /bluetooth|hands-?free|\bbt\b|\bsco\b|airpods|buds/i.test(l || '');
-    // 3.90: Kopfhörer-Mikrofon - das Bluetooth-Mikrofon selbst öffnen und den ganzen Anruf offen halten (wie ein Telefonat)
-    const pick = mode === 'headset'
-      ? (ds.find(d => isBt(d.label)) || ds.find(d => /headset|kopfh/i.test(d.label || '') && !/earpiece/i.test(d.label || '')) || null)
-      : (ds.find(d => /speakerphone|built-?in|internal|handy|unten|bottom/i.test(d.label || '') && !isBt(d.label))
-        || ds.find(d => !isBt(d.label) && !/^(default|communications)$/.test(d.deviceId) && !/earpiece/i.test(d.label || '')));
-    if (mode === 'headset' && !pick) micLog('kein Bluetooth-Mikrofon sichtbar - nehme das Standard-Mikrofon');
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    if (pick && pick.deviceId) audio.deviceId = { exact: pick.deviceId };
-    const stream = await navigator.mediaDevices.getUserMedia({ audio });
-    if (!callActive) { stream.getTracks().forEach(t => t.stop()); return null; }
-    mic.stream = stream; mic.track = stream.getAudioTracks()[0] || null; mic.trackMode = mode;
-    if (!mic.track) { mic.trackFailed = true; return null; }
-    mic.trackLabel = mic.track.label || (pick && pick.label) || 'Standard';
-    mic.track.addEventListener('ended', () => { micLog('eigene Mikrofonspur beendet (' + mic.trackLabel + ')'); mic.track = null; });
-    mic.track.addEventListener('mute', () => micLog('eigene Mikrofonspur stumm geschaltet (vom System)'));
-    mic.track.addEventListener('unmute', () => micLog('eigene Mikrofonspur wieder aktiv'));
-    const st = mic.track.getSettings ? mic.track.getSettings() : {};
-    micLog(`Spracherkennung hört über eigene Spur: ${mic.trackLabel} (Echounterdrückung ${st.echoCancellation === false ? 'aus' : 'an'}, Rauschunterdrückung ${st.noiseSuppression === false ? 'aus' : 'an'})`);
-    return mic.track;
-  } catch (e) {
-    micLog('eigene Mikrofonspur nicht möglich (' + (e && (e.name + ': ' + e.message)) + ') - Android wählt das Mikrofon');
-    mic.trackFailed = true; return null;
-  }
-}
 function releaseMicTrack() {
   try { if (mic.stream) mic.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
   mic.stream = null; mic.track = null;
@@ -7304,24 +7301,8 @@ function startListening() {
     recognizer.continuous = true;
     // Im Dazwischenreden-Modus Zwischenstände mitnehmen: so merkt die App schon beim Sprechen, dass du reinredest
     recognizer.interimResults = bargeAllowed();
-    if (speechMicMode() !== 'system' && !mic.trackFailed && !(micTrackLive() && mic.trackMode === speechMicMode())) {
-      if (!mic.trackPending) { mic.trackPending = true; ensureMicTrack().finally(() => { mic.trackPending = false; }); }
-      clearTimeout(restartTimer); restartTimer = setTimeout(startListening, 250);
-      return;
-    }
     mic.startReqAt = Date.now();
-    const tr = micTrackLive() && !mic.trackFailed ? mic.track : null;
-    if (tr) {
-      try { recognizer.start(tr); }
-      catch (e2) {
-        if (/already|InvalidState/i.test(String(e2 && (e2.name + ' ' + e2.message)))) throw e2;
-        // Chrome kann keine Spur übergeben - dann wie bisher
-        micLog('Übergabe der eigenen Spur nicht möglich (' + (e2 && e2.message) + ') - Android wählt das Mikrofon');
-        mic.trackFailed = true; releaseMicTrack(); recognizer.start();
-      }
-    } else {
-      recognizer.start();
-    }
+    recognizer.start();   // 3.94: die Übergabe einer eigenen Spur (3.89-3.90) erkannte nie etwas - entfernt
     setMicStatus(true);
   } catch (e) {
     // start() throws if recognition is already running - harmless here.
@@ -7505,6 +7486,7 @@ els.talkBtn.onclick = () => {
 
 function beginCall() {
   callActive = true;
+  try { if (!sp.at || Date.now() - sp.at > 600000) spRefresh().catch(() => {}); } catch (e) {}
   callBusy = false;
   setCallButton();
   addMsg('system', headphoneMode()
@@ -8649,18 +8631,118 @@ function applyCue(num, cue) {
   if (!cue) return;
   if (cue.kind === 'edge') { if (edgeCommand(cue.inner)) logEvent('msg', { role: 'system', text: 'Edge: ' + cue.inner }); return; }
   if (cue.kind === 'invite') { try { hsInvite(); } catch (e) {} return; }
+  if (cue.kind === 'anchor') { if (num === 1) applyAnchor(cue); return; }
+  if (cue.kind === 'item') { applyMotionItem(num, cue.item); return; }
   const isSig = cue.kind === 'seq' && /sigref|duettref/.test(JSON.stringify(cue.steps || []));
   if (!isSig && sigLocked(num, cue.kind !== 'seq' && cue.motion && cue.motion.texture === 'stop', cue.label)) return;
   if (cue.kind === 'seq') {
-    dev.runSequence(tintSteps(zoneDampSteps(cue.steps, num), num)); tintLog(num); livelyNote(num, null);
+    dev.runSequence(cue.steps); livelyNote(num, null);   // 3.94: ausdrückliche Folge nicht mehr verschieben
     logEvent('msg', { role: 'system', text: `Gerät ${num} Folge: ${cue.label}` });
     const sum = cueSummary(cue);
     if (sum) logMotionChoice(num, sum);
   } else {
-    const mo = tintMotion(zoneDampMotion(cue.motion, num), num);
+    const mo = cue.motion;   // 3.94: ausdrücklicher Marker - Färbung/Zone verschieben ihn nicht mehr
     dev.setMotion(mo); livelyNote(num, mo);
     logMotionChoice(num, mo);
   }
+}
+
+// ---------- 3.94: Das Gerät folgt den Worten ----------
+// Sagt eine Figur „hoch", „zur Spitze", „runter", „zum Schaft", „langsam",
+// „schneller" oder „warte", fährt das Gerät genau bei diesem Wort dorthin bzw.
+// ändert das Tempo - unabhängig davon, ob die KI einen Marker gesetzt hat.
+// Hat sie an der Stelle selbst einen gesetzt, gilt ihrer.
+function wordAnchorsOn() { return localStorage.getItem('companion_wordAnchors') !== '0'; }
+// Positiv = Gerät früher, negativ = Gerät später als die berechnete Stelle.
+function motionLeadMs() {
+  const v = localStorage.getItem('companion_motionLead') || 'auto';
+  if (v === 'auto') { try { return btMicPresent() ? -200 : 0; } catch (e) { return 0; } }
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.max(-800, Math.min(800, n)) : 0;
+}
+const ANCHOR_VERBS = '(?:zieh|gleit|fahr|schieb|leck|wander|streich|saug|rutsch|reib|wichs|pump|drück|bewegt|bewege)';
+const ANCHOR_WORDS = [
+  { kind: 'up', re: new RegExp('(?<![\\p{L}])(?:(?:hoch|rauf|hinauf|herauf)(?:' + ANCHOR_VERBS + '\\p{L}*)?|nach oben|bis (?:ganz )?oben|ganz oben|zur spitze|an der spitze|an die spitze|bis zur spitze|um die spitze|deine spitze|die eichel|deine eichel|der eichel|an der eichel)(?![\\p{L}])', 'giu') },
+  { kind: 'down', re: new RegExp('(?<![\\p{L}])(?:(?:runter|hinunter|herunter|hinab)(?:' + ANCHOR_VERBS + '\\p{L}*)?|nach unten|bis (?:ganz )?unten|ganz unten|zum schaft|am schaft|den schaft|deinen schaft|zur wurzel|an der wurzel|zum ansatz|bis zum ansatz|bis zum anschlag|ganz tief|ganz rein|ganz hinein|bis zu den eiern|zu den eiern|an den eiern|deine eier|deinen eiern)(?![\\p{L}])', 'giu') },
+  { kind: 'mid', re: new RegExp('(?<![\\p{L}])(?:in der mitte|zur mitte|bis zur mitte)(?![\\p{L}])', 'giu') },
+  { kind: 'slow', re: new RegExp('(?<![\\p{L}])(?:ganz langsam|quälend langsam|langsamer|langsam|gemächlich|sachte)(?![\\p{L}])', 'giu') },
+  { kind: 'fast', re: new RegExp('(?<![\\p{L}])(?:immer schneller|schneller|ganz schnell|härter)(?![\\p{L}])', 'giu') },
+  { kind: 'wait', re: new RegExp('(?<![\\p{L}])(?:warte|wart mal|halt still|halt ganz still|stillhalten|nicht bewegen|beweg dich nicht|innehalten|halte inne)(?![\\p{L}])', 'giu') },
+];
+const SLOW_RE = /(?<![\p{L}])(?:ganz langsam|quälend langsam|langsamer|langsam|gemächlich|sachte|zärtlich|sanft)(?![\p{L}])/iu;
+// Steht „langsam" direkt hinter einem Marker, der schnell ist, wird er gebremst.
+function slowCue(cue) {
+  const capOsc = st => st.texture === 'tremor' ? Object.assign({}, st, { bpm: Math.min(st.bpm, 60) }) : Object.assign({}, st, { bpm: Math.min(st.bpm, 32), texture: st.texture === 'pulse' ? 'sine' : st.texture });
+  if (cue.kind === 'state' && cue.motion && Number.isFinite(cue.motion.bpm)) return Object.assign({}, cue, { motion: capOsc(cue.motion) });
+  if (cue.kind === 'seq' && Array.isArray(cue.steps)) return Object.assign({}, cue, { steps: cue.steps.map(st => st.type === 'osc' ? capOsc(st) : st.type === 'move' ? Object.assign({}, st, { ms: Math.max(st.ms, 1600) }) : st) });
+  return cue;
+}
+function addWordAnchors(pieces) {
+  if (!wordAnchorsOn()) return 0;
+  let added = 0, slowed = 0;
+  pieces.forEach(p => {
+    if (!p || !p.text || p.silent) return;
+    const text = String(p.text);
+    const own = (p.cues || []).filter(c => c.cue && c.cue.kind !== 'anchor');
+    // Tempo der KI-Marker gegen „langsam" im Satz dahinter prüfen
+    own.forEach(c => { const after = text.slice(c.at, c.at + 90); if (SLOW_RE.test(after)) { const nc = slowCue(c.cue); if (nc !== c.cue) { c.cue = nc; slowed++; } } });
+    const found = [];
+    ANCHOR_WORDS.forEach(w => { w.re.lastIndex = 0; let m; while ((m = w.re.exec(text))) found.push({ at: m.index, kind: w.kind, word: m[0] }); });
+    found.sort((a, b) => a.at - b.at);
+    let lastKind = '', lastAt = -999;
+    found.forEach(f => {
+      // eigener Marker der KI kurz davor oder an derselben Stelle: der gilt
+      if (own.some(c => c.at >= f.at - 35 && c.at <= f.at + 4)) return;
+      // „hoch … bis zur Spitze" ist eine Fahrt, nicht zwei
+      if (f.kind === lastKind && f.at - lastAt < 60) return;
+      const slow = SLOW_RE.test(text.slice(Math.max(0, f.at - 50), f.at + 50));
+      p.cues = (p.cues || []).concat([{ at: f.at, cue: { kind: 'anchor', what: f.kind, word: f.word, slow, label: 'Wort „' + f.word + '"' } }]);
+      lastKind = f.kind; lastAt = f.at; added++;
+    });
+    if (p.cues) p.cues.sort((a, b) => a.at - b.at);
+  });
+  if (added || slowed) logEvent('msg', { role: 'system', text: `Gerät folgt den Worten: ${added} Stelle(n)${slowed ? `, ${slowed} Marker an „langsam" angepasst` : ''}.` });
+  return added;
+}
+function applyAnchor(cue) {
+  const dev = device1;
+  if (sigLocked(1, false, cue.label)) return;
+  const st = dev.getState() || {};
+  let low = Number.isFinite(st.low) ? st.low : 300, high = Number.isFinite(st.high) ? st.high : 700;
+  // Mitten in einer Fahrt steht der Zustand auf einem Punkt (25-25) - dann einen echten Hub darum legen
+  if (high - low < 60) { const c = (low + high) / 2; low = Math.round(Math.max(0, Math.min(999 - 300, c - 150))); high = low + 300; }
+  let bpm = Number(st.bpm) || 0, tex = st.texture || 'smooth';
+  const idle = tex === 'stop' || tex === 'hold' || bpm <= 0;
+  if (idle) { bpm = cue.slow ? 16 : 26; tex = 'sine'; }
+  if (tex === 'tremor' || tex === 'zitterhub') tex = 'sine';
+  if (cue.slow) { bpm = Math.min(bpm, 30); if (tex === 'pulse') tex = 'sine'; }
+  const mid = (low + high) / 2;
+  let what = '';
+  if (cue.what === 'up' || cue.what === 'down' || cue.what === 'mid') {
+    const len = Math.max(160, Math.min(cue.slow ? 300 : 420, high - low));
+    const target = cue.what === 'up' ? 975 : cue.what === 'down' ? 25 : 500;
+    // schon dort: nichts neu anfahren
+    if ((cue.what === 'up' && mid > 999 - len * 0.75) || (cue.what === 'down' && mid < len * 0.75) || (cue.what === 'mid' && Math.abs(mid - 500) < 80)) return;
+    const zlo = cue.what === 'up' ? 999 - len : cue.what === 'down' ? 0 : Math.round(500 - len / 2);
+    const zhi = zlo + len;
+    const from = cue.what === 'up' ? low : cue.what === 'down' ? high : mid;
+    const ms = Math.round(Math.max(350, Math.min(4500, Math.abs(target - from) / 999 * (cue.slow ? 3200 : 1300))));
+    dev.runSequence([{ type: 'move', to: target, ms, ease: 'sine' }, { type: 'osc', low: zlo, high: zhi, bpm, texture: tex === 'pulse' ? 'pulse' : (cue.slow ? 'sine' : tex), ms: 0 }]);
+    what = (cue.what === 'up' ? 'nach oben' : cue.what === 'down' ? 'nach unten' : 'zur Mitte') + ` in ${(ms / 1000).toFixed(1)} s, dann ${zlo}-${zhi}@${bpm}`;
+  } else if (cue.what === 'slow') {
+    if (!idle && bpm >= (Number(st.bpm) || 0) && st.texture !== 'tremor') return;   // war schon langsam
+    dev.setMotion({ low, high, bpm, texture: tex });
+    what = `langsamer: ${low}-${high}@${bpm}`;
+  } else if (cue.what === 'fast') {
+    const nb = idle ? 60 : Math.min(MOTION_LIMITS.maxBpm, Math.round(Math.max(bpm * 1.35, bpm + 15)));
+    dev.setMotion({ low, high, bpm: nb, texture: tex });
+    what = `schneller: ${bpm} → ${nb}`;
+  } else if (cue.what === 'wait') {
+    if (idle) return;
+    dev.runSequence([{ type: 'hold', ms: 1800 }, { type: 'osc', low, high, bpm, texture: tex, ms: 0 }]);
+    what = 'kurz innehalten';
+  }
+  if (what) logEvent('msg', { role: 'system', text: `Gerät 1 folgt dem Wort „${cue.word}": ${what}` });
 }
 
 // Startet jeden Marker in dem Moment, in dem die Worte dahinter gesprochen
@@ -8670,6 +8752,7 @@ function applyCue(num, cue) {
 // dann gehört der Rest nicht in das nächste Stück hinein.
 function scheduleCues(cues, timeline, isValid) {
   const list = (cues || []).map(c => ({ c, fired: false, timer: null }));
+  const lead = motionLeadMs();
   const fire = (item) => {
     if (item.fired) return;
     item.fired = true;
@@ -8677,7 +8760,7 @@ function scheduleCues(cues, timeline, isValid) {
     if (isValid()) applyCue(1, item.c.cue);
   };
   list.forEach(item => {
-    item.timer = setTimeout(() => fire(item), Math.max(0, timeline.timeAt(item.c.at)));
+    item.timer = setTimeout(() => fire(item), Math.max(0, timeline.timeAt(item.c.at) - lead));
     cueTimers.push(item.timer);
   });
   // Ohne Zeitstempel: meldet die Stimme, wo sie gerade ist, gilt das vor der Schätzung.
@@ -9215,9 +9298,23 @@ function liveShape() { return LIVE_SHAPE[replyLengthKey()] || LIVE_SHAPE.mittel;
 // vorlesen - sie fliegen raus. Ebenso Zeilen, die nur aus einer Zahl bestehen
 // ("3"); deren Bewegungsmarker bleiben erhalten.
 const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0590-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]+/g;
+// 3.94: Entgleiste Antworten („weitergeIch: ( fejlőd Guam grijpe … .encode(") wurden vorgelesen.
+const OTHER_SCRIPTS = /[\u0900-\u0DFF\u0E80-\u0FFF\u1000-\u109F\u10A0-\u10FF\u0530-\u058F]/;
+function isGarbledLine(line) {
+  const t = String(line || '').replace(/<<[^>]*>>/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/^[^:*\n]{1,24}:\s*/, '');
+  if (OTHER_SCRIPTS.test(t) || FOREIGN_SCRIPT.test(t)) { FOREIGN_SCRIPT.lastIndex = 0; return true; }
+  FOREIGN_SCRIPT.lastIndex = 0;
+  if (/\.encode\(|\bdef \w+\(|_[A-Z]{3,}|\{\}|"\)|\bundefined\b|\bnull\b\s*[,)]/.test(t)) return true;
+  const words = t.split(/\s+/).filter(w => /\p{L}/u.test(w));
+  if (words.length < 6) return false;
+  const odd = words.filter(w => /[a-zäöüß][A-ZÄÖÜ]/.test(w) || /[őűâêîôûåøñãõ]/i.test(w) || w.replace(/[^\p{L}]/gu, '').length > 22).length;
+  return odd / words.length > 0.25 && odd >= 3;
+}
+function isGarbled(text) { return String(text || '').split(/\n+/).some(isGarbledLine); }
 function scrubReply(text) {
   let foreign = 0, bare = 0;
   const lines = String(text || '').split(/\n/).map(l => {
+    if (isGarbledLine(l)) { logEvent('msg', { role: 'system', text: 'Unverständliche Zeile verworfen: ' + l.slice(0, 80) }); return (l.match(/<<[^>]*>>/g) || []).join(' '); }
     const cleaned = l.replace(FOREIGN_SCRIPT, () => { foreign++; return ''; }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1');
     const core = cleaned.replace(/<<[^>]*>>/g, '').replace(/\[[^\]]*\]/g, '').replace(/^[^:\n]{1,24}:/, '').trim();
     if (core && !/\p{L}/u.test(core)) { bare++; return (cleaned.match(/<<[^>]*>>/g) || []).join(' '); }
@@ -10694,6 +10791,13 @@ function isVerbatimRepeat(text) {
 
 async function generateWithoutRepeat(provider, buildPrompt, maxTokens) {
   const first = (await callProvider(provider, buildPrompt(false), null, creativeTemperature(), maxTokens, { persona: true, task: 'chat' })).trim();
+  if (isGarbled(first)) {
+    // Entgleist: noch einmal, etwas kühler - entgleiste Antworten kommen fast immer von zu viel „Temperatur".
+    logEvent('msg', { role: 'system', text: 'Antwort war teilweise Kauderwelsch - wird neu geschrieben.' });
+    const again = (await callProvider(provider, buildPrompt(false), null, Math.max(0.4, creativeTemperature() - 0.25), maxTokens, { persona: true, task: 'chat' })).trim();
+    if (!isGarbled(again) || again.length > first.length / 2) return again;
+    return first;
+  }
   if (!isVerbatimRepeat(first)) return first;
   // Second attempt gets a warmer temperature: at a low setting the model will
   // otherwise land on the very same wording again.
@@ -10975,6 +11079,8 @@ low und high zusammen beschreiben BEIDES: wie lang der Hub ist (Abstand) und WO 
 ${textureLegend}
 
 ${MOTION_PRIORITY}${vocabBlock('json')}
+
+RICHTUNGSWÖRTER sind verbindlich: "hoch", "rauf", "Spitze", "Eichel" = oben (hohe Zahlen, etwa 700-990); "runter", "Schaft", "Ansatz", "Eier", "ganz tief" = unten (etwa 10-350); "langsam" = bpm unter 35. Nennt ein Abschnitt beides nacheinander ("hoch … und wieder runter"), wähle einen langen Hub über beide Bereiche.
 
 Beispiele zur Kalibrierung (so übersetzt du Text in Werte):
 - "fährt langsam über die ganze Länge nach unten und wieder hoch" -> {"low": 60, "high": 940, "bpm": 22, "texture": "smooth"}
@@ -11559,7 +11665,7 @@ function gameBlock() {
     const edges = edgeCount - game.edgesAtStart;
     if (game.phase === 'over') return `\n\nSPIEL VORBEI (Durchhalte-Challenge): Til ist gerade gekommen - nach ${fmtTime(game.result || el)}${game.resultWon ? ', also NACHDEM er das Ziel geschafft hat. Feiert ihn, lobt ihn überschwänglich' : ', also VOR dem Ziel von ' + fmtTime(game.durationMs) + '. Reagiert darauf - neckend, triumphierend, aber zärtlich'} und lasst ihn sanft ausklingen.${game.betWinner ? ` Die Wette hat ${game.betWinner} gewonnen: Sie jubelt, triumphiert und lässt es die anderen spüren; die anderen ärgern sich, schmollen oder reden sich heraus.` : ''} Kein neues Spiel.`;
     if (game.phase === 'won') return `\n\nSPIEL: DURCHHALTE-CHALLENGE - ZIEL ERREICHT nach ${fmtTime(game.durationMs)}! Til hat durchgehalten (${edges} Mal kurz davor). Jetzt darf er kommen: Lobt ihn, steigert ins Finale und bringt ihn zum Höhepunkt.`;
-    return betBlock(el) + `\n\nSPIEL: DURCHHALTE-CHALLENGE. Til muss ${fmtTime(game.durationMs)} durchhalten, ohne zu kommen. Verstrichen: ${fmtTime(el)}, noch ${fmtTime(game.durationMs - el)}. Stufe ${game.level} von ${game.levels} (Schwierigkeit ${game.difficulty}) - mit jeder Stufe wird es spürbar heftiger. Bisher ${edges} Mal kurz davor. Ihr wollt ihn zum Aufgeben bringen: steigert, reizt, verspottet ihn liebevoll, feuert ihn aber auch an durchzuhalten. Nennt ab und zu die Zeit oder die Stufe. Er darf erst kommen, wenn die Zeit um ist.`;
+    return betBlock(el) + `\n\nSPIEL: DURCHHALTE-CHALLENGE. Til muss ${fmtTime(game.durationMs)} durchhalten, ohne zu kommen. Verstrichen: ${fmtTime(el)}, noch ${fmtTime(game.durationMs - el)}. Stufe ${game.level} von ${game.levels} (Schwierigkeit ${game.difficulty}) - mit jeder Stufe wird es spürbar heftiger. Bisher ${edges} Mal kurz davor. Ihr wollt ihn zum Aufgeben bringen: steigert, reizt, verspottet ihn liebevoll, feuert ihn aber auch an durchzuhalten. Erwähnt Zeit oder Stufe höchstens ab und zu beiläufig im Satz einer Figur - nie als eigene Statuszeile, nie in Klammern; die App sagt die Stufen selbst an. Er darf erst kommen, wenn die Zeit um ist.`;
   }
   if (game.type === 'tournament') {
     const d = game.duel, t = game.tour;
@@ -12381,7 +12487,7 @@ function gameTurnPrompt() {
   if (game.type === 'challenge' && (game.phase === 'play' || game.phase === 'won')) {
     const el = now - game.startedAt;
     if (game.phase === 'won') return '(DURCHHALTE-CHALLENGE GESCHAFFT: Feiert Til, die Siegerin der Wette jubelt - und jetzt bringt ihr ihn zum Höhepunkt.)';
-    return `(DURCHHALTE-CHALLENGE: ${fmtTime(el)} von ${fmtTime(game.durationMs)} vorbei, Stufe ${game.level} von ${game.levels}. Treibt ihn weiter, nennt die Zeit, fiebert mit euren Wetten mit - wer auf jetzt getippt hat, will ihn kommen sehen, die anderen feuern ihn zum Durchhalten an.)`;
+    return `(DURCHHALTE-CHALLENGE: ${fmtTime(el)} von ${fmtTime(game.durationMs)} vorbei, Stufe ${game.level} von ${game.levels}. Treibt ihn weiter, erwähnt die Zeit höchstens beiläufig (nie als Statuszeile), fiebert mit euren Wetten mit - wer auf jetzt getippt hat, will ihn kommen sehen, die anderen feuern ihn zum Durchhalten an.)`;
   }
   return '';
 }
@@ -12537,6 +12643,7 @@ function gameTick() {
     if (lvl !== game.level) {
       game.level = lvl;
       logEvent('msg', { role: 'system', text: `Challenge: Stufe ${lvl} von ${game.levels}.` });
+      try { ringBell(1); showToast(`Challenge: Stufe ${lvl} von ${game.levels}`); } catch (e) {}
       [device1, device2].forEach(d => { try { d.reapply(); } catch (e) {} });
     }
     if (el >= game.durationMs) {
@@ -17292,6 +17399,8 @@ function parseMotionStep(raw) {
 function parseMotionStepLoose(raw) {
   let t = String(raw).trim().toLowerCase().replace(/\s+/g, ' ')
     .replace(/\blang\b/g, 'langsam').replace(/\bzügig\b/g, 'mittel').replace(/\bwild\b/g, 'schnell')
+    .replace(/\b(\d{4,})\b/g, '999')   // „zu 1000" - die Strecke endet bei 999
+    .replace(/^(zu ?halten|stillhalten|still halten|festhalten)\b/, 'halten').replace(/^(verlegt|verlegen|verlege|wechseln|wechsle)\b/, 'pendeln')
     .replace(/^pendulum\b/, 'pendeln').replace(/^(holding|hold|halt|pausiere|pause)\b/, 'halten').replace(/^(slittern|zittern_\b|zitter)\b/, 'zittern').replace(/^(mustern|muttern)\b/, 'muster');
   // Rampe mit steigendem Tempo: "rampe 100-950@40-180 4s" - vier Stufen, jede
   // mit beschleunigenden Hüben, das Tempo zieht von Stufe zu Stufe an.
@@ -17387,7 +17496,8 @@ function looksTechnical(line) {
   const body = line.replace(/^[^:{\[\n]{1,24}:\s*/, '').trim();
   // Nur echte Datenstrukturen - "[schmatzt] Text [saugt]" sind Regieanweisungen
   // und wurden vorher samt Text verworfen.
-  if (/^[\[{][\s\S]*[\]}]$/.test(body) && /["':]/.test(body)) return true;
+  // 3.94: nur echtes JSON - „[atmet schwer] … [seufzt]" mit einem „ist's" darin flog sonst ganz raus
+  if (/^[\[{][\s\S]*[\]}]$/.test(body) && /"[\w ]{1,30}"\s*:|\b(device|position|speed|low|high|bpm|texture)\b\s*:/.test(body)) return true;
   if (/"(device_\d|position|speed|low|high|bpm|texture)"\s*:/.test(body)) return true;
   if (/^```/.test(body)) return true;
   return false;
@@ -17446,7 +17556,7 @@ function dedupeLines(lines, current) {
   const prevWords = prevLines.filter(x => x.split(' ').length >= 8).map(x => new Set(x.split(' ').filter(w => w.length > 3)));
   const nearDup = t => { const w = t.split(' ').filter(x => x.length > 3); if (w.length < 6) return false; return prevWords.some(S => w.filter(x => S.has(x)).length / w.length >= 0.75); };
   for (const ln of lines || []) {
-    if (ln && (lines || []).length > 1 && (prevSet.has(norm(ln.text)) || nearDup(norm(ln.text)))) { dropped++; continue; }
+    if (ln && (prevSet.has(norm(ln.text)) || ((lines || []).length > 1 && nearDup(norm(ln.text))))) { dropped++; continue; }
     // Satz direkt doppelt in derselben Zeile („Komm her. Komm her." bleibt bei sehr kurzen Sätzen erlaubt)
     if (ln && typeof ln.text === 'string') {
       const sents = ln.text.match(/[^.!?…]+[.!?…]+["“”»«)*]*\s*|[^.!?…]+$/g);
@@ -17479,6 +17589,11 @@ function parseEnsembleText(text) {
     if (found.length) {
       const onlyAtEnd = found.length === 1 && trimmedLine.slice(found[0].index + found[0][0].length).trim() === '';
       line = trimmedLine.replace(MARKER_ANY, (all, inner) => {
+        // 3.94: Wort für Wort aus der Anleitung abgeschriebene Beispiel-Folge - passt fast nie zum Text
+        if (shownMotionExamples.has(normMarker(inner))) {
+          logEvent('msg', { role: 'system', text: 'Beispiel aus der Anleitung abgeschrieben - verworfen (das Gerät folgt stattdessen den Worten): ' + all.slice(0, 100) });
+          return ' ';
+        }
         const cue = parseMotionCue(inner);
         if (!cue) {
           logEvent('msg', { role: 'system', text: 'Bewegungsmarker nicht verstanden: ' + all.slice(0, 120) });
@@ -17496,6 +17611,17 @@ function parseEnsembleText(text) {
       }).replace(/[ \t]{2,}/g, ' ').trim();
     }
     line = stripMarkerDebris(line).trim();
+    // 3.94: Das Modell plapperte die Spielanweisung nach („DURCHHALTE-CHALLENGE: 3:45 von 10:00 …") -
+    // das wurde alle paar Sekunden als Rede der Figur vorgelesen.
+    {
+      const bodyOnly = line.replace(/[\uE000-\uF76F]/g, '').replace(/^[^:*\n]{1,24}:\s*/, '').trim();
+      if (/^\(?\s*(DURCHHALTE-CHALLENGE|DUELL|TURNIER|SPIEL|WETTE|ABSTIMMUNG)\b/.test(bodyOnly) || /^\((?:[^()]*[A-ZÄÖÜ]{6,}[^()]*)\)$/.test(bodyOnly)) {
+        logEvent('msg', { role: 'system', text: 'Spielansage aus dem Text entfernt: ' + bodyOnly.slice(0, 80) });
+        const keep = line.match(/[\uE000-\uF76F]/g);
+        if (keep && out.length) keep.forEach(ch => { const c = takeCues(ch).cues[0]; if (c) out[out.length - 1].cues.push({ at: out[out.length - 1].text.length, cue: c.cue }); });
+        return;
+      }
+    }
     // Platzhalter vor dem Namen würden die Zuordnung zur Figur verhindern.
     const lead = line.match(new RegExp('^[\\uE000-\\uF76F\\s]+'));
     if (lead) { leadCue = lead[0].replace(/\s/g, '') + leadCue; line = line.slice(lead[0].length); }
@@ -18040,6 +18166,24 @@ function applyNarrationMotion(text) {
 // Erzählzeilen, die eine Bewegung am Gerät beschreiben.
 const NARRATION_MOVES = /(stroker|hülse|gleit|\bhub|\bhüb|beweg|fährt|führt|schiebt|zieht|drückt|reibt|pumpt|rhythm|tempo|stöß|stoß|reitet|nimmt ihn|umschließt)/i;
 
+// 3.94: Die Beispiel-Folge stand immer gleich im Prompt - das Modell schrieb sie wörtlich ab,
+// zu Sätzen, die gar nicht dazu passten. Jetzt wird sie jedes Mal neu gewürfelt und erkannt.
+const shownMotionExamples = new Set([normMarker('zu 950 in 2s | zittern 900-950@200 3s | zu 500 in 1s | halten 2s | pendeln 300-800@40')]);
+function normMarker(t) { return String(t || '').toLowerCase().replace(/,/g, '.').replace(/\s+/g, ' ').replace(/\s*\|\s*/g, '|').trim(); }
+function motionExampleSeq() {
+  const r = (a, b) => a + Math.round(Math.random() * (b - a));
+  const top = r(900, 975), mid = r(420, 560), lo = r(60, 160);
+  const opts = [
+    [`"langsam ganz nach oben, oben fein zittern, dann zur Mitte und weich weiter"`, `zu ${top} in ${r(2, 4)}s | zittern ${top - 60}-${top}@${r(150, 220)} ${r(2, 4)}s | zu ${mid} in 1s | wiegen ${mid - 200}-${mid + 200}@${r(25, 45)}`],
+    [`"ganz runter bis zum Ansatz, kurz halten, dann lange Züge"`, `zu ${lo} in ${r(2, 4)}s | halten ${r(1, 2)}s | pendeln ${lo}-${top - 100}@${r(20, 35)}`],
+    [`"nur oben necken, dann plötzlich tief und fest"`, `pendeln ${top - 180}-${top}@${r(70, 110)} ${r(3, 5)}s | zu ${lo + 40} in 1s | stoßen ${lo + 40}-${mid + 200}@${r(60, 90)}`],
+  ];
+  const [desc, seq] = opts[Math.floor(Math.random() * opts.length)];
+  shownMotionExamples.add(normMarker(seq));
+  if (shownMotionExamples.size > 40) shownMotionExamples.delete(shownMotionExamples.values().next().value);
+  return `${desc}:\n<<${seq}>>`;
+}
+
 function inlineMotionBlock() {
   if (!inlineMotionEnabled()) return '';
   if (introPhase(sceneStep) || readyHoldActive()) return '';
@@ -18069,8 +18213,9 @@ Es gibt zwei Arten von Markern.
 - stopp - alles aus
 Der letzte Schritt gilt weiter, bis der nächste Marker kommt: Endet die Folge mit pendeln ohne Dauer, pendelt es weiter; endet sie mit halten oder einer Fahrt, bleibt es dort stehen.
 
-Beispiel "einmal ganz hoch, oben zittern, dann in der Mitte verharren, kurz Pause und weiter":
-<<zu 950 in 2s | zittern 900-950@200 3s | zu 500 in 1s | halten 2s | pendeln 300-800@40>>
+Beispiel - nur für die Schreibweise, die Zahlen passen zu DIESEM Beispieltext und nie zu deinem:
+${motionExampleSeq()}
+Übernimm Beispiele nie wörtlich. Deine Werte folgen immer deinem eigenen Text.
 
 Was das Gerät kann - nutze es aus: sehr langsame, lange Hübe genauso wie sehr schnelle, kurze (etwa 780-880@220); Fahrten von 0,2 bis 20 Sekunden; Zittern von ruhig (@0) bis so schnell es geht (@230). ${textures.includes('tremor') ? '' : '(Zittern ist in den Einstellungen abgeschaltet.) '}Sag im Text nur, was der Marker auch wirklich tut - "schneller" heißt höheres bpm, "kleiner" heißt low und high enger.
 
@@ -18084,6 +18229,8 @@ Beispiele:
 - ${exampleName()}: Nur die Spitze jetzt <<760-940@120 smooth>> - so schnell, wie du es magst.
 - ${exampleName()}: Warte. <<halten 2s>> Noch nicht.${textures.includes('tremor') ? `
 - ${exampleName()}: Und jetzt <<zittern 800-850@200 4s | 300-850@50 smooth>> ganz fein an der Spitze, dann wieder lang.` : ''}
+
+RICHTUNG UND TEMPO AUS DEINEN WORTEN: 0 ist unten (Schaft, Ansatz, Eier), 999 oben (Spitze, Eichel). "hoch", "rauf", "zur Spitze" = hohe Zahlen; "runter", "zum Schaft", "ganz tief" = niedrige Zahlen; "langsam" = niedriges bpm (unter 35), "schneller" = höheres bpm. Die App fährt das Gerät bei diesen Worten ohnehin genau im Moment des Sprechens dorthin - dein Marker muss dazu passen, nicht dagegen arbeiten.
 
 Regeln: Setze Marker dort, wo sich am Gerät etwas ändert - Zeilen ohne Änderung brauchen keinen, dann läuft weiter, was gerade läuft. Ein Marker steht hinter dem Namen, nie davor. Was der Text in diesem Moment beschreibt und was der Marker tut, ist dasselbe. "stopp" nur, wenn ausdrücklich alles aufhört.`;
 }
@@ -18124,6 +18271,18 @@ Beschreibt nur, was tatsächlich auf dem Foto ist, und erfindet nichts hinzu. Sc
 // Anrede: Das Du wird ausdrücklich verlangt, sobald ich es angeboten habe -
 // sonst siezte eine Figur ein ganzes Gespräch lang weiter. Ohne Angebot gilt
 // ebenfalls das Du, außer die Figur ist ausdrücklich als siezend beschrieben.
+// 3.94: Fragen wurden abgeblockt („Ich mache, was ich will"), ein ausdrücklicher Wunsch
+// („ich will kommen") überhört, obwohl die App ihn schon als erlaubt vermerkt hatte.
+function userPriorityBlock(autoStep) {
+  if (autoStep) return '';
+  const last = [...history].reverse().find(m => m.role === 'user' || m.role === 'assistant');
+  if (!last || last.role !== 'user') return '';
+  const said = String(last.content || '').replace(/^[^:\n]{1,24}:\s*/, '').trim();
+  if (!said || said.length > 400 || /^\(/.test(said)) return '';
+  let t = `\n\nMEINE LETZTEN WORTE HABEN VORRANG: „${said.slice(0, 240)}". Eure Antwort geht gleich zu Beginn direkt darauf ein: Eine Frage wird wirklich beantwortet - in der Rolle, aber mit Inhalt, nicht abgeblockt; ein Wunsch wird erfüllt oder spürbar aufgegriffen. Eine bestimmende Figur darf entscheiden, WIE - aber sie übergeht mich nicht.`;
+  try { if (releaseForced && releaseAllowed()) t += ' Ich will kommen, und das ist ausdrücklich erlaubt: kein Hinhalten mehr, kein „erst wenn ich es erlaube" - bringt mich jetzt dorthin.'; } catch (e) {}
+  return t;
+}
 function addressRule() {
   const text = m => typeof m.content === 'string' ? m.content : '';
   const offered = history.some(m => m.role === 'user' && /\b(duz\w*|du sagen|per du|das du)\b/i.test(text(m)));
@@ -18223,8 +18382,9 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
   const scene = (localStorage.getItem('companion_sceneDesc') || '').trim();
   // The tags only mean anything to ElevenLabs, and only for figures that are
   // set to speak emotionally - otherwise they would be read out as words.
+  // 3.94: auch mit v4/Gesprächsmodell (nicht „klassisch") - die Stimme macht [seufzt] hörbar statt es vorzulesen
   const emotional = (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs'
-    && characters.some(c => !c.isUser && c.emotional);
+    && (characters.some(c => !c.isUser && c.emotional) || elevenModelChoice() !== 'classic');
   const { deviceStatus } = getDeviceContext();
   // Ohne Geräte-Wissen erfährt das schreibende Modell nichts vom Gerät. Der
   // Bewegungsaufruf bekommt die Beschreibung weiterhin - er muss ja wissen,
@@ -18233,14 +18393,14 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
   // damit ausgerechnet dem Ein-Modell-Betrieb, der Werte in Markern verlangt.
   // Dort gilt es jetzt nur außerhalb der Marker.
   const noValues = inlineMotionEnabled()
-    ? 'Zahlen und Werte stehen ausschließlich im Marker am Zeilenende. Im gesprochenen oder erzählten Text selbst stehen nie Werte, Positionen, JSON oder Code.'
+    ? 'Zahlen und Werte stehen ausschließlich in den Markern <<…>>. Im gesprochenen oder erzählten Text selbst stehen nie Werte, Positionen, JSON oder Code.'
     : 'Schreibe niemals Steuerwerte, Positionen, Zahlen für Geschwindigkeit, JSON oder Code in deine Antwort. Die Steuerung übernimmt ein anderer Teil des Programms; du schreibst nur, was gesagt und getan wird.';
   const deviceBlock = introPhase(sceneStep)
     ? 'Von technischen Geräten ist in dieser Szene keine Rede.'
     : (deviceAware()
     ? deviceStatus
     : inlineMotionEnabled()
-      ? 'Im gesprochenen und erzählten Text ist von technischen Geräten keine Rede. Beschreibe Berührungen als das, was Hände, Mund und Körper tun. Die Marker am Zeilenende steuern das Gerät unsichtbar im Hintergrund.'
+      ? 'Im gesprochenen und erzählten Text ist von technischen Geräten keine Rede. Beschreibe Berührungen als das, was Hände, Mund und Körper tun. Die Marker steuern das Gerät unsichtbar im Hintergrund.'
       : 'Von technischen Geräten ist in dieser Szene keine Rede. Beschreibe Berührungen als das, was Hände, Mund und Körper tun - erwähne kein Gerät, keinen Stroker, keine Maschine und keine Fernsteuerung.')
     + motionCouplingBlock()
     + motionFeedbackBlock()
@@ -18254,14 +18414,20 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
     ? `\n\nIch melde mich gerade nicht - lass die Figuren von sich aus weitermachen und die Handlung einen erkennbaren Schritt vorantreiben. Das ist Schritt ${autoStep} eines fortlaufenden Verlaufs, also keine Wiederholung der letzten Stimmung, sondern eine Entwicklung.`
     : '';
 
-  const recentOpenings = history
-    .filter(m => m.role === 'assistant')
-    .slice(-3)
-    .map(m => m.content.replace(/[*"]/g, ' ').trim().split(/\s+/).slice(0, 7).join(' '))
-    .filter(Boolean);
-  const antiRepeat = recentOpenings.length
-    ? `\n\nSo hast du zuletzt begonnen: ${recentOpenings.map(o => `"${o} ..."`).join(' / ')}. Fang diesmal anders an und wiederhole keinen Satz wörtlich.`
-    : '';
+  // 3.94: Wiederholungssperre über alle Figuren: Zeilenanfänge der letzten Antworten und
+  // Sätze, die schon mehrfach vorkamen („Du bleibst still. Verstanden?", „Nenne mir genau eine Empfindung").
+  const lastAsst = history.filter(m => m.role === 'assistant').slice(-6).map(m => String(m.content || ''));
+  const plainLine = l => l.replace(/<<[^>]*>>/g, '').replace(/\[[^\]]*\]/g, '').replace(/^[^:*\n]{1,24}:\s*/, '').replace(/[*"„“»«]/g, '').trim();
+  const openCount = new Map();
+  lastAsst.slice(-4).forEach(c => c.split(/\n+/).forEach(l => { const w = plainLine(l).split(/\s+/).slice(0, 3).join(' ').replace(/[.,!?…]+$/, ''); if (w.length > 2) openCount.set(w, (openCount.get(w) || 0) + 1); }));
+  const openings = [...openCount.keys()].slice(-8);
+  const sentCount = new Map();
+  lastAsst.forEach(c => { const seen = new Set(); (c.split(/\n+/).map(plainLine).join(' ').match(/[^.!?…]+[.!?…]*/g) || []).forEach(x => { const n = x.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim(); if (n.split(' ').length >= 3 && !seen.has(n)) { seen.add(n); sentCount.set(n, (sentCount.get(n) || 0) + 1); } }); });
+  const worn = [...sentCount.entries()].filter(([, k]) => k >= 2).map(([x]) => x).slice(0, 8);
+  const antiRepeat = (openings.length
+    ? `\n\nWIEDERHOLUNGEN VERMEIDEN: So haben eure Zeilen zuletzt angefangen: ${openings.map(o => `"${o} …"`).join(' / ')}. Beginne diesmal JEDE Zeile anders - auch nicht wieder mit der Anrede oder demselben Laut.`
+    : '') + (worn.length ? ` Diese Sätze sind verbraucht und kommen nicht mehr vor, auch nicht leicht umgestellt: ${worn.map(x => `"${x}"`).join(' / ')}.` : '')
+    + (lastAsst.length ? ' Jede Antwort bringt etwas Neues: eine neue Handlung, ein neues Detail, eine neue Frage oder Wendung - und die Figuren klingen verschieden.' : '');
 
   const retryNote = isRetry
     ? `\n\nACHTUNG: Dein letzter Versuch war wortgleich mit der vorherigen Antwort. Schreib etwas deutlich anderes - andere Handlung, andere Sätze, ein erkennbarer Schritt weiter.`
@@ -18283,7 +18449,7 @@ ${placeRule()}
 
 Bleib bei klarem, einfachem Deutsch. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen Wörter.
 
-${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${photo || autoStep ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${photoshootBlock()}`;
+${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${photo || autoStep ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${photoshootBlock()}`;
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:
@@ -18568,6 +18734,11 @@ async function askEnsemble(userText, options) {
     try { updateAmbience(); } catch (e) {}
 
     const lines = dedupeLines(enforceTurn(parseEnsembleText(replyText)), replyText);
+    if (!lines.length) {
+      // 3.94: Nur Wiederholtes - lieber schweigen als Altes noch einmal vorlesen.
+      logEvent('msg', { role: 'system', text: 'Antwort brachte nichts Neues - wird nicht vorgelesen.' });
+      return true;
+    }
     lines.forEach(pc => {
       if (isTagOnly(pc.text)) return;
       addEnsembleMsg(pc.role, stripAudioTags(cleanDisplayText(pc.text)));
@@ -18582,6 +18753,32 @@ async function askEnsemble(userText, options) {
       && lines.some(l => resolveVoice(l.role).emotional);
     const pieces = markWhispers(splitSegmentsIntoPieces(lines, anyV3 ? 420 : 220, 90));
     trimLeadingMoves(pieces);
+    // 3.94: Die getrennte Bewegungs-KI bekommt einzelne Sätze statt halber Antworten -
+    // jeder Satz seine eigene Bewegung, gestartet genau beim Satzanfang.
+    const units = [];
+    pieces.forEach((p, i) => {
+      p.unitStart = units.length;
+      const txt = String(p.text || ''); const re = /[^.!?…]+(?:[.!?…]+["“”»«)*]*\s*|$)/g; let m;
+      while ((m = re.exec(txt))) {
+        const t = stripAudioTags(m[0]).trim();
+        if (!/\p{L}/u.test(t)) continue;
+        const prev = units[units.length - 1];
+        if (prev && prev.piece === i && (t.length < 22 || prev.text.length < 14)) { prev.text += ' ' + t; continue; }
+        units.push({ role: p.role, text: t, piece: i, at: m.index });
+      }
+      if (units.length === p.unitStart) units.push({ role: p.role, text: stripAudioTags(txt), piece: i, at: 0 });
+      p.unitEnd = units.length;
+    });
+    const useUnits = units.length <= 16 && units.length > pieces.length;
+    const motionUnits = useUnits ? units : pieces.map((p, i) => ({ role: p.role, text: p.text, piece: i, at: 0 }));
+    if (!useUnits) pieces.forEach((p, i) => { p.unitStart = i; p.unitEnd = i + 1; });
+    // Eintrag der Bewegungs-KI für einen Satz; kam eine Liste je Abschnitt zurück, gilt die je Abschnitt.
+    const itemFor = (list, u) => {
+      if (!list || !list.length) return null;
+      if (list.length === motionUnits.length) return list[u] || list[list.length - 1];
+      const piece = motionUnits[u] ? motionUnits[u].piece : u;
+      return list[piece] || list[list.length - 1];
+    };
     // Beschreibt der Erzähler die Bewegung, bevor die Figur spricht, der Marker
     // steht aber erst in der gesprochenen Zeile danach, lief das Gerät erst an,
     // als die Figur wieder sprach. Dann wird die erste Bewegung an den Anfang
@@ -18600,6 +18797,7 @@ async function askEnsemble(userText, options) {
     // Unnötige Anfahrten ("zu 950 in 1s" direkt vor einem Bereich, der 950
     // ohnehin enthält) weglassen - sie unterbrachen bei jeder Zeile den Rhythmus.
     try { fixStoryCues(pieces); } catch (e) {}
+    if (!holdNow) { try { addWordAnchors(pieces); } catch (e) {} }
     const sfxPlan = planSfx(pieces);
     const replyShownAt = Date.now();
 
@@ -18608,7 +18806,7 @@ async function askEnsemble(userText, options) {
       try {
         const raw = await callProvider(
           provider,
-          buildMotionPromptForDevice(pieces, deviceNum) + arousalBlock() + wishBlock(),
+          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock(),
           [{ role: 'user', content: 'Gib die Bewegungsdaten für die oben angegebenen Textabschnitte zurück.' }],
           0.3,
           // Short JSON, but a reasoning model still thinks first - and an empty
@@ -18616,7 +18814,7 @@ async function askEnsemble(userText, options) {
           // Untergrenze 800: die Grenze kostet nichts, solange sie nicht
           // erreicht wird, und 110 je Abschnitt war schon für ein paar
           // Zeilen JSON knapp.
-          taskBudget('motion', Math.min(6000, Math.max(800, pieces.length * 160))),
+          taskBudget('motion', Math.min(6000, Math.max(800, motionUnits.length * 160))),
           { task: 'motion' }
         );
         const parsed = extractJson(raw);
@@ -18644,8 +18842,8 @@ async function askEnsemble(userText, options) {
     let playIndex = 0;
     const applyLate = (num, list) => {
       if (!list || !list.length || playbackGeneration !== generation) return;
-      logEvent('msg', { role: 'system', text: `Bewegung Gerät ${num} eingetroffen bei Abschnitt ${playIndex + 1}/${pieces.length}.` });
-      applyMotionItem(num, list[playIndex] || list[list.length - 1]);
+      logEvent('msg', { role: 'system', text: `Bewegung Gerät ${num} eingetroffen bei Abschnitt ${playIndex + 1}/${pieces.length} (${list.length} Werte für ${motionUnits.length} ${useUnits ? 'Sätze' : 'Abschnitte'}).` });
+      applyMotionItem(num, itemFor(list, (pieces[playIndex] || {}).unitStart || 0));
     };
 
     if (holdNow) {
@@ -18671,7 +18869,7 @@ async function askEnsemble(userText, options) {
     const pieceLevel = (i) => {
       if (!voiceFollowsMotion()) return null;
       if (holdNow) return 0;
-      const item = motions1 && (motions1[i] || motions1[motions1.length - 1]);
+      const item = motions1 && itemFor(motions1, pieces[i].unitStart);
       return item && !item.muster ? motionLevelOf(item) : currentMotionLevel();
     };
     const context = (i) => ({
@@ -18687,7 +18885,9 @@ async function askEnsemble(userText, options) {
     const prep = (i) => {
       if (i >= pieces.length) return null;
       if (pieces[i].silent) return { play: async () => { await new Promise(r => setTimeout(r, 2500 + Math.random() * 1500)); } };
-      if (!prepared[i]) prepared[i] = prepareSpeech(pieces[i].text, pieces[i].role, inline && hasMidCues(pieces[i].cues), context(i));
+      // Zeitstempel je Zeichen, sobald mitten im Stück etwas passieren soll (Marker oder Wort);
+      // beim allerersten Stück nur mit Markern der KI - sonst geht der schnelle Start verloren.
+      if (!prepared[i]) prepared[i] = prepareSpeech(pieces[i].text, pieces[i].role, hasMidCues(pieces[i].cues) && (inline || i > 0), context(i));
       return prepared[i];
     };
     prep(0); prep(1);
@@ -18713,8 +18913,8 @@ async function askEnsemble(userText, options) {
 
       // Not there yet means the derivation is still running: leave the device
       // doing what it was doing rather than forcing it to a guessed value.
-      if (motions1) applyMotionItem(1, motions1[i] || motions1[motions1.length - 1]);
-      if (hasDevice2 && motions2) applyMotionItem(2, motions2[i] || motions2[motions2.length - 1]);
+      if (motions1) applyMotionItem(1, itemFor(motions1, pieces[i].unitStart));
+      if (hasDevice2 && motions2) applyMotionItem(2, itemFor(motions2, pieces[i].unitStart));
       const piece = pieces[i];
       let ctl = null;
       const firstOne = i === 0;
@@ -18723,7 +18923,18 @@ async function askEnsemble(userText, options) {
       await current.play((timeline) => {
         window.__speechTick = Date.now();
         if (firstOne) logEvent('msg', { role: 'system', text: `Stimme startet ${((Date.now() - replyShownAt) / 1000).toFixed(1)} s nach dem Text (erster Abschnitt ${piece.text.length} Zeichen, ${pieces.length} Abschnitte; Füll-Laut ${(fillWait / 1000).toFixed(1)} s, Vertonung ${((current.readyAt ? current.readyAt - replyShownAt : Date.now() - ttsT0) / 1000).toFixed(1)} s${current.timed ? ', mit Zeitstempeln' : ''}).` });
-        if (inline && piece.cues && piece.cues.length) ctl = scheduleCues(piece.cues, timeline, () => playbackGeneration === generation);
+        // 3.94: Sätze 2, 3 … dieses Stücks bekommen ihre eigene Bewegung genau am Satzanfang
+        const unitCues = [];
+        if (motions1 && !holdNow) {
+          let prevJ = JSON.stringify(itemFor(motions1, piece.unitStart));
+          for (let u = piece.unitStart + 1; u < piece.unitEnd; u++) {
+            const it = itemFor(motions1, u), j = JSON.stringify(it);
+            if (it && j !== prevJ) unitCues.push({ at: motionUnits[u].at, cue: { kind: 'item', item: it } });
+            prevJ = j;
+          }
+        }
+        const all = holdNow ? [] : (piece.cues || []).concat(unitCues).sort((a, b) => a.at - b.at);
+        if (all.length) ctl = scheduleCues(all, timeline, () => playbackGeneration === generation);
       });
       if (ctl) ctl.flush();
       if (i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
@@ -22877,7 +23088,7 @@ function fillAddOptions(select) {
   available.forEach(f => {
     const opt = document.createElement('option');
     opt.value = f.id;
-    opt.textContent = latestVersion(f).name;
+    opt.textContent = latestVersion(f).name + (latestVersion(f).isUser ? ' (Ich' + (characters.some(c => c.isUser) ? ' - tauscht mit dem jetzigen Ich)' : ')') : '');
     select.appendChild(opt);
   });
 }
@@ -22977,6 +23188,12 @@ function addFigureToCast(figureId) {
   // Die Figur bringt ihr Ich-Merkmal selbst mit.
   const copy = characterFromVersion(figure, latestVersion(figure).v);
   if (!copy) return;
+  // 3.94: Es gibt im Gespräch genau ein „Ich". Kommt eine andere Ich-Figur dazu, tauscht sie mit der bisherigen -
+  // vorher blieb die alte als normale Figur stehen (die KI hätte dann „Til" gespielt) und es wirkte, als ginge nichts.
+  if (copy.isUser) {
+    const old = characters.filter(c => c.isUser);
+    if (old.length) { characters = characters.filter(c => !c.isUser); try { showToast(`${copy.name} ist jetzt „Ich" im Gespräch - statt ${old.map(c => c.name).join(', ')}`); } catch (e) {} }
+  }
   characters.push(copy);
   if (copy.isUser) keepSingleUser(copy.figureId);
   saveCharacters();
@@ -24694,6 +24911,7 @@ function openStatusSheet() {
     body.appendChild(row('⚙', 'Gerät 2', has2 ? els.bleStatus2.textContent.replace(/^Gerät 2:\s*/, '') : 'nicht eingerichtet', g2, has2 ? (g2 ? 'Trennen' : 'Verbinden') : 'Einrichten', has2 ? () => (devOn(device2) ? device2.disconnect() : device2.connectNow()) : () => { closeSheet('statusSheet'); showSettings('conn'); }));
     const hc = hr.connected;
     body.appendChild(row('❤', 'Pulsgurt', hc ? `${hr.bpm || '–'} · Ruhe ${hrRest() || '?'} · lernt mit` : 'nicht verbunden - ohne Gurt wird nichts gelernt', hc, hc ? 'Trennen' : 'Verbinden', () => connectHeart()));
+    if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs') body.appendChild(row('🔊', 'ElevenLabs-Guthaben', elevenBalanceLine(), !!(sp.bal && sp.bal.eleven && sp.bal.eleven.limit - sp.bal.eleven.used > sp.bal.eleven.limit * 0.1), 'Abfragen', () => spRefresh()));
     const ear = !!micSense.analyser;
     body.appendChild(row('🎧', 'Körpergeräusche', ear ? `läuft · Erregung ${micSense.score}` : (micSenseEnabled() ? (headphonesOn() ? 'bereit - startet mit Live oder Anruf' : 'keine Kopfhörer erkannt') : 'ausgeschaltet'), ear, ear ? 'Stoppen' : (micSenseEnabled() ? 'Starten' : 'Einschalten'), () => {
       if (ear) { stopMicSense(); return; }
@@ -24713,7 +24931,7 @@ function openStatusSheet() {
         <label for="hpMic">Womit sprichst du?</label>
         <select id="hpMic"><option value="scribe">ElevenLabs Scribe - immer offen, jederzeit reinreden</option><option value="system">Android/Google (wie bisher)</option></select>
         <div id="hpScribeBox"><label for="hpScribeMic">Welches Mikrofon (Scribe)?</label>
-        <select id="hpScribeMic"><option value="headset">Kopfhörer-Mikrofon</option><option value="phone">Handy-Mikrofon</option></select></div>
+        <select id="hpScribeMic"><option value="phone">Handy-Mikrofon - voller Klang in den Kopfhörern (empfohlen)</option><option value="headset">Kopfhörer-Mikrofon - Ton dann nur in Telefonqualität</option></select></div>
         <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0;"><input type="checkbox" id="hpBarge" style="width:auto;"><span>Dazwischenreden, während sie spricht</span></label>
         <p class="hint" id="hpHint" style="margin:8px 0 0;"></p>
       </div>`;
@@ -30194,7 +30412,7 @@ async function spRefresh() {
     }
   } catch (e) { out.veniceErr = 'Venice nicht erreichbar'; }
   try {
-    const key = localStorage.getItem('companion_elevenKey');
+    const key = apiKeyFor('companion_elevenKey');
     if (key) {
       const r = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key } });
       if (r.ok) { const j = await r.json(); out.eleven = { used: j.character_count, limit: j.character_limit, reset: j.next_character_count_reset_unix, tier: j.tier }; }
@@ -30213,7 +30431,7 @@ setInterval(() => { if (Date.now() - sp.at > 3600000) spRefresh().catch(() => {}
 function spLow() {
   const B = sp.bal || {}; const out = [];
   if (B.venice && Number.isFinite(B.venice.usd) && (B.venice.usd + (B.venice.bundled || 0)) < 1 && !(B.venice.diem > 0)) out.push(`Venice-Guthaben fast leer (${spUsd((B.venice.usd || 0) + (B.venice.bundled || 0))})`);
-  if (B.eleven && B.eleven.limit && B.eleven.limit - B.eleven.used < B.eleven.limit * 0.08) out.push(`ElevenLabs: nur noch ${(B.eleven.limit - B.eleven.used).toLocaleString('de-DE')} Zeichen`);
+  if (B.eleven && B.eleven.limit && B.eleven.limit - B.eleven.used < B.eleven.limit * 0.10) out.push(`ElevenLabs: nur noch ${(B.eleven.limit - B.eleven.used).toLocaleString('de-DE')} Zeichen`);
   return out;
 }
 function spWarn() {
@@ -30222,6 +30440,14 @@ function spWarn() {
   if (sp.warned === key || localStorage.getItem('companion_spendWarned') === key) return;
   sp.warned = key; safeSet('companion_spendWarned', key);
   try { addMsg('system', '💶 ' + low.join(' · ') + '. Details unter Ich → Verbrauch.'); } catch (e) {}
+}
+function elevenBalanceLine() {
+  const B = (typeof sp !== 'undefined' && sp.bal) || {};
+  if (B.eleven && B.eleven.limit) {
+    const left = B.eleven.limit - B.eleven.used;
+    return `${left.toLocaleString('de-DE')} von ${B.eleven.limit.toLocaleString('de-DE')} Zeichen frei (${Math.round(left / B.eleven.limit * 100)} %)${B.eleven.reset ? ', neu ab ' + new Date(B.eleven.reset * 1000).toLocaleDateString('de-DE') : ''}${sp.at ? ' · Stand ' + new Date(sp.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : ''}`;
+  }
+  return B.elevenErr ? B.elevenErr + ' (der Schlüssel darf das Konto evtl. nicht lesen)' : 'noch nicht abgefragt';
 }
 function spUsd(v) { return (v < 0.1 ? (v * 100).toFixed(1).replace('.', ',') + ' ct' : '$' + v.toFixed(2).replace('.', ',')); }
 function spSum(days) {
