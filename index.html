@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.25';
+const APP_VERSION = '4.26';
 const CHANGELOG = [
+  { v: '4.26', date: '2026-12-05', items: [
+    'Bewegung folgt wieder dem Gesagten: Setzten die Figuren nur in wenigen Zeilen selbst eine Bewegung (z. B. 1 von 3), lief das Gerät bisher lange gleich weiter - egal, was gerade gesagt wurde. Jetzt füllt in solchen Antworten die Bewegungs-KI die Zeilen ohne eigene Angabe, Satz für Satz passend zu den Worten. Wo die Figur selbst eine Bewegung angibt, gilt weiterhin ihre.',
+  ] },
   { v: '4.25', date: '2026-12-05', items: [
     'Wie beim Telefonieren: Im Anruf geht der Bildschirm nicht mehr von selbst aus. Nach 90 Sekunden ohne Berührung wird er stattdessen schwarz (fast so sparsam wie aus) - die Figuren hören dich weiter. Antippen weckt ihn wieder.',
     'Drückst du doch die Seitentaste, läuft der Anruf jetzt über den Hintergrund-Ton weiter, und die eigene Spracherkennung (ElevenLabs) verbindet sich bei einer Trennung auch bei ausgeschaltetem Bildschirm neu. Mit „Android/Google" als Erkennung geht das nicht - Android stoppt sie im Hintergrund.',
@@ -19392,6 +19395,12 @@ async function askEnsemble(userText, options) {
     // With inline markers the values are already here, so there is nothing to
     // wait for and the movement applies from the very first piece.
     const inline = !holdNow && inlineMotionEnabled() && pieces.some(p => p.cues && p.cues.some(c => !(c.cue && c.cue.kind === 'anchor')));   // 4.00: Wortanker allein zählen nicht als Marker der Figur
+    // 4.26: Hat die Figur nur in wenigen Zeilen einen Marker gesetzt (z. B. 1 in 3), blieb das Gerät sonst lange auf
+    // derselben Bewegung, egal was gesagt wurde. Dann füllt die Bewegungs-KI die Zeilen ohne eigenen Marker.
+    const ownCue = (p) => !!(p && p.cues && p.cues.some(c => !(c.cue && c.cue.kind === 'anchor')));
+    const markerLines = pieces.filter(ownCue).length;
+    const sparse = inline && pieces.length >= 2 && markerLines < Math.ceil(pieces.length * 0.75);
+    const useOwn = (i) => inline && ownCue(pieces[i]);
     let motions1 = null, motions2 = null;
     let motionReady = Promise.resolve();
     // Welcher Abschnitt gerade spricht. Kommen die Werte erst während eines
@@ -19400,6 +19409,7 @@ async function askEnsemble(userText, options) {
     let playIndex = 0;
     const applyLate = (num, list) => {
       if (!list || !list.length || playbackGeneration !== generation) return;
+      if (num === 1 && useOwn(playIndex)) return;   // diese Zeile hat ihren eigenen Marker
       logEvent('msg', { role: 'system', text: `Bewegung Gerät ${num} eingetroffen bei Abschnitt ${playIndex + 1}/${pieces.length} (${list.length} Werte für ${motionUnits.length} ${useUnits ? 'Sätze' : 'Abschnitte'}).` });
       applyMotionItem(num, itemFor(list, (pieces[playIndex] || {}).unitStart || 0));
     };
@@ -19412,10 +19422,11 @@ async function askEnsemble(userText, options) {
       logEvent('msg', { role: 'system', text: introNow
         ? `Kennenlernen (Ausschnitt ${sceneStep}/${INTRO_STEPS}): keine Bewegung.`
         : 'Warte auf „bereit" - keine Bewegung.' });
-    } else if (inline) {
+    } else if (inline && !sparse) {
       // Die Marker laufen während des Sprechens (siehe unten), nicht vorab.
       logEvent('msg', { role: 'system', text: `Bewegung aus demselben Aufruf: ${pieces.reduce((n, p) => n + (p.cues || []).length, 0)} Marker in ${pieces.length} Zeilen.` });
     } else {
+      if (sparse) logEvent('msg', { role: 'system', text: `Bewegung: nur ${markerLines} von ${pieces.length} Zeilen mit eigenem Marker - die Bewegungs-KI füllt die übrigen passend zum Gesagten.` });
       motionReady = Promise.all([
         getMotions(1).then(m => { motions1 = m; applyLate(1, m); }),
         hasDevice2 ? getMotions(2).then(m => { motions2 = m; applyLate(2, m); }) : Promise.resolve(),
@@ -19473,7 +19484,7 @@ async function askEnsemble(userText, options) {
 
       // Not there yet means the derivation is still running: leave the device
       // doing what it was doing rather than forcing it to a guessed value.
-      if (motions1) applyMotionItem(1, itemFor(motions1, pieces[i].unitStart));
+      if (motions1 && !useOwn(i)) applyMotionItem(1, itemFor(motions1, pieces[i].unitStart));
       if (hasDevice2 && motions2) applyMotionItem(2, itemFor(motions2, pieces[i].unitStart));
       const piece = pieces[i];
       let ctl = null;
@@ -19485,7 +19496,7 @@ async function askEnsemble(userText, options) {
         if (firstOne) logEvent('msg', { role: 'system', text: `Stimme startet ${((Date.now() - replyShownAt) / 1000).toFixed(1)} s nach dem Text (erster Abschnitt ${piece.text.length} Zeichen, ${pieces.length} Abschnitte; Füll-Laut ${(fillWait / 1000).toFixed(1)} s, Vertonung ${((current.readyAt ? current.readyAt - replyShownAt : Date.now() - ttsT0) / 1000).toFixed(1)} s${current.timed ? ', mit Zeitstempeln' : ''}).` });
         // 3.94: Sätze 2, 3 … dieses Stücks bekommen ihre eigene Bewegung genau am Satzanfang
         const unitCues = [];
-        if (motions1 && !holdNow) {
+        if (motions1 && !holdNow && !useOwn(i)) {
           let prevJ = JSON.stringify(itemFor(motions1, piece.unitStart));
           for (let u = piece.unitStart + 1; u < piece.unitEnd; u++) {
             const it = itemFor(motions1, u), j = JSON.stringify(it);
