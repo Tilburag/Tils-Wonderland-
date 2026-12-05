@@ -3698,8 +3698,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.87';
+const APP_VERSION = '3.88';
 const CHANGELOG = [
+  { v: '3.88', date: '2026-12-05', items: [
+    '🗣 Anruf: deine Antwort ging verloren, wenn sie Wörter aus dem Satz der Figur enthielt („wie kann ich das beweisen" auf „…beweisen, dass du es verdienst") - sie galt fälschlich als ihr Echo. Jetzt zählt als Echo nur, was in derselben Reihenfolge kommt und während sie noch zu hören ist',
+    '🎧 Die Hörmuschel des Handys („Headset earpiece") gilt nicht mehr als Kopfhörer',
+    '📋 Protokoll: zeigt, ob Musik, Kulisse oder Stimme beim Öffnen des Mikrofons kurz aussetzen, und warum etwas als Echo gewertet wurde',
+  ] },
   { v: '3.87', date: '2026-12-05', items: [
     '📞 Anruf mit Bluetooth-Kopfhörern: das Mikrofon bleibt im Anruf durchgehend offen, statt nach jedem Satz neu zu starten - jeder Neustart schaltete die Kopfhörer kurz ins Telefon-Profil um (Lücke, Knacken, abgeschnittene Wörter)',
     '🛡 Wächter fürs Mikrofon: hängt die Spracherkennung (Mikrofon „an", hört aber nichts) oder geht sie unbemerkt aus, startet die App sie selbst neu',
@@ -6448,6 +6453,10 @@ if (SpeechRecognition) {
     mic.running = true; mic.startReqAt = 0; mic.sessionAt = Date.now(); mic.lastEvtAt = Date.now(); mic.starts++;
     mic.speechAt = 0; mic.gotResult = false;
     micLog(`an${recognizer.continuous ? ' (dauerhaft)' : ''}${localSpeechState !== 'unbekannt' ? ', Erkennung ' + localSpeechState : ''}`);
+    // 3.88: Android gibt beim Öffnen des Mikrofons oft der Spracherkennung „den Ton" - Musik und Kulisse setzen kurz aus.
+    // Festhalten, ob das passiert, damit es im Protokoll steht.
+    const before = audioPlayState();
+    setTimeout(() => { const after = audioPlayState(); if (before !== after) micLog(`Ton beim Öffnen des Mikrofons verändert: vorher ${before}, danach ${after}`); }, 1200);
   };
   recognizer.onaudiostart = () => { mic.lastEvtAt = Date.now(); };
   // Die Erkennung hört etwas, das nach Sprache klingt - kommen danach keine Wörter, war es ein Geräusch
@@ -6521,6 +6530,12 @@ const mic = {
   ignored: { echo: 0, filler: 0, unsure: 0, whileSpeaking: 0 }, watchdog: 0, gateCloses: 0, gateLogAt: 0,
   inputs: [], outputs: [], tick: null,
 };
+function audioPlayState() {
+  const st = (name, list) => { const a = list && list[list.length - 1]; return a ? name + ' ' + (a.paused ? 'pausiert' : 'läuft') : ''; };
+  try {
+    return [st('Musik', music.players), st('Kulisse', amb.players), bgAudio.el ? 'Hintergrund-Wiedergabe ' + (bgAudio.el.paused ? 'pausiert' : 'läuft') : '', st('Stimme', currentElevenAudio ? [currentElevenAudio] : [])].filter(Boolean).join(', ') || 'nichts';
+  } catch (e) { return '?'; }
+}
 function micLog(text) { try { logEvent('msg', { role: 'system', text: '🎙 Mikrofon: ' + text }); } catch (e) {} }
 async function micDevices() {
   try {
@@ -6680,7 +6695,8 @@ let headsetDetected = false;
 async function detectHeadset() {
   try {
     const ds = await navigator.mediaDevices.enumerateDevices();
-    headsetDetected = ds.filter(d => d.kind !== 'videoinput').some(d => HEADSET_RE.test(d.label || ''));
+    // 3.88: Android nennt die eingebaute Hörmuschel „Headset earpiece" - das ist kein Kopfhörer
+    headsetDetected = ds.filter(d => d.kind !== 'videoinput').some(d => HEADSET_RE.test(d.label || '') && !/earpiece|speakerphone|hörmuschel|lautsprecher/i.test(d.label || ''));
   } catch (e) {}
   return headsetDetected;
 }
@@ -7104,17 +7120,37 @@ function hasRealWord(text) {
 const spokenRecent = [];
 function noteSpokenText(text) { spokenRecent.push({ t: Date.now(), w: echoWords(text) }); while (spokenRecent.length > 30) spokenRecent.shift(); }
 function echoWords(t) { return String(t || '').replace(/\[[^\]]*\]/g, ' ').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(w => w.length > 1); }
-// 3.87: Spricht sie gerade, reicht schon die Hälfte gleicher Wörter (ab zwei Wörtern) - ein verzerrtes Echo aus den
-// Ohrhörern hat selten 70 % Treffer, war aber trotzdem ihre Stimme.
+// 3.88: Ein Echo kann es nur geben, solange ihre Stimme zu hören ist oder gerade erst verklungen ist. Und ein Echo
+// ist ihr Satz in derselben Reihenfolge - nicht bloß dieselben Wörter. Vorher galt „wie kann ich das beweisen" als
+// ihre Stimme, weil „wie", „kann", „ich", „beweisen" irgendwo in ihrem Satz vorkamen - deine Antwort ging verloren.
+function voiceAudibleRecently(ms) {
+  try {
+    if (someoneSpeaking()) return true;
+    if (typeof currentElevenAudio !== 'undefined' && currentElevenAudio && !currentElevenAudio.paused && !currentElevenAudio.ended) return true;
+    return Date.now() - (spatial.lastVoiceAt || 0) < (ms || 2500);
+  } catch (e) { return true; }
+}
+// Längste gemeinsame zusammenhängende Wortfolge
+function wordRun(a, b) {
+  let best = 0; const prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) { let diag = 0; for (let j = 1; j <= b.length; j++) { const tmp = prev[j]; prev[j] = a[i - 1] === b[j - 1] ? diag + 1 : 0; if (prev[j] > best) best = prev[j]; diag = tmp; } }
+  return best;
+}
+let lastEchoWhy = '';
 function looksLikeEcho(text) {
-  const w = echoWords(text);
-  const live = typeof callVoiceBusy === 'function' && callVoiceBusy();
-  if (w.length < (live ? 2 : 3)) return false;
+  const w = echoWords(text); if (w.length < 2) return false;
+  if (!voiceAudibleRecently(2500)) return false;
   const now = Date.now();
-  return spokenRecent.some(s => { if (now - s.t > 30000 || !s.w.length) return false; const set = new Set(s.w); const hit = w.filter(x => set.has(x)).length; return hit / w.length >= (live && now - s.t < 15000 ? 0.5 : 0.7); });
+  const need = Math.max(w.length <= 3 ? w.length : 3, Math.ceil(w.length * 0.6));
+  return spokenRecent.some(s => {
+    if (now - s.t > 30000 || !s.w.length) return false;
+    const run = wordRun(w, s.w);
+    if (run >= need) { lastEchoWhy = `${run} von ${w.length} Wörtern in derselben Reihenfolge wie ihr Satz`; return true; }
+    return false;
+  });
 }
 function collectSpoken(text, conf) {
-  if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (ihre eigene Stimme): ' + text }); return; }
+  if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
   if (!hasRealWord(text)) {
     mic.ignored.filler++;
     logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (nur Füllwort): ' + text });
@@ -8718,8 +8754,8 @@ function routeAudio(el, kind, role, text) {
 function ambTargetVolume() { return ambVolume() * (spatial.speaking > 0 ? 0.4 : 1); }
 function trackSpeaking(el) {
   let on = false;
-  const start = () => { if (on) return; on = true; spatial.speaking++; duckNow(); };
-  const stop = () => { if (!on) return; on = false; spatial.speaking = Math.max(0, spatial.speaking - 1); setTimeout(duckNow, 250); };
+  const start = () => { if (on) return; on = true; spatial.speaking++; spatial.lastVoiceAt = Date.now(); duckNow(); };
+  const stop = () => { if (!on) return; on = false; spatial.speaking = Math.max(0, spatial.speaking - 1); spatial.lastVoiceAt = Date.now(); setTimeout(duckNow, 250); };
   el.addEventListener('playing', start);
   el.addEventListener('ended', stop); el.addEventListener('pause', stop); el.addEventListener('error', stop);
 }
