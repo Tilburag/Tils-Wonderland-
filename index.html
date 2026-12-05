@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.31';
+const APP_VERSION = '4.32';
 const CHANGELOG = [
+  { v: '4.32', date: '2026-12-05', items: [
+    'Fehler behoben: „Ich bin noch nicht gekommen!" wurde als gekommen erkannt, danach machte die App Pause und sperrte. Verneintes („nicht gekommen", „fast gekommen", „bis ich komme") zählt jetzt nie. Die falsche Pause ist aufgehoben.',
+    'Wird es doch einmal falsch erkannt: Sag einfach „ich bin noch nicht gekommen" - dann wird die Pause sofort wieder aufgehoben.',
+  ] },
   { v: '4.31', date: '2026-12-05', items: [
     'Die Nachtruhe ist ausgeschaltet - die App sperrt nicht mehr ab 0 Uhr. Die Tabuzeit unter der Woche bleibt unverändert. Unter Wohlbefinden kannst du die Nachtruhe jederzeit wieder einstellen.',
   ] },
@@ -13195,7 +13199,10 @@ function voteDuel(name, spoken) {
 }
 // Eine Erkennung für „gekommen" - vorher wichen Spiel und Aufzeichnung voneinander ab:
 // „Ich komme!" beendete das Durchhalten, zählte aber nicht als gekommen (kein Stopp).
-const CAME_RE = /(ich bin (gerade |jetzt )?gekommen|bin gekommen|ich komme( gerade| jetzt)?\s*[!.]*$|gekommen!|\bi(?: just| have|'ve)? came\b|\bi'?m coming\s*[!.]*$|\bi came!?)/i;   // 3.86: auch Englisch
+const CAME_RE_RAW = /(ich bin (gerade |jetzt )?gekommen|bin gekommen|ich komme( gerade| jetzt)?\s*[!.]*$|gekommen!|\bi(?: just| have|'ve)? came\b|\bi'?m coming\s*[!.]*$|\bi came!?)/i;   // 3.86: auch Englisch
+// 4.32: „Ich bin noch nicht gekommen!" zählte als gekommen (wegen „gekommen!") - danach sperrte die App. Verneintes zählt nie.
+const NOT_CAME_RE = /(nicht|nie|kein\w*|fast|beinahe|kurz davor)\s+(\p{L}+\s+){0,2}gekommen|komm\w*\s+(noch\s+)?nicht\b|nicht\s+(\p{L}+\s+){0,2}komm|wenn ich komme|bis ich komme|zum kommen|\b(not|never|haven'?t|didn'?t)\b.{0,12}\b(came|come|coming)\b/iu;
+const CAME_RE = { test: (t) => { const x = String(t || ''); return CAME_RE_RAW.test(x) && !NOT_CAME_RE.test(x); } };
 // Aus dem, was Til sagt oder schreibt: gekommen? Spiel vorbei.
 function gameOnUserText(text) {
   if (!game.running) return;
@@ -19195,6 +19202,16 @@ async function askEnsemble(userText, options) {
   // Kopfhörern) schneidet ab.
   if (typeof music !== 'undefined') music.suspended = false;
   if (!(options && options.silent)) { try { applyEnvironmentWishes(userText); } catch (e) {} } else envNote = '';
+  // 4.32: Sagst du kurz nach einer (falschen) Erkennung „ich bin noch nicht gekommen", wird die Pause wieder aufgehoben.
+  if (!(options && options.silent) && /(nicht|nie|kein\w*)\s+(\p{L}+\s+){0,2}gekommen/iu.test(String(userText || ''))) {
+    try {
+      const pu = +(localStorage.getItem('companion_pauseUntil') || 0);
+      if (pu > Date.now() || (typeof cameAt !== 'undefined' && cameAt && Date.now() - cameAt < 15 * 60000)) {
+        localStorage.removeItem('companion_pauseUntil'); well.windDown = false; cameAt = 0;
+        logEvent('msg', { role: 'system', text: 'Doch nicht gekommen - Pause aufgehoben, es geht weiter.' });
+      }
+    } catch (e) {}
+  }
   if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} try { secretGoalsReveal(); } catch (e) {} try { turnImage('höhepunkt'); } catch (e) {} }
   if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) {} }
   if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
@@ -20573,6 +20590,8 @@ function wellCfg() {
   if (p && p.cfg) { c = Object.assign(c, p.cfg); safeSet('companion_well', JSON.stringify(c)); localStorage.removeItem('companion_wellPending'); }
   return { limit: +c.limit || 0, break: +c.break || 0, night: c.night === undefined ? '' : String(c.night), free: c.free === undefined ? '' : String(c.free), after: c.after === undefined ? '0' : String(c.after), work: c.work === undefined ? '' : String(c.work) };
 }
+// 4.32: Einmalig die Pause nach dem Höhepunkt aufheben - sie war durch eine falsche Erkennung gesetzt.
+try { if (!localStorage.getItem('companion_pauseClear432')) { localStorage.removeItem('companion_pauseUntil'); localStorage.setItem('companion_pauseClear432', '1'); } } catch (e) {}
 // 4.31: Auf Wunsch einmalig die Nachtruhe ausschalten (sie sperrte ab 0 Uhr, und vom Sperrbildschirm aus kam man nicht
 // an die Einstellung). Die Tabuzeit unter der Woche bleibt, wie sie ist. Später lässt sie sich unter Wohlbefinden wieder setzen.
 try {
