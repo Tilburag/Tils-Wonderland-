@@ -1430,6 +1430,10 @@
         <span style="font-size:13.5px; color:var(--text);">🎭 Heimliche Ziele der Figuren (Auflösung nach dem Höhepunkt oder auf Nachfrage)</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveIncoming" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">📞 Figuren rufen dich manchmal an, wenn du die App öffnest</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveHerCall" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">👑 Sie entscheidet über das Ende</span>
       </label>
@@ -3680,8 +3684,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.19';
+const APP_VERSION = '4.20';
 const CHANGELOG = [
+  { v: '4.20', date: '2026-12-05', items: [
+    'Neu: „Sie rufen dich an". Öffnest du die App, klingelt manchmal eine deiner Figuren an - mit Bild, Klingelton und Vibration. Nimmst du ab, beginnt sie gleich am Ohr und sagt, warum sie anruft.',
+    'Drückst du sie weg, merkt sie sich das: Beim nächsten Abend mit ihr ist sie erst ein bisschen eingeschnappt, bis du sie versöhnt hast.',
+    'Höchstens alle 4 Stunden und nur, solange die App offen ist. Abschalten unter Live → Einrichtung: „📞 Figuren rufen dich manchmal an".',
+  ] },
   { v: '4.19', date: '2026-12-05', items: [
     'Neu auf Start: „🌒 Abend starten". Ein Tipp genügt - deine letzte Besetzung ist da, Kopfhörer und Raumklang sind an, der Anruf läuft, und die Figuren begrüßen dich mit ein, zwei Sätzen, wo ihr gerade seid.',
     'Mit dem kleinen 🌑 auf der Karte stellst du ein, ob dabei gleich der Vorhang zugeht (Bildschirm dunkel). Läuft schon ein Gespräch, fragt die App vorher nach.',
@@ -18297,7 +18306,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -25050,6 +25059,10 @@ els.showTracks.checked = localStorage.getItem('companion_showTracks') !== 'false
 document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
+{ const g = document.getElementById('liveIncoming'); if (g) { g.checked = ringOn(); g.onchange = () => safeSet('companion_incomingCalls', g.checked ? '1' : '0'); } }
+// Beim Öffnen und beim Zurückkehren in die App vielleicht klingeln (erst wenn die Figuren geladen sind)
+{ let n = 0; const t = setInterval(() => { if (figureArchive.length || ++n > 20) { clearInterval(t); ringMaybe('start'); } }, 1500); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ringMaybe('back'); else { clearTimeout(ring.timer); if (ring.open) ringClose(); } });
 { const g = document.getElementById('liveSecretGoals'); if (g) { g.checked = secretGoalsOn(); g.onchange = () => safeSet('companion_secretGoals', g.checked ? '1' : '0'); } }
 { const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
 { const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }
@@ -25439,8 +25452,9 @@ function eveningGreeting(names) {
   const late = new Date().getHours() >= 22 || new Date().getHours() < 4;
   return `(Der Abend beginnt gerade: Til kommt herein, die Kopfhörer sind auf, es ist ${late ? 'schon spät in der Nacht' : 'Abend'}. ${names.length > 1 ? 'Die Figuren sind schon da und begrüßen ihn - jede kurz, mit ihrer eigenen Art, gern auch untereinander ein Blick oder eine Bemerkung.' : 'Sie ist schon da und begrüßt ihn.'} Sagt in ein, zwei Sätzen, wo ihr seid und wie es sich gerade anfühlt, und holt ihn dann zu euch - mit einer Frage oder einer Einladung. Noch keine Bewegung, noch nichts vorwegnehmen.)`;
 }
-function startEvening() {
-  const cast = castForHome();
+function startEvening(opts) {
+  opts = opts || {};
+  const cast = opts.figureId ? [1] : castForHome();
   if (!cast.length) { showToast('Erst eine Besetzung wählen - danach startet der Abend mit einem Tipp', true); enterLive({ setup: true }); return; }
   if (history.length) {
     if (!confirm('Das laufende Gespräch beenden und einen neuen Abend beginnen?')) return;
@@ -25452,15 +25466,96 @@ function startEvening() {
   try { els.callMode.value = 'kopfhoerer'; els.liveSpatial.checked = true; } catch (e) {}
   try { ensureAudioCtx(); } catch (e) {}
   switchMode('live');
+  if (opts.figureId) {   // 4.20: wer angerufen hat, ist allein mit dir dran
+    characters = characters.filter(c => c.isUser || c.isNarrator);
+    if (!characters.some(c => c.isUser)) { const me = archiveMeFigure(); if (me) characters.unshift(characterFromVersion(me)); }
+    addFigureToCast(opts.figureId);
+    try { saveCharacters(); refreshCastViews(); } catch (e) {}
+  }
   try { renderLivePanel(); } catch (e) {}
   try { els.gameSelect.value = ''; } catch (e) {}   // ein Abend ist freies Gespräch, kein Spiel
-  logEvent('msg', { role: 'system', text: '🌒 Abend gestartet mit ' + castNames().join(', ') });
+  logEvent('msg', { role: 'system', text: (opts.figureId ? '📞 Angenommen: ' : '🌒 Abend gestartet mit ') + castNames().join(', ') });
   try { noteRecent('evening'); } catch (e) {}
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
   // Den Anruf noch im selben Tipp starten - das Mikrofon braucht die Berührung
   try { if (!callActive && recognizer) els.talkBtn.click(); } catch (e) {}
   if (eveningCurtain()) setTimeout(() => { try { if (inSession()) openPad(); } catch (e) {} }, 1800);
-  setTimeout(() => { if (currentMode === 'live' && inSession() && !history.length) askActive(eveningGreeting(castNames()), { silent: true, speak: true }).catch(() => {}); }, 900);
+  setTimeout(() => { if (currentMode === 'live' && inSession() && !history.length) askActive(opts.greeting || eveningGreeting(castNames()), { silent: true, speak: true }).catch(() => {}); }, 900);
+}
+// 4.20: „Sie rufen dich an" - beim Öffnen der App klingelt manchmal eine Figur an.
+// Annehmen: sie beginnt mit einem Satz, warum sie anruft. Wegdrücken: beim nächsten Mal ist sie eingeschnappt.
+// Nur solange die App offen ist (keine Benachrichtigung im Hintergrund), höchstens alle 4 Stunden.
+function ringOn() { return localStorage.getItem('companion_incomingCalls') !== '0'; }
+const ring = { open: false, timer: 0, osc: null, tries: 0 };
+function ringMaybe(why) {
+  try {
+    if (!ringOn() || ring.open || document.hidden || inSession() || history.length) return;
+    const last = parseInt(localStorage.getItem('companion_ringLast') || '0', 10);
+    if (Date.now() - last < 4 * 3600e3) return;
+    const pool = surprisePool();
+    if (!pool.length) return;
+    if (Math.random() > (why === 'start' ? 0.35 : 0.2)) { safeSet('companion_ringLast', String(Date.now() - 3 * 3600e3)); return; }   // nicht gleich wieder würfeln
+    // Bevorzugt, wer zuletzt dabei war oder lange nicht mehr
+    const home = new Set(castForHome().map(c => c.figureId));
+    const sorted = pool.slice().sort(() => Math.random() - 0.5).sort((a, b) => (home.has(b.f.id) ? 1 : 0) - (home.has(a.f.id) ? 1 : 0));
+    const pick = Math.random() < 0.6 ? sorted[0] : pool[Math.floor(Math.random() * pool.length)];
+    clearTimeout(ring.timer);
+    ring.timer = setTimeout(() => { if (!inSession() && !document.hidden && !history.length) ringShow(pick.f, pick.v); }, 6000 + Math.random() * 14000);
+  } catch (e) {}
+}
+function ringTone(on) {
+  try {
+    if (ring.osc) { ring.osc.forEach(o => { try { o.stop(); } catch (e) {} }); ring.osc = null; }
+    if (navigator.vibrate) navigator.vibrate(on ? [600, 400, 600, 400, 600, 400, 600, 400, 600] : 0);
+    if (!on) return;
+    const ctx = spatial.ctx; if (!ctx || ctx.state !== 'running') return;   // Browser erlauben Ton erst nach einer Berührung - beim kalten Start reicht der Bildschirm
+    const g = ctx.createGain(); g.gain.value = 0; g.connect(ctx.destination);
+    const t0 = ctx.currentTime, oscs = [];
+    [440, 480].forEach(f => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(t0); o.stop(t0 + 30); oscs.push(o); });
+    for (let k = 0; k < 10; k++) { const a = t0 + k * 3; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.08, a + 0.05); g.gain.setValueAtTime(0.08, a + 1.2); g.gain.linearRampToValueAtTime(0, a + 1.3); }
+    ring.osc = oscs;
+  } catch (e) {}
+}
+function ringClose() { ring.open = false; ringTone(false); const v = document.getElementById('ringScreen'); if (v) v.remove(); }
+function ringShow(f, v) {
+  if (ring.open) return;
+  ring.open = true; safeSet('companion_ringLast', String(Date.now()));
+  const first = String(v.name).split(' ')[0];
+  const el = document.createElement('div'); el.id = 'ringScreen';
+  el.style.cssText = 'position:fixed; inset:0; z-index:3500; background:radial-gradient(ellipse at 50% 30%, #3a1d2c 0%, #0b0709 75%); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top,0px) + 60px) 24px calc(env(safe-area-inset-bottom,0px) + 50px); text-align:center;';
+  el.innerHTML = `<div><div style="font-size:14px; opacity:.7; letter-spacing:.08em;">EINGEHENDER ANRUF</div>
+      <div style="width:132px; height:132px; border-radius:50%; overflow:hidden; margin:28px auto 18px; background:#422; display:flex; align-items:center; justify-content:center; font-size:52px; box-shadow:0 0 0 8px rgba(255,255,255,.06); animation:ringPulse 1.6s ease-in-out infinite;">${avaHtml(v.name, v.image)}</div>
+      <div style="font-size:30px; font-weight:600;">${esc(first)}</div><div style="font-size:15px; opacity:.65; margin-top:6px;">ruft dich an …</div></div>
+    <div style="display:flex; gap:70px;">
+      <button type="button" class="ring-no" aria-label="Ablehnen" style="width:72px; height:72px; border-radius:50%; border:0; background:#d33; color:#fff; font-size:30px;">✕</button>
+      <button type="button" class="ring-yes" aria-label="Annehmen" style="width:72px; height:72px; border-radius:50%; border:0; background:#2a4; color:#fff; font-size:30px;">✆</button></div>`;
+  if (!document.getElementById('ringCss')) { const st = document.createElement('style'); st.id = 'ringCss'; st.textContent = '@keyframes ringPulse{0%,100%{box-shadow:0 0 0 8px rgba(255,255,255,.06)}50%{box-shadow:0 0 0 22px rgba(255,255,255,.02)}} #ringScreen img{width:100%;height:100%;object-fit:cover;}'; document.head.appendChild(st); }
+  document.body.appendChild(el);
+  ringTone(true);
+  const missed = setTimeout(() => { if (ring.open) { ringClose(); logEvent('msg', { role: 'system', text: `📞 Verpasster Anruf von ${v.name}` }); showToast(`Verpasster Anruf von ${first}`); } }, 30000);
+  el.querySelector('.ring-no').onclick = () => {
+    clearTimeout(missed); ringClose();
+    safeSet('companion_ringSulk', JSON.stringify({ id: f.id, name: v.name, t: Date.now() }));
+    logEvent('msg', { role: 'system', text: `📞 ${v.name} weggedrückt - beim nächsten Mal ist sie eingeschnappt` });
+    showToast(`${first} weggedrückt … das merkt sie sich`);
+  };
+  el.querySelector('.ring-yes').onclick = () => {
+    clearTimeout(missed); ringClose();
+    try { const so = JSON.parse(localStorage.getItem('companion_ringSulk') || 'null'); if (so && so.id === f.id) localStorage.removeItem('companion_ringSulk'); } catch (e) {}
+    const late = new Date().getHours() >= 22 || new Date().getHours() < 4;
+    startEvening({ figureId: f.id, greeting: `(${v.name} hat Til gerade angerufen, er hat abgenommen - ihre Stimme ist direkt an seinem Ohr. Sie sagt in zwei, drei Sätzen, warum sie anruft: sie hat an ihn gedacht, ihr ist ${late ? 'spät noch' : 'heute'} etwas passiert, oder sie hat einfach Lust auf ihn - ganz in ihrer Art. Dann lockt sie ihn mit einer Frage oder Einladung in den Abend. Noch keine Bewegung.)` });
+  };
+}
+// Eingeschnappt nach dem Wegdrücken: gilt für die ersten Wechsel des nächsten Abends mit ihr (höchstens 3 Tage lang)
+function ringSulkBlock() {
+  try {
+    if (currentMode !== 'live' || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
+    const s = JSON.parse(localStorage.getItem('companion_ringSulk') || 'null'); if (!s) return '';
+    if (Date.now() - s.t > 3 * 86400e3) { localStorage.removeItem('companion_ringSulk'); return ''; }
+    const c = characters.find(x => x.figureId === s.id); if (!c) return '';
+    if (sceneStep >= 4) { localStorage.removeItem('companion_ringSulk'); return ''; }
+    return `\n\n${c.name} ist noch ein bisschen eingeschnappt: Til hat neulich ihren Anruf einfach weggedrückt. Das lässt sie ihn zu Beginn spüren - spitz, gespielt beleidigt, vielleicht mit einer kleinen Bedingung, bevor sie ihm verzeiht. Nicht übertreiben: nach ein paar Wechseln ist es vergessen, und die anderen dürfen sich darüber amüsieren.`;
+  } catch (e) { return ''; }
 }
 function renderHomeExtras() {
   const cont = document.getElementById('homeContinue');
