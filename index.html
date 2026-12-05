@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.30';
+const APP_VERSION = '4.31';
 const CHANGELOG = [
+  { v: '4.31', date: '2026-12-05', items: [
+    'Die Nachtruhe ist ausgeschaltet - die App sperrt nicht mehr ab 0 Uhr. Die Tabuzeit unter der Woche bleibt unverändert. Unter Wohlbefinden kannst du die Nachtruhe jederzeit wieder einstellen.',
+  ] },
   { v: '4.30', date: '2026-12-05', items: [
     'Zufallsbegegnung: Statt des Mikrofons gibt es jetzt einen 📞-Knopf. Damit startest du einen richtigen Anruf und redest live mit - auch dazwischen, wie im Live-Gespräch. Nochmal tippen legt auf. Gehst du mit „💬 Ins Gespräch" weiter, läuft der Anruf einfach weiter; beim Schließen wird aufgelegt.',
   ] },
@@ -20570,6 +20573,17 @@ function wellCfg() {
   if (p && p.cfg) { c = Object.assign(c, p.cfg); safeSet('companion_well', JSON.stringify(c)); localStorage.removeItem('companion_wellPending'); }
   return { limit: +c.limit || 0, break: +c.break || 0, night: c.night === undefined ? '' : String(c.night), free: c.free === undefined ? '' : String(c.free), after: c.after === undefined ? '0' : String(c.after), work: c.work === undefined ? '' : String(c.work) };
 }
+// 4.31: Auf Wunsch einmalig die Nachtruhe ausschalten (sie sperrte ab 0 Uhr, und vom Sperrbildschirm aus kam man nicht
+// an die Einstellung). Die Tabuzeit unter der Woche bleibt, wie sie ist. Später lässt sie sich unter Wohlbefinden wieder setzen.
+try {
+  if (!localStorage.getItem('companion_nightOff431')) {
+    let c = {}; try { c = JSON.parse(localStorage.getItem('companion_well') || '{}') || {}; } catch (e) {}
+    if (c.night !== undefined && c.night !== '') { c.night = ''; localStorage.setItem('companion_well', JSON.stringify(c)); }
+    let p = null; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) {}
+    if (p && p.cfg && 'night' in p.cfg) { delete p.cfg.night; if (Object.keys(p.cfg).length) localStorage.setItem('companion_wellPending', JSON.stringify(p)); else localStorage.removeItem('companion_wellPending'); }
+    localStorage.setItem('companion_nightOff431', '1');
+  }
+} catch (e) {}
 // Tabuzeit tagsüber: „8-17-12345" = 8 bis 17 Uhr an Mo-Fr (0 = Sonntag)
 function workWindow(v) {
   if (v === '' || v == null) return null;
