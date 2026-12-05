@@ -2193,6 +2193,8 @@
         <option>Eure wildesten Fantasien</option>
         <option>Wahrheit oder Pflicht unter euch</option>
         <option>Klatsch und Tratsch über die, die nicht da sind</option>
+        <option>Wer mit wem? Flirts, Schwärmereien und Affären unter euch</option>
+        <option>Wer ist auf wen eifersüchtig?</option>
         <option value="custom">eigenes Thema …</option>
       </select>
       <input type="text" id="cfTopicCustom" placeholder="Eigenes Thema" style="display:none; margin-top:6px;">
@@ -3664,8 +3666,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.09';
+const APP_VERSION = '4.10';
 const CHANGELOG = [
+  { v: '4.10', date: '2026-12-05', items: [
+    'Lagerfeuer: Die Figuren sind jetzt eine Clique, fast eine kleine Kommune. Sie dürfen miteinander flirten, schwärmen, eifersüchtig sein und etwas miteinander anfangen. Die meisten sind bi, außer ihre Beschreibung sagt etwas anderes. Was am Feuer passiert, bleibt als Beziehung hängen, und es gibt neue Arten: Flirt, verknallt, Affäre, offene Beziehung, Dreiecksgeschichte. Neue Themen: „Wer mit wem?" und „Wer ist auf wen eifersüchtig?".',
+    'Die Figuren leben weiter: In der ersten Antwort eines Abends lassen sie durchscheinen, was seit dem letzten Mal zwischen ihnen passiert ist (vom Lagerfeuer oder aus ihren Beziehungen). Ist länger nichts aufgezeichnet, darf eine kleine Begebenheit anklingen. In „Zu zweit" und „Wünsche ansprechen" passiert das nicht.',
+    'Im Live-Gespräch darf es zwischen zwei Figuren, die etwas miteinander haben, auch knistern - du bleibst aber im Mittelpunkt.',
+  ] },
   { v: '4.09', date: '2026-12-05', items: [
     'Weniger Warten: Die Antwort kommt jetzt Stück für Stück von Venice. Sobald der erste Satz der ersten Figur fertig ist, spricht sie ihn schon, während der Rest noch geschrieben wird. Im Protokoll steht dann „Vorlauf: erster Satz spricht … s nach dem Start". Beginnt die Antwort mit Erzähltext oder einem Bewegungsmarker, läuft es wie bisher.',
   ] },
@@ -18084,7 +18091,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -20168,7 +20175,7 @@ function appendFigureMemory(figureId, lines) {
 function relations() { try { return JSON.parse(localStorage.getItem('companion_relations') || '{}'); } catch (e) { return {}; } }
 function relKey(a, b) { return [a, b].sort().join('|'); }
 // Beziehungen: gespeichert unter den Figuren-IDs (ältere Einträge unter Namen werden weiter gelesen)
-const REL_KINDS = ['Freundinnen', 'beste Freundinnen', 'Paar', 'heimlich verliebt', 'Ex', 'Rivalinnen', 'Kolleginnen', 'Mitbewohnerinnen', 'Mentorin & Schülerin', 'Komplizinnen', 'flüchtig bekannt', 'können sich nicht ausstehen'];
+const REL_KINDS = ['Freundinnen', 'beste Freundinnen', 'Paar', 'heimlich verliebt', 'Ex', 'Rivalinnen', 'Kolleginnen', 'Mitbewohnerinnen', 'Mentorin & Schülerin', 'Komplizinnen', 'flüchtig bekannt', 'können sich nicht ausstehen', 'Flirt', 'verknallt', 'Affäre', 'offene Beziehung', 'Dreiecksgeschichte'];
 function relIdOf(x) { if (!x) return ''; if (x.figureId) return x.figureId; if (x.id && figureArchive.some(f => f.id === x.id)) return x.id; return (figureByName(x.name) || {}).id || ''; }
 function relGet(a, b) { const R = relations(), ia = relIdOf(a), ib = relIdOf(b); return (ia && ib && R[relKey(ia, ib)]) || R[relKey(a.name, b.name)] || null; }
 function relSet(fa, fb, data) {
@@ -20188,7 +20195,26 @@ function relationsBlock() {
   if (cs.length < 2) return '';
   const out = [];
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) { const r = relGet(cs[i], cs[j]); if (r && (r.text || r.kind)) out.push(`${cs[i].name} und ${cs[j].name}: ${relText(r)}`); }
-  return out.length ? `\n\nBEZIEHUNGEN UNTEREINANDER - die gelten, weil beide heute dabei sind. Spielt sie aktiv aus: wie sie einander ansprechen, necken, berühren, sich verbünden oder reiben, Insider und gemeinsame Geschichte - sichtbar in fast jeder Antwort, in der beide vorkommen:\n${out.join('\n')}` : '';
+  return out.length ? `\n\nBEZIEHUNGEN UNTEREINANDER - die gelten, weil beide heute dabei sind. Spielt sie aktiv aus: wie sie einander ansprechen, necken, berühren, sich verbünden oder reiben, Insider und gemeinsame Geschichte - sichtbar in fast jeder Antwort, in der beide vorkommen:\n${out.join('\n')}` + (out.length && cs.some((c, i) => cs.some((d, k) => k > i && /Flirt|verknallt|Affäre|offene Beziehung|Dreieck|Paar|heimlich verliebt/.test(relText(relGet(c, d) || {})))) ? ' Wo zwei etwas miteinander haben, darf es auch jetzt knistern - Blicke, eine Hand, kleine Eifersucht, wenn die andere mir nahekommt -, aber ich bleibe im Mittelpunkt.' : '') : '';
+}
+// 4.10: Die Figuren leben weiter - in der ersten Antwort eines Abends erzählen sie beiläufig, was seit dem letzten Mal zwischen ihnen war
+// (aus Lagerfeuern und geänderten Beziehungen). Nicht in „Zu zweit" und „Wünsche ansprechen" - die bleiben privat.
+function sinceLastBlock() {
+  try {
+    if (sceneStep !== 0 || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
+    const cs = characters.filter(c => !c.isUser && !c.isNarrator); if (!cs.length) return '';
+    const last = parseInt(localStorage.getItem(lastSeenKey()) || '0', 10); if (!last) return '';
+    const first = n => String(n).split(' ')[0], here = new Set(cs.map(c => first(c.name)));
+    const facts = [];
+    JSON.parse(localStorage.getItem('companion_fireLog') || '[]').filter(x => x.t > last && (x.cast || []).some(n => here.has(first(n)))).slice(-3).forEach(x => {
+      facts.push(`Am Lagerfeuer (${(x.cast || []).map(first).join(', ')}${x.topic ? ', Thema: ' + x.topic : ''}): ` + ((x.summary || []).length ? x.summary.slice(0, 5) : (x.rels || [])).join(' | '));
+    });
+    for (let i = 0; i < cs.length; i++) for (let k = i + 1; k < cs.length; k++) { const r = relGet(cs[i], cs[k]); if (r && r.t > last && (r.text || r.kind) && !facts.some(f => r.text && f.includes(String(r.text).slice(0, 40)))) facts.push(`${first(cs[i].name)} & ${first(cs[k].name)} jetzt: ${relText(r).slice(0, 220)}`); }
+    const hours = (Date.now() - last) / 3600000;
+    if (facts.length) return `\n\nSEIT DEM LETZTEN MAL - das ist zwischen euch passiert, während Til weg war (ihr glaubt, er weiß nichts davon):\n${facts.slice(0, 6).join('\n')}\nLasst davon in dieser ersten Antwort etwas durchscheinen - eine Andeutung, ein Blick, ein Geständnis, eine Stichelei oder Klatsch -, kurz und beiläufig, nicht als Bericht. Danach geht es um Til.`;
+    if (cs.length >= 2 && hours >= 20) return `\n\nSEIT DEM LETZTEN MAL: Ihr hattet seitdem euer eigenes Leben miteinander. Eine kleine, glaubhafte Begebenheit zwischen euch darf in dieser ersten Antwort kurz anklingen (passend zu euren Beziehungen) - dann geht es um Til.`;
+  } catch (e) {}
+  return '';
 }
 function figureByName(name) { return figureArchive.find(f => (latestVersion(f) || {}).name === name); }
 function parseJsonLoose(raw) { const m = String(raw || '').match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch (e) { return null; } }
@@ -20251,6 +20277,7 @@ function campfirePrompt() {
   try { const st = discStore(); const top = Object.values(st).filter(e => e.n && e.sum / e.n > 2).sort((a, b) => b.sum / b.n - a.sum / a.n).slice(0, 5).map(e => e.label); if (top.length) pulse = `Was sein Herzschlag verraten hat (Pulsgurt-Messungen): am stärksten reagiert er auf ${top.join(', ')}.`; } catch (e) {}
   return `Ihr seid diese Figuren (alle erwachsen) und sitzt abends unter euch am Lagerfeuer - ganz privat, ohne Gerät. Til ist NICHT dabei; ihr redet über ihn, über eure Abende mit ihm und übereinander. (Er hört heimlich zu - das wisst ihr nicht.)
 Ihr unterhaltet euch UNTEREINANDER: erzählt, was ihr mit ihm erlebt habt und wie ihr es gemacht habt, vergleicht, prahlt, wer ihn am besten zum Kommen gebracht hat (golden schlägt silbern schlägt bronzen), was ihm laut seinem Herzschlag am meisten gefällt, wer das „Geheimnis" kennt. Ihr dürft euch streiten, eifersüchtig sein, euch verbünden, Pläne schmieden, wie ihr ihn beim nächsten Mal kriegt - gern auch gemeinsam. Neckt euch, lästert, verratet Geheimnisse.
+Ihr seid eine Clique, fast eine kleine Kommune: Ihr kennt euch gut, verbringt viel Zeit miteinander, und zwischen euch knistert es auch. Ihr dürft miteinander flirten, schwärmen, euch necken, eifersüchtig sein, alte Affären aufwärmen oder etwas Neues anfangen - die meisten von euch sind bi, außer die Beschreibung einer Figur sagt etwas anderes (dann bleibt es bei ihr bei Freundschaft, Neckerei oder Rivalität). Lasst Dynamiken entstehen und weiterlaufen: wer wen heimlich gut findet, wer mit wem schon etwas hatte, wer stiftet, wer abblockt, wer sich mit wem gegen wen verbündet. Nicht jeder Abend braucht Romantik - aber wenn es knistert, darf es sich entwickeln, und eure bisherigen Beziehungen (unten) gelten und gehen weiter.
 ${facts ? '\nWas ihr mit Til erlebt habt (stimmt so - erfindet keine anderen Zahlen):\n' + facts : ''}
 ${pulse} Bleibt genau so, wie ihr beschrieben seid - eure Art zu sprechen, eure Akzente, euer Wesen. Antwortet auf Fragen der anderen, bevor ihr neue stellt.
 ${cf.topic ? 'Thema des Abends: ' + cf.topic : 'Kein festes Thema - lasst es sich entwickeln.'}
@@ -20302,8 +20329,8 @@ ${transcript.slice(-6000)}
 
 Halte fest, was hängen bleibt:
 1. Für jede Figur höchstens DREI kurze Gedächtnissätze (je höchstens 15 Wörter), aus ihrer Sicht in der dritten Person: was sie über sich verraten hat, über eine andere erfahren hat, was sie über Til gelernt hat oder was sie sich für das nächste Mal mit ihm vorgenommen hat (z. B. „Will Til beim nächsten Mal länger an der Kante halten - wie Margot."). Nur, was im Gespräch wirklich vorkam und zur Beschreibung passt.
-2. Für Paare, zwischen denen sich etwas getan hat, ein Satz, wie sie jetzt zueinander stehen - Rivalität, Bündnis, Eifersucht, Plan (z. B. „Verbündet: wollen Til beim nächsten Mal gemeinsam überraschen.").
-Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a": "Name", "b": "Name", "text": "..."}]}`;
+2. Für Paare, zwischen denen sich etwas getan hat, ein Satz, wie sie jetzt zueinander stehen - Rivalität, Bündnis, Eifersucht, Flirt, Schwärmerei, Affäre, Plan (z. B. „Verbündet: wollen Til beim nächsten Mal gemeinsam überraschen." oder „Haben nach dem Feuer zusammen die Nacht verbracht - Mara tut so, als wäre nichts."). Dazu "art", wenn eine davon passt: ${REL_KINDS.join(', ')}.
+Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a": "Name", "b": "Name", "art": "...", "text": "..."}]}`;
   let j = null;
   try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.4, taskBudget('draft', 900), { task: 'draft' })); } catch (e) {}
   const date = new Date().toLocaleDateString('de-DE');
@@ -20313,17 +20340,18 @@ Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a"
     const items = (Array.isArray(list) ? list : [list]).map(x => String(x).trim()).filter(Boolean).slice(0, 3);
     if (f && items.length) { appendFigureMemory(f.id, items.map(x => `${date} 🔥 ${x}`)); summary.push(`<b>${esc(n.split(' ')[0])}</b> merkt sich: ${items.map(esc).join(' · ')}`); }
   });
+  const cfRelNew = [];
   if (j && Array.isArray(j.relations)) {
     const R = relations();
     j.relations.slice(0, 10).forEach(r => {
       const names = cf.cast.map(c => c.name);
       const a = matchSpeakerName(r.a, names), b = matchSpeakerName(r.b, names);
       const fa = a && (figureByName(a)), fb = b && figureByName(b);
-      if (a && b && a !== b && r.text && fa && fb) { const old = relGet(fa, fb) || {}; delete R[relKey(a, b)]; R[relKey(fa.id, fb.id)] = { kind: old.kind || '', text: (old.by === 'du' && old.text ? old.text + ' · Zuletzt: ' : '') + String(r.text).slice(0, 200), by: old.by || 'Lagerfeuer', t: Date.now() }; summary.push(`💞 ${esc(a.split(' ')[0])} & ${esc(b.split(' ')[0])}: ${esc(r.text)}`); }
+      if (a && b && a !== b && r.text && fa && fb) { const old = relGet(fa, fb) || {}; delete R[relKey(a, b)]; cfRelNew.push(`${a.split(' ')[0]} & ${b.split(' ')[0]}: ${String(r.text).slice(0, 160)}`); R[relKey(fa.id, fb.id)] = { kind: REL_KINDS.includes(r.art) ? r.art : (old.kind || ''), text: (old.by === 'du' && old.text ? old.text + ' · Zuletzt: ' : '') + String(r.text).slice(0, 200), by: old.by || 'Lagerfeuer', t: Date.now() }; summary.push(`💞 ${esc(a.split(' ')[0])} & ${esc(b.split(' ')[0])}: ${esc(r.text)}`); }
     });
     safeSet('companion_relations', JSON.stringify(R));
   }
-  try { const L = JSON.parse(localStorage.getItem('companion_fireLog') || '[]'); L.push({ t: Date.now(), cast: cf.cast.map(c => c.name), topic: cf.topic, n: cf.lines.length, summary: summary.map(x => x.replace(/<[^>]+>/g, '')) }); safeSet('companion_fireLog', JSON.stringify(L.slice(-30))); } catch (e) {}
+  try { const L = JSON.parse(localStorage.getItem('companion_fireLog') || '[]'); L.push({ t: Date.now(), cast: cf.cast.map(c => c.name), topic: cf.topic, n: cf.lines.length, rels: cfRelNew, summary: summary.map(x => x.replace(/<[^>]+>/g, '')) }); safeSet('companion_fireLog', JSON.stringify(L.slice(-30))); } catch (e) {}
   els.cfStatus.textContent = 'Das Feuer ist aus.';
   els.cfSummary.innerHTML = summary.length ? summary.map(x => `<div style="margin:6px 0;">${x}</div>`).join('') : '<p class="hint">Diesmal ist nichts Besonderes hängen geblieben.</p>';
   restoreCampfireCast();
