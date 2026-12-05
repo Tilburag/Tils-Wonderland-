@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.34';
+const APP_VERSION = '4.35';
 const CHANGELOG = [
+  { v: '4.35', date: '2026-12-05', items: [
+    'Karten des Abends werden wilder und verrückter: keine braven Standard-Abende mehr, sondern schräge Orte und Ausgangslagen (Spielshow, Raumschiff, Zeitschleife, Maskenball, Einbruch, Stromausfall …), Wetten, Mutproben, Rollentausch und überraschende Wendungen. Jedes Mal kommen andere Ideen als Funken dazu, mindestens eine Karte darf völlig überdreht sein.',
+  ] },
   { v: '4.34', date: '2026-12-05', items: [
     'Direkt ins Gespräch: Beim Durchswipen ist der 💬-Knopf jetzt größer und beschriftet („Gespräch"), und auf jeder Figurenkarte gibt es neben „In die Szene" einen 💬-Knopf. Ein Tipp - und du bist sofort allein mit ihr im Live-Gespräch.',
   ] },
@@ -23166,6 +23169,27 @@ async function openPitches(force, count) {
   renderPitches(P);
   els.ptList.scrollTop = 0;
 }
+// 4.35: Til wünscht sich die Karten wilder und verrückter - mutigere Ideen, schrägere Orte, überraschende Wendungen.
+// Jedes Mal ein anderer „Funke", damit nicht alles in dieselbe Richtung kippt.
+const PITCH_SPARKS = [
+  'eine absurde Spielshow, bei der Til der einzige Kandidat ist und die Figuren die Regeln laufend ändern',
+  'ein Raumschiff, eine Raumstation oder ein fremder Planet mit seltsamen Sitten',
+  'ein Einbruch, ein Raub oder eine Flucht, mitten in der Nacht, mit allem, was schiefgehen kann',
+  'eine Zeitschleife: derselbe Abend beginnt immer wieder, und jedes Mal wird es gewagter',
+  'ein Maskenball, ein geheimer Club oder ein Ritual, bei dem niemand weiß, wer hinter welcher Maske steckt',
+  'ein vertauschtes Machtgefüge: die Schüchternste hat heute das Sagen, die Strengste muss gehorchen',
+  'ein verrückter Ort im Alltag: Aufzug, Waschsalon, Möbelhaus nach Ladenschluss, Seilbahn, Autowaschanlage',
+  'Fantasy: Hexenzirkel, Drachenhort, verwunschener Wald, Piratenschiff, Vampirschloss',
+  'eine Wette oder ein Wettstreit zwischen den Figuren, bei dem Til der Preis ist',
+  'ein Rollenspiel mit Verwechslung, Doppelgängerin oder geheimer Identität',
+  'ein Sturm, ein Stromausfall oder ein festsitzendes Gefährt - sie sind eingeschlossen und müssen sich die Zeit vertreiben',
+  'eine überdrehte Party, die völlig aus dem Ruder läuft',
+];
+function pitchWildBlock(count) {
+  const n = Math.min(PITCH_SPARKS.length, Math.max(2, count + 1));
+  const picks = PITCH_SPARKS.slice().sort(() => Math.random() - 0.5).slice(0, n);
+  return `WILD UND VERRÜCKT (Tils Wunsch): Keine braven Standard-Abende (Kerzenlicht, Hotelzimmer, Wellness) - die Karten sollen überraschen, frech sein und richtig etwas wagen. Ungewöhnliche Orte und Ausgangslagen, ein schräger Dreh oder eine unerwartete Wendung, Spiele mit Regeln, Wetten, Mutproben, Rollentausch, Übertreibung und Humor. Mindestens eine Karte darf völlig überdreht und absurd sein. Titel kurz und knallig, Teaser mit Augenzwinkern. Als Funken (frei abwandeln, nicht wörtlich nehmen): ${picks.join(' · ')}. Alle Beteiligten sind erwachsen und wollen es.`;
+}
 async function makePitches(count) {
   count = Math.max(1, Math.min(5, count || 3));
   const pool = surprisePool();
@@ -23187,9 +23211,10 @@ ${(() => { const o = cmOpposites(3); return o.length ? 'Laut Charakter-Karte die
 ${(() => { const L = relList().slice(0, 10); return L.length ? 'Beziehungen (eine Karte darf auf so einer Beziehung aufbauen): ' + L.map(x => latestVersion(x.fa).name + ' & ' + latestVersion(x.fb).name + ': ' + relText(x.r)).join('; ') : ''; })()}
 ${recent.length ? 'Diese Karten gab es schon - mach etwas anderes (anderer Ort, andere Stimmung, andere Figuren): ' + recent.join(' · ') : ''}
 Regeln: ${count === 1 ? 'ein frischer, überraschender Vorschlag' : 'deutlich verschiedene Vorschläge - verschiedene Orte (von Fantasy bis Alltag, von zärtlich bis SM), verschiedene Konstellationen (allein, zu zweit, zu dritt), verschiedene Stimmungen'}. Jede Figur höchstens auf einer Karte. Wählt Konstellationen mit Spannung: Gegensätze (die Zarte mit der Strengen, die Erfahrene mit der Neugierigen), zwei, die sich necken oder heimlich anziehend finden, eine, die eine andere zu etwas überredet. Lasst die Vorlieben und Motive der Figuren die Idee tragen - z. B. eine Figur will heute ihren Fetisch mit Til ausleben, oder sie will vorsichtig etwas zum ersten Mal ausprobieren (langsam, mit viel Gefühl, dann mutiger). Nicht nur „immer wilder": eine Karte darf auch eine kleine Geschichte mit Wendung sein. Jede Karte: "title" (2-5 Wörter), "teaser" (ein verführerischer Satz, den eine der Figuren zu Til sagt, mit Namen davor), "cast" (Namen aus der Liste, 1-3), "scene" (3 Sätze Szenenbeschreibung für das Rollenspiel, Til mit „du" ansprechen). Genau ${count} Karte${count === 1 ? '' : 'n'}.
+${pitchWildBlock(count)}
 Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "..."}]}`;
   let j = null;
-  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 1.0, taskBudget('draft', 600 + 400 * count), { task: 'draft' })); } catch (e) { addMsg('system', 'Karten: ' + e.message); return null; }
+  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 1.1, taskBudget('draft', 600 + 400 * count), { task: 'draft' })); } catch (e) { addMsg('system', 'Karten: ' + e.message); return null; }
   const names = pool.map(x => x.v.name);
   const batch = Date.now().toString(36);
   const fresh = ((j && j.cards) || []).slice(0, count).map((c, i) => ({ key: batch + '_' + i, batch, made: Date.now(), isNew: true, title: String(c.title || ''), teaser: String(c.teaser || ''), scene: String(c.scene || ''), cast: (c.cast || []).map(n => matchSpeakerName(n, names)).filter(Boolean) })).filter(c => c.scene && c.cast.length);
