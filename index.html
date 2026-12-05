@@ -1014,24 +1014,14 @@
       <summary>KI-Anbieter &amp; Charakter</summary>
       <!-- 3.96: einziger Anbieter ist Venice -->
       <input type="hidden" id="llmProvider" value="venice">
-      <label for="motionMode">Woher die Bewegungswerte kommen</label>
-      <select id="motionMode">
-        <option value="zweit">Zweiter Aufruf - zuverlässig, greift leicht verzögert</option>
-        <option value="einzel">Derselbe Aufruf - synchron ab dem ersten Wort, braucht ein starkes Modell</option>
-      </select>
+      <!-- 4.00: Die Bewegung kommt automatisch: Marker der Figur, sonst Bewegungs-KI, dazu Wortanker; bei Gerät 2 immer die Bewegungs-KI -->
+      <select id="motionMode" hidden><option value="einzel">automatisch</option></select>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
         <input type="checkbox" id="motionVocab" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">Bewegungswortschatz verwenden</span>
       </label>
       <p class="hint">An: Die KI darf fertige, erprobte Muster abrufen (Spitze necken, Welle, Stottern, Rampe ...), statt jede Bewegung selbst zu erfinden. Aus: Sie beschreibt alles frei. Im Protokoll steht jeweils, welches Muster lief - so lässt sich beides vergleichen.</p>
-      <p class="hint">
-        Beim zweiten Aufruf liest ein separater Schritt den fertigen Text und leitet die
-        Werte daraus ab - verlässlich, aber sie treffen erst ein, wenn schon gesprochen wird.
-        Im selben Aufruf hängt das Modell die Werte direkt an jede Zeile: sie liegen ab dem
-        ersten Wort vor und stammen von dem, der den Satz geschrieben hat. Kleinere Modelle
-        brechen dabei allerdings das Format. Bei zwei Geräten wird immer der zweite Aufruf
-        genutzt.
-      </p>
+      <p class="hint">Woher die Bewegung kommt, wählt die App selbst: Schreibt die Figur Bewegungen in ihren Text, gelten die - ab dem ersten Wort. Fehlen sie, leitet ein zweiter Schritt sie aus dem Text ab. Wörter wie „hoch", „runter" oder „langsam" setzt das Gerät immer genau zum Wort um. Mit Gerät 2 übernimmt immer der zweite Schritt.</p>
 
       <div id="venicePanel">
         <label for="apiKeyVenice">Venice API-Schlüssel</label>
@@ -3669,8 +3659,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '3.99';
+const APP_VERSION = '4.00';
 const CHANGELOG = [
+  { v: '4.00', date: '2026-12-05', items: [
+    'Aufgeräumt: Die Einstellung „Woher die Bewegungswerte kommen" ist weg. Die App macht es jetzt immer so: Schreibt die Figur Bewegungen in ihren Text, gelten die ab dem ersten Wort. Fehlen sie, leitet ein zweiter Schritt sie ab. Wörter wie „hoch" oder „langsam" setzt das Gerät immer genau zum Wort um. Mit Gerät 2 übernimmt immer der zweite Schritt.',
+    'Behoben: Hatte die Figur selbst keine Bewegung geschrieben, aber Wörter wie „hoch" benutzt, fiel die Bewegungs-KI für diese Antwort aus - zwischen den Wörtern lief das Gerät dann einfach weiter. Jetzt springt sie ein.',
+  ] },
   { v: '3.99', date: '2026-12-05', items: [
     'Aufgeräumt: Wendungen, Raumkarte, Spielzeug-Wünsche und „Markenzeichen beim Durchswipen" stehen nicht mehr unter Gerät 1, sondern im Einrichtungsblatt vor dem Gespräch (Abschnitt „Regeln & Szene").',
     'Aufgeräumt: Kopfhörer, Mikrofon und Dazwischenreden werden nur noch an einer Stelle eingestellt - im 🎧-Blatt. In den Einstellungen führt ein Knopf direkt dorthin.',
@@ -18007,7 +18001,9 @@ ${blocks}`;
 // marker is deliberately unlike anything German prose produces, so stripping it
 // back out cannot eat part of a sentence.
 function inlineMotionEnabled() {
-  const wantsSingle = (localStorage.getItem('companion_motionMode') || 'zweit') === 'einzel';
+  // 4.00: keine Auswahl mehr - immer zuerst die Marker der Figur. Fehlen sie in einer Antwort, springt dort
+  // automatisch die Bewegungs-KI ein (siehe „inline" in askEnsemble); mit Gerät 2 immer die Bewegungs-KI.
+  const wantsSingle = true;
   const twoDevices = (localStorage.getItem('companion_device2Desc') || '').trim().length > 0;
   return wantsSingle && !twoDevices;
 }
@@ -18758,7 +18754,7 @@ async function askEnsemble(userText, options) {
     // whichever piece it arrives at, usually the first or second.
     // With inline markers the values are already here, so there is nothing to
     // wait for and the movement applies from the very first piece.
-    const inline = !holdNow && inlineMotionEnabled() && pieces.some(p => p.cues && p.cues.length);
+    const inline = !holdNow && inlineMotionEnabled() && pieces.some(p => p.cues && p.cues.some(c => !(c.cue && c.cue.kind === 'anchor')));   // 4.00: Wortanker allein zählen nicht als Marker der Figur
     let motions1 = null, motions2 = null;
     let motionReady = Promise.resolve();
     // Welcher Abschnitt gerade spricht. Kommen die Werte erst während eines
@@ -18952,8 +18948,8 @@ const story = {
 els.storyIdea.value = localStorage.getItem('companion_storyIdea') ?? DEFAULT_STORY_IDEA;
 els.storyIdea.oninput = () => safeSet('companion_storyIdea', els.storyIdea.value);
 
-els.motionMode.value = localStorage.getItem('companion_motionMode') || 'zweit';
-els.motionMode.onchange = () => safeSet('companion_motionMode', els.motionMode.value);
+els.motionMode.value = 'einzel';
+try { safeSet('companion_motionMode', 'einzel'); } catch (e) {}
 els.motionVocab.checked = motionVocabOn();
 els.localSpeechOnly.checked = localSpeechOnly();
 els.localSpeechOnly.onchange = () => safeSet('companion_localSpeechOnly', els.localSpeechOnly.checked ? 'true' : 'false');
