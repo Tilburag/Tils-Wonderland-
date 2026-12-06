@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.45';
+const APP_VERSION = '4.46';
 const CHANGELOG = [
+  { v: '4.46', date: '2026-12-06', items: [
+    '📺 Bewegungsgefühl von FapTap lernen: Läuft FapTap über die Brücke und fühlt es sich gut an, tippst du im FapTap-Fenster „🔥 Merken" oder „👍 Gut". Die App merkt sich die letzten Sekunden - Rhythmus, wechselnde Hublängen, wie schnell es hoch und runter geht - und die Figuren können das später selbst als Bewegung „gelernt" einsetzen. Abgespielt wird jeder Zug als weiche Kurve (anfahren, Schwung, abbremsen), nicht als Zickzack. 🔥 kommt doppelt so oft dran wie 👍.',
+  ] },
   { v: '4.45', date: '2026-12-06', items: [
     '📺 FapTap mit zwei Geräten: FapTap und Intiface können auf dem Tablet laufen, diese App auf dem Handy - ohne geteilten Bildschirm. Im FapTap-Fenster unter „Wo läuft Intiface?" die WLAN-Adresse des Tablets eintragen.',
   ] },
@@ -6658,7 +6661,7 @@ function tempoFloorActive() { return tempoFloor.until > Date.now() && tempoFloor
 // bekommt von dort TCode-Zeilen wie „L0500I1000" und reicht sie per WLAN an Gerät 1 weiter - mit deinen Grenzen
 // und deinem Tempolimit. In Intiface muss dafür einmal ein Websocket-Gerät mit Protokoll „TCode v0.3" und
 // demselben Namen angelegt sein.
-const ftb = { ws: null, on: false, status: 'aus', lastAt: 0, n: 0, timer: null, shownAt: 0, warnAt: 0 };
+const ftb = { ws: null, on: false, status: 'aus', lastAt: 0, n: 0, timer: null, shownAt: 0, warnAt: 0, rec: [] };
 // 4.45: Intiface darf auch auf einem anderen Gerät laufen (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy)
 function ftbHost() { const h = (localStorage.getItem('companion_ftbHost') || '').trim().replace(/^wss?:\/\//, '').replace(/\/.*$/, ''); return h || '127.0.0.1'; }
 function ftbUrl() { const h = ftbHost(); return 'ws://' + (/:\d+$/.test(h) ? h : h + ':54817'); }
@@ -6694,11 +6697,64 @@ function ftbHandle(txt) {
     if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus('FapTap sendet - aber Gerät 1 ist nicht verbunden'); } continue; }
     if (Date.now() - ftb.lastAt > 3000) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
     ftb.lastAt = Date.now(); ftb.n++;
+    ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
     const L = device1.limits();
     device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
   }
   if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(`FapTap steuert - ${ftb.n} Befehle angekommen`); }
 }
+// ---------- 4.46: Bewegungsgefühl aus FapTap ----------
+// Aus den letzten Sekunden werden die Wendepunkte gezogen: wohin jeder Zug geht und wie lange er dauert. Abgespielt
+// wird jeder Zug als weiche Kurve (anfahren - Schwung - abbremsen), nicht als Zickzack. So bleiben Rhythmus,
+// wechselnde Hublängen und das unterschiedliche Tempo hoch und runter erhalten.
+const LM_KEY = 'companion_learnedMoves';
+function lmLoad() { try { const L = JSON.parse(localStorage.getItem(LM_KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
+function lmSave(L) { safeSet(LM_KEY, JSON.stringify(L.slice(-30))); lmSyncInfo(); }
+function lmSyncInfo() { try { if (lmLoad().length) PATTERN_INFO.gelernt = 'eine echte, menschliche Bewegung, die Til selbst (bei FapTap) mit 🔥/👍 markiert hat - weiche Kurven, wechselnde Hublängen, natürlicher Rhythmus. Wähle sie, wenn es sich besonders echt anfühlen soll'; else delete PATTERN_INFO.gelernt; } catch (e) {} }
+function lmStrokes(windowMs) {
+  const now = Date.now();
+  const pts = ftb.rec.filter(r => r.t >= now - windowMs).map(r => ({ at: r.t + r.ms, p: r.p }));
+  if (pts.length < 3) return [];
+  const turns = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = turns[turns.length - 1], b = pts[i], c = pts[i + 1];
+    const d1 = Math.sign(b.p - a.p), d2 = Math.sign(c.p - b.p);
+    if (d1 && d2 && d1 !== d2 && Math.abs(b.p - a.p) >= 25) turns.push(b);
+  }
+  turns.push(pts[pts.length - 1]);
+  const strokes = [];
+  for (let i = 1; i < turns.length; i++) { const ms = Math.round(turns[i].at - turns[i - 1].at); if (ms >= 60) strokes.push([turns[i].p, Math.min(8000, ms)]); }
+  return strokes;
+}
+function lmStats(strokes) {
+  const lens = [], up = [], down = []; let prev = null;
+  strokes.forEach(([p, ms]) => { if (prev != null) { lens.push(Math.abs(p - prev)); (p > prev ? up : down).push(ms); } prev = p; });
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const full = avg(up) + avg(down);
+  return { strokes: strokes.length, len: Math.round(avg(lens)), bpm: full ? Math.round(60000 / full) : 0, lo: Math.min(...strokes.map(s => s[0])), hi: Math.max(...strokes.map(s => s[0])), asym: avg(down) ? +(avg(up) / avg(down)).toFixed(2) : 1 };
+}
+function lmCapture(kind) {
+  const strokes = lmStrokes(14000);
+  if (strokes.length < 4) { showToast('Noch zu wenig Bewegung von FapTap - kurz laufen lassen und dann noch einmal', true); return; }
+  const st = lmStats(strokes);
+  const L = lmLoad(); L.push({ t: Date.now(), kind, strokes: strokes.slice(-40), stats: st }); lmSave(L);
+  logEvent('msg', { role: 'system', text: `📺 Bewegung gemerkt (${kind === 'fire' ? '🔥' : '👍'}): ${st.strokes} Züge, Hub ${st.len}, etwa ${st.bpm}/min, Bereich ${st.lo}-${st.hi}${st.asym !== 1 ? `, hoch ${st.asym > 1 ? 'langsamer' : 'schneller'} als runter` : ''}.` });
+  showToast(`Gemerkt ${kind === 'fire' ? '🔥' : '👍'} - die Figuren können das jetzt als „gelernt" einsetzen (${L.length} gesammelt)`);
+  document.querySelectorAll('.ftb-lmCount').forEach(el => { el.textContent = String(lmLoad().length); });
+}
+// Als Muster: eine gemerkte Bewegung (🔥 doppelt so oft wie 👍), zweimal durchlaufen, dann im gleichen Gefühl weiter
+function lmPatternSteps(tempoIdx) {
+  const L = lmLoad(); if (!L.length) return null;
+  const bag = []; L.forEach(x => { bag.push(x); if (x.kind === 'fire') bag.push(x); });
+  const pick = bag[Math.floor(Math.random() * bag.length)];
+  const f = [1.3, 1, 0.8][tempoIdx == null ? 1 : tempoIdx];
+  const steps = [];
+  for (let r = 0; r < 2; r++) pick.strokes.forEach(([p, ms]) => { const d = Math.max(90, Math.round(ms * f)); steps.push({ type: 'move', to: p, ms: d, ease: d >= 230 ? 'sine' : false }); });
+  const s = pick.stats || lmStats(pick.strokes);
+  steps.push({ type: 'osc', low: Math.max(0, s.lo), high: Math.min(999, s.hi), bpm: Math.max(10, Math.min(230, Math.round((s.bpm || 40) / f))), texture: 'sine', ms: 0 });
+  return steps;
+}
+setTimeout(lmSyncInfo, 0);
 function openFapTapBridge() {
   let m = document.getElementById('ftbSheet');
   if (!m) {
@@ -6720,11 +6776,17 @@ function openFapTapBridge() {
       <p class="hint" style="margin:4px 0 0;"><b>Zwei Geräte</b> (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy): hier die WLAN-Adresse des Tablets eintragen, etwa 192.168.178.40 - und in Intiface unter Settings einschalten, dass es auf allen Netzwerk-Schnittstellen lauscht (sonst nimmt es nur Verbindungen vom eigenen Gerät an). Leer lassen, wenn alles auf einem Gerät läuft.</p>
       <div class="ftb-status" style="margin:12px 0; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
       <div style="display:flex; gap:8px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
+      <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen - die App merkt sich die letzten Sekunden als Bewegungsgefühl, und die Figuren setzen es später selbst ein.</div>
+      <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:52px; font-size:20px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:52px; font-size:20px;">👍 Gut</button></div>
+      <div class="hint" style="margin-top:6px;">Gesammelt: <span class="ftb-lmCount">0</span> · <a href="#" class="ftb-lmClear" style="color:inherit;">alle löschen</a></div>
     </div>`;
     document.body.appendChild(m);
     m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; };
     m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
     m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-fire').onclick = () => lmCapture('fire');
+    m.querySelector('.ftb-up').onclick = () => lmCapture('up');
+    m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
     m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
     m.querySelector('.ftb-toggle').onclick = () => { if (ftb.on) ftbStop(); else ftbStart(); m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an'; };
     m.querySelector('.ftb-open').onclick = () => { if (!ftb.on) { ftbStart(); m.querySelector('.ftb-toggle').textContent = 'Brücke aus'; } window.open('https://faptap.net', '_blank', 'noopener'); };
@@ -6732,6 +6794,7 @@ function openFapTapBridge() {
   m.style.display = 'flex';
   m.querySelector('.ftb-nameIn').value = ftbName(); m.querySelector('.ftb-name').textContent = ftbName();
   m.querySelector('.ftb-hostIn').value = localStorage.getItem('companion_ftbHost') || '';
+  m.querySelector('.ftb-lmCount').textContent = String(lmLoad().length);
   m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
   ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
 }
@@ -17511,6 +17574,7 @@ function expandPattern(name, tempo) {
   const move = (to, ms, ease) => ({ type: 'move', to, ms, ease: ease === 'sine' || ease === 'out' ? ease : !!ease });
   const b = pick(30, 55, 90);
   const patterns = {
+    gelernt: () => lmPatternSteps(t) || [osc(280, 720, b, 'sine', 2000), osc(80, 920, b, 'sine')],   // 4.46: von FapTap gemerkt
     spitze_necken: () => [osc(760, 950, pick(90, 140, 190), 'smooth', 2500), hold(900), osc(760, 950, pick(90, 140, 190), 'smooth', 2500), hold(700), osc(760, 950, pick(90, 140, 190))],
     tief_langsam: () => [osc(50, 550, pick(14, 26, 42), 'sine')],
     ganze_laenge: () => [osc(50, 950, pick(20, 42, 75))],
