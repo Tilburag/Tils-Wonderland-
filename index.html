@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.40';
+const APP_VERSION = '4.41';
 const CHANGELOG = [
+  { v: '4.41', date: '2026-12-06', items: [
+    '🔥 Lagerfeuer verständlicher: Bisher waren alle Figuren angehakt - im Protokoll saßen 31 am Feuer, und es wurde Wortsalat. Jetzt sind 4 zufällige vorausgewählt, höchstens 6 dürfen ans Feuer. Die Figuren müssen aufeinander eingehen und beim Thema bleiben, mit etwas ruhigerer Kreativität.',
+    'Das Lagerfeuer-Gespräch steht jetzt im Protokoll (Zeilen mit 🔥) - so kannst du es mir schicken.',
+  ] },
   { v: '4.40', date: '2026-12-06', items: [
     'Doppelt vorgelesen: Den ersten Satz spricht die Figur schon, während der Rest noch geschrieben wird. Stand er in der fertigen Antwort minimal anders da (anderes Satzzeichen, Sternchen, Anführungszeichen), wurde er ein zweites Mal vorgelesen. Der Abgleich ist jetzt tolerant - auch leicht umformulierte Sätze werden erkannt und nicht wiederholt.',
     'Im Protokoll steht jetzt eine kurze Übersicht aller Figuren mit Geschlecht, Alter und Stimme („Alle Figuren & Stimmen").',
@@ -21081,9 +21085,12 @@ function openCampfire() {
   els.campfire.style.display = 'block';
   els.cfSetup.style.display = ''; els.cfRun.style.display = 'none';
   const pool = surprisePool();
-  els.cfWho.innerHTML = pool.map(x => `<label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0;"><input type="checkbox" value="${x.f.id}" checked style="width:auto;"><span style="flex:0 0 26px; width:26px; height:26px; border-radius:50%; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--bg-panel-raised);">${x.v.image ? `<img src="${x.v.image}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(String(x.v.name).charAt(0))}</span><span style="font-size:14px;">${esc(x.v.name)}</span></label>`).join('') || '<p class="hint">Noch keine Figuren.</p>';
+  // 4.41: Früher waren alle angehakt - im Protokoll saßen 31 Figuren am Feuer, und das Gespräch wurde zu Wortsalat. Jetzt 4 zufällige.
+  const pick4 = new Set(pool.slice().sort(() => Math.random() - 0.5).slice(0, 4).map(x => x.f.id));
+  els.cfWho.innerHTML = pool.map(x => `<label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0;"><input type="checkbox" value="${x.f.id}"${pick4.has(x.f.id) ? ' checked' : ''} style="width:auto;"><span style="flex:0 0 26px; width:26px; height:26px; border-radius:50%; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--bg-panel-raised);">${x.v.image ? `<img src="${x.v.image}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(String(x.v.name).charAt(0))}</span><span style="font-size:14px;">${esc(x.v.name)}</span></label>`).join('') || '<p class="hint">Noch keine Figuren.</p>';
 }
 function cfAddLine(role, text) {
+  try { logEvent('msg', { role: role === 'Til' ? 'user' : 'char', text: `🔥 ${role}: ${text}` }); } catch (e) {}   // 4.41: Lagerfeuer steht im Protokoll
   const v = role === 'Til' ? null : figureVersionByName(role);
   const row = document.createElement('div');
   row.style.cssText = 'display:flex; gap:10px; align-items:flex-start;';
@@ -21095,6 +21102,8 @@ async function startCampfire() {
   const ids = [...els.cfWho.querySelectorAll('input:checked')].map(i => i.value);
   const figs = ids.map(id => figureArchive.find(f => f.id === id)).filter(Boolean);
   if (figs.length < 2) { alert('Mindestens zwei Figuren ans Feuer setzen.'); return; }
+  // 4.41: höchstens 6 - mehr Figuren in einem Gespräch kann das Modell nicht sinnvoll auseinanderhalten
+  if (figs.length > 6) { figs.sort(() => Math.random() - 0.5).splice(6); showToast('Am Feuer ist Platz für 6 - es wurden 6 von deiner Auswahl gelost.'); }
   cf.cast = figs.map(f => characterFromVersion(f));
   cf.lines = []; cf.ended = false;
   cf.target = parseInt(els.cfLength.value, 10);
@@ -21145,7 +21154,8 @@ ${known ? '\nWas sie schon wissen:\n' + known : ''}
 
 ${so_far ? 'Bisher gesagt:\n' + so_far : 'Das Gespräch beginnt gerade.'}
 
-Schreibe die nächsten 3 bis 5 Beiträge, jeder 1 bis 3 Sätze, im Format „Name: Text" - abwechselnd verschiedene Figuren, nicht immer dieselbe Reihenfolge. Keine Erzählzeilen. Kurze Klangmarken wie [lacht] sind erlaubt.`;
+Schreibe die nächsten 3 bis 5 Beiträge, jeder 1 bis 3 Sätze, im Format „Name: Text" - abwechselnd verschiedene Figuren, nicht immer dieselbe Reihenfolge. Keine Erzählzeilen. Kurze Klangmarken wie [lacht] sind erlaubt.
+Es muss ein echtes, verständliches Gespräch sein: Jeder Beitrag geht auf den vorigen ein (Antwort, Widerspruch, Nachfrage, Lacher), jede Aussage ergibt Sinn und bleibt beim Thema, bis jemand es bewusst wechselt. Klares, natürliches Deutsch, ganze Sätze - keine Wortsammlungen, keine erfundenen Wörter, keine zusammenhanglosen Sprünge, nichts wiederholen, was schon gesagt wurde.`;
 }
 async function campfireLoop() {
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
@@ -21153,7 +21163,7 @@ async function campfireLoop() {
   while (cf.running && cf.lines.filter(l => l.role !== 'Til').length < cf.target) {
     els.cfStatus.textContent = '🔥 knistert …';
     let raw = '';
-    try { raw = await callProvider(provider, campfirePrompt(), [{ role: 'user', content: 'Weiter.' }], 1.0, taskBudget('chat', 700), { task: 'chat' }); }
+    try { raw = await callProvider(provider, campfirePrompt(), [{ role: 'user', content: 'Weiter.' }], 0.85, taskBudget('chat', 700), { task: 'chat' }); }
     catch (e) { els.cfStatus.textContent = 'Fehler: ' + e.message; cf.running = false; break; }
     const got = String(raw).split('\n').map(l => l.match(/^\s*\**\s*([^:*\n]{1,40}?)\s*\**\s*:\s*(.+)$/)).filter(Boolean)
       .map(m => ({ role: matchSpeakerName(m[1], names), text: m[2].trim() })).filter(x => x.role && x.text);
