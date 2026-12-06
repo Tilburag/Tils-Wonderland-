@@ -1744,6 +1744,7 @@
       <h2 id="homeSceneTitle">Freie Szene</h2>
       <p id="homeSceneText"></p>
       <div class="btn-row" style="margin-top:18px; flex-wrap:wrap;">
+        <button class="btn-secondary" id="homeFoyerBtn" type="button" style="flex:1 1 100%;" onclick="openFoyer()">🛎️ Empfang - sag einfach, worauf du Lust hast</button>
         <button class="btn-primary" id="homeLiveBtn" type="button" style="flex:1 1 100%;">Live beginnen</button>
         <button class="btn-secondary" id="homeSurpriseBtn" type="button" style="flex:1 1 0; min-width:0; padding:12px 10px;">🎲 Überrasch mich</button>
         <button class="btn-secondary" id="homeStoryBtn" type="button" style="flex:1 1 0; min-width:0; padding:12px 10px;">Geschichte</button>
@@ -3707,8 +3708,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.50';
+const APP_VERSION = '4.51';
 const CHANGELOG = [
+  { v: '4.51', date: '2026-12-06', items: [
+    '🛎️ Neu: der Empfang. Auf der Startseite und unter Spielen → Geführt wartet Liora, die Empfangsdame. Sie fragt dich wie am Telefon, worauf du heute Lust hast, wie viel Zeit du hast und mit wem - macht dir kurze Vorschläge aus deinen Figuren und stellt dann Szene und Besetzung zusammen. Sagst du eine Zeit („in zehn Minuten"), läuft es als „Auf die Minute": die Figuren kennen das Ziel und führen dich genau dorthin.',
+    'Liora spielt selbst nicht mit und hat eine eigene Stimme: automatisch eine, die keine deiner Figuren benutzt (am liebsten ruhig und klar statt hauchig). Unter „Ihre Stimme" kannst du sie auch selbst wählen. Sprechen geht übers Mikrofon, Schreiben geht auch.',
+  ] },
   { v: '4.50', date: '2026-12-06', items: [
     '🔮 Magische Wesen: Bei den Figuren gibt es den Knopf „🔮 Magisches Wesen" - ein Tipp auf z. B. Nebelnymphe, Sternenwesen, Seegeist, Waldfaunin, Traumweberin, Schattenwesen, Glutsalamanderin, Kristallsängerin, Mondmotte, Gestaltwandlerin oder „🎲 Überrasch mich", und die Figur entsteht samt Stimme, Markenzeichen und Bildern von selbst. Ihr Markenzeichen am Gerät nutzt die neuen übernatürlichen Bewegungen (Welle auf der Welle).',
     '📤 Figuren exportieren: Unter der Figurenliste kopiert ein Knopf alle Figuren mit Name, Stimme, Aussehen, Notizen, Beispielzeilen, Markenzeichen (auch am Gerät) und dem, was sie selbst gelernt haben - zum Einfügen bei Claude.',
@@ -9098,6 +9103,8 @@ function resolveVoice(role) {
     emotional: !!v.emotional,
   });
 
+  // 4.51: Die Empfangsdame hat ihre eigene Stimme und gehört nie zur Besetzung
+  if (role === FOYER_ROLE) return Object.assign({}, fallback, { eleven: foyerVoiceId(), rate: 1.05, emotional: false });
   // A named speaker in the current cast is the common case.
   const named = (typeof characters !== 'undefined')
     ? characters.find(c => c.name && c.name === role)
@@ -26516,6 +26523,7 @@ const GAME_INFO = {
   rhythm: { icon: '🎵', title: 'Im Takt', go: () => rtChoose() },
   deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
   evening: { icon: '🌒', title: 'Abend starten', go: () => startEvening() },
+  foyer: { icon: '🛎️', title: 'Empfang', go: () => openFoyer() },
 };
 // Untertitel der Spiel-Kacheln (4.04: die Arcade-, Minuten- und Flaschen-Zeilen standen vorher in vier Wickeln verteilt)
 function gameSub(key) {
@@ -26525,6 +26533,7 @@ function gameSub(key) {
     if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
     if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
+    if (key === 'foyer') return 'sag, worauf du Lust hast';
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
     if (key === 'hoerspiel') return 'mitten in einer Geschichte';
@@ -26745,12 +26754,194 @@ function renderHomeExtras() {
 els.homeLiveBtn.onclick = () => enterLive({ setup: true });
 els.homeStoryBtn.onclick = () => enterStory();
 
+
+// ======================= EMPFANG (4.51) =======================
+// Eine Empfangsdame im Foyer: Sie fragt kurz im Gespräch, worauf Til Lust hat, wie lange und mit wem, macht
+// knappe Vorschläge und stellt dann Szene und Besetzung zusammen. Mit Zeitziel läuft es als „Auf die Minute" -
+// die Figuren kennen das Ziel und arbeiten darauf hin. Sie selbst spielt nicht mit und hat eine eigene Stimme.
+const FOYER_ROLE = '__empfang';
+const FOYER_NAME = 'Liora';
+const foyer = { open: false, msgs: [], plan: null, rec: null, listening: false, busy: false, token: 0, wantMic: true };
+// Stimme: eigene Wahl, sonst automatisch eine, die keine Figur benutzt - am liebsten reif, ruhig, klar
+function foyerVoiceId() {
+  const own = localStorage.getItem('companion_foyerVoice'); if (own) return own;
+  const list = (typeof elevenVoiceCache !== 'undefined' && elevenVoiceCache) || []; if (!list.length) return '';
+  const used = new Set(figureArchive.map(f => latestVersion(f)).filter(Boolean).map(v => v.elevenVoice).filter(Boolean));
+  const score = v => {
+    const L = v.labels || {}, txt = (JSON.stringify(L) + ' ' + (v.description || '') + ' ' + v.name).toLowerCase();
+    let sc = used.has(v.voice_id) || used.has(v.name) ? -100 : 0;
+    if (/female|frau|woman/.test(txt)) sc += 10; else if (/\bmale\b/.test(txt)) sc -= 20;
+    if (/middle|mature|elegant|professional|calm|clear|crisp|confident|polite|warm/.test(txt)) sc += 4;
+    if (/breathy|seduct|sultry|whisper|young/.test(txt)) sc -= 4;   // nicht wie die Figuren klingen
+    if (/german|deutsch/.test(txt)) sc += 3;
+    return sc;
+  };
+  const best = list.slice().sort((a, b) => score(b) - score(a))[0];
+  return best ? best.voice_id : '';
+}
+function foyerFigureBrief() {
+  return figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator).map(v => {
+    const art = ((String(v.appearance || '').match(/^\s*Art\s*:\s*(.+)$/mi) || [])[1] || '').trim();
+    const tr = (v.traits || []).slice(0, 4).map(id => (TRAIT_TEXT[id] || id).split(',')[0]).join(', ');
+    return `- ${v.name}${art && !/^mensch/i.test(art) ? ' (' + art + ')' : ''}: ${tr}${v.signature ? '; Markenzeichen: ' + String(v.signature).slice(0, 70) : ''}`;
+  }).join('\n');
+}
+function foyerSystem() {
+  const recent = (() => { try { return recentGames().slice(0, 3).join(', '); } catch (e) { return ''; } })();
+  return `Du bist ${FOYER_NAME}, die Empfangsdame im Foyer einer Erwachsenen-App für Til. Elegant, warm, aufmerksam, mit leisem Humor - eine Gastgeberin, keine Mitspielerin: Du spielst später NICHT mit und kommst in keiner Szene vor.
+Deine Aufgabe: In einem kurzen Gespräch (höchstens drei, vier Wechsel) herausfinden, worauf Til heute Lust hat, wie viel Zeit er hat und mit welchen Figuren - und dann alles für ihn vorbereiten.
+- Sprich wie am Telefon: kurz, höchstens zwei Sätze, höchstens 30 Wörter. Eine Frage auf einmal.
+- Mach selbst knappe Vorschläge statt nur zu fragen (z. B. zwei passende Figuren und eine Idee für den Ort), besonders wenn er unentschlossen ist.
+- Frag nach der Zeit („Wie viel Zeit hast du heute?"), wenn er sie nicht nennt. Eine Zeit wie „in zehn Minuten kommen" heißt: Zeitziel.
+- Nur Figuren aus dieser Liste, mit genauem Namen:
+${foyerFigureBrief()}
+- Sobald du genug weißt oder er „los", „passt", „mach" sagt: fertig. Dann sagst du in einem Satz, was dich gleich erwartet, und wünschst einen schönen Abend.
+${recent ? 'Zuletzt gespielt: ' + recent + '\n' : ''}Antworte NUR als JSON: {"sagt": "...", "fertig": false, "plan": null}
+Wenn fertig: {"sagt": "...", "fertig": true, "plan": {"figuren": ["Name"], "minuten": 15, "kanten": 1, "szene": "2-4 Sätze: Ort, Stimmung, Ausgangslage, was die Figuren mit Til vorhaben - in der dritten Person, ohne dich"}}
+"minuten" ist null, wenn er kein Zeitziel will; "kanten" 0-3 (wie oft kurz vor dem Höhepunkt angehalten wird; ohne Wunsch 1 bei mehr als 10 Minuten, sonst 0).`;
+}
+function foyerUi() {
+  let w = document.getElementById('foyerSheet');
+  if (w) return w;
+  w = document.createElement('div'); w.id = 'foyerSheet';
+  w.style.cssText = 'position:fixed; inset:0; z-index:3000; background:rgba(0,0,0,0.78); display:none; align-items:flex-end; justify-content:center;';
+  w.innerHTML = `<div style="background:var(--bg-panel); border:1px solid var(--gold); border-radius:20px 20px 0 0; padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px); width:100%; max-width:560px; max-height:90vh; display:flex; flex-direction:column;">
+    <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:18px;">🛎️ Empfang · ${FOYER_NAME}</b><button type="button" class="btn-secondary fy-close" style="width:auto; height:36px; padding:0 12px;">✕</button></div>
+    <div class="fy-log" style="flex:1; overflow:auto; margin:12px 0; min-height:140px; font-size:15px; line-height:1.5;"></div>
+    <div class="fy-plan" style="display:none; padding:10px; border:1px solid var(--gold); border-radius:12px; margin-bottom:10px; font-size:14px;"></div>
+    <div class="fy-status hint" style="margin-bottom:6px;"></div>
+    <div style="display:flex; gap:8px;"><input type="text" class="fy-in" placeholder="…oder hier schreiben" style="flex:1;"><button type="button" class="btn-secondary fy-send" style="width:auto; padding:0 14px;">➤</button></div>
+    <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary fy-mic" style="flex:1; height:50px;">🎤</button><button type="button" class="btn-primary fy-go" style="flex:2; height:50px; display:none;">✓ So machen wir's</button></div>
+    <details style="margin-top:10px;"><summary class="hint" style="cursor:pointer;">Ihre Stimme</summary><select class="fy-voice" style="width:100%; margin-top:6px;"></select><p class="hint">Automatisch: eine Stimme, die keine deiner Figuren benutzt.</p></details>
+  </div>`;
+  document.body.appendChild(w);
+  w.querySelector('.fy-close').onclick = closeFoyer;
+  w.querySelector('.fy-send').onclick = () => { const i = w.querySelector('.fy-in'); const t = i.value.trim(); if (t) { i.value = ''; foyerHear(t); } };
+  w.querySelector('.fy-in').onkeydown = (e) => { if (e.key === 'Enter') w.querySelector('.fy-send').click(); };
+  w.querySelector('.fy-mic').onclick = () => { foyer.wantMic = !foyer.wantMic; if (foyer.wantMic) foyerListen(); else foyerStopListen(); foyerStatus(); };
+  w.querySelector('.fy-go').onclick = () => foyerLaunch();
+  w.querySelector('.fy-voice').onchange = (e) => { if (e.target.value) safeSet('companion_foyerVoice', e.target.value); else localStorage.removeItem('companion_foyerVoice'); };
+  return w;
+}
+function foyerStatus(t) {
+  const w = document.getElementById('foyerSheet'); if (!w) return;
+  w.querySelector('.fy-status').textContent = t != null ? t : foyer.busy ? `${FOYER_NAME} überlegt …` : foyer.listening ? '🎤 Ich höre zu …' : foyer.wantMic ? '' : 'Mikrofon aus - tippe 🎤 oder schreib';
+  w.querySelector('.fy-mic').textContent = foyer.wantMic ? '🎤 an' : '🎤 aus';
+}
+function foyerAdd(who, text) {
+  const w = foyerUi(); const log = w.querySelector('.fy-log');
+  const d = document.createElement('div'); d.style.margin = '6px 0';
+  d.innerHTML = who === 'her' ? `<b style="color:var(--gold);">${FOYER_NAME}:</b> ${esc(text)}` : `<span style="opacity:0.8;"><b>Du:</b> ${esc(text)}</span>`;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  logEvent('msg', { role: 'system', text: `🛎️ ${who === 'her' ? FOYER_NAME : 'Til'}: ${text}` });
+}
+async function foyerSay(text) {
+  foyerAdd('her', text);
+  foyerStopListen();
+  const tk = foyer.token;
+  try { await prepareSpeech(text, FOYER_ROLE, false, { level: 0 }).play(); } catch (e) {}
+  if (foyer.open && tk === foyer.token && foyer.wantMic && !foyer.plan) foyerListen();
+}
+function foyerListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || !foyer.open || foyer.busy) { foyerStatus(); return; }
+  if (!foyer.rec) {
+    const r = new SR(); r.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE'; r.continuous = false; r.interimResults = false;
+    r.onresult = (ev) => { const x = ev.results[ev.results.length - 1]; const t = x && x[0] && x[0].transcript.trim(); if (t) { foyer.heard = true; foyerHear(t); } };
+    r.onend = () => { foyer.listening = false; foyerStatus(); if (foyer.open && foyer.wantMic && !foyer.busy && !foyer.heard && !foyer.plan) setTimeout(() => { if (foyer.open && !foyer.busy && !foyer.listening) foyerListen(); }, 300); foyer.heard = false; };
+    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { foyer.wantMic = false; foyerStatus(); } };
+    foyer.rec = r;
+  }
+  try { foyer.rec.start(); foyer.listening = true; } catch (e) {}
+  foyerStatus();
+}
+function foyerStopListen() { foyer.listening = false; try { foyer.rec && foyer.rec.abort(); } catch (e) {} }
+async function foyerHear(text) {
+  if (foyer.busy) return;
+  foyerAdd('me', text); foyer.msgs.push({ role: 'user', content: text });
+  foyer.busy = true; foyerStopListen(); foyerStatus();
+  const tk = foyer.token;
+  let j = null;
+  try {
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+    const raw = await callProvider(provider, foyerSystem(), foyer.msgs.slice(-12), 0.7, taskBudget('chat', 700), { task: 'chat' });
+    j = parseJsonLoose(raw);
+    if (!j || !j.sagt) j = { sagt: String(raw || '').replace(/[{}"]/g, '').slice(0, 220), fertig: false };
+  } catch (e) { j = { sagt: 'Verzeih, da ist mir etwas dazwischengekommen. Sag es mir bitte noch einmal?', fertig: false }; }
+  foyer.busy = false;
+  if (tk !== foyer.token || !foyer.open) return;
+  foyer.msgs.push({ role: 'assistant', content: JSON.stringify(j) });
+  if (j.fertig && j.plan) foyerShowPlan(j.plan);
+  foyerSay(String(j.sagt || '').trim());
+}
+function foyerResolve(plan) {
+  const all = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
+  const names = all.map(f => latestVersion(f).name);
+  const ids = [];
+  (Array.isArray(plan.figuren) ? plan.figuren : []).forEach(n => { const m = matchSpeakerName(String(n), names); const f = m && all.find(x => latestVersion(x).name === m); if (f && !ids.includes(f.id)) ids.push(f.id); });
+  const min = Number(plan.minuten) > 0 ? Math.max(5, Math.min(60, Math.round(Number(plan.minuten)))) : null;
+  const edges = Math.max(0, Math.min(3, Math.round(Number(plan.kanten) || 0)));
+  return { ids: ids.slice(0, 4), min, edges, scene: String(plan.szene || '').trim().slice(0, 900) };
+}
+function foyerShowPlan(plan) {
+  foyer.plan = foyerResolve(plan);
+  const P = foyer.plan, w = foyerUi(), box = w.querySelector('.fy-plan');
+  if (!P.ids.length) { foyer.plan = null; return; }
+  box.innerHTML = `<b>Vorbereitet:</b> ${esc(P.ids.map(id => latestVersion(getFigure(id)).name).join(', '))}${P.min ? ` · ⏱ ${P.min} Min${P.edges ? `, ${P.edges} Kante${P.edges > 1 ? 'n' : ''}` : ''}` : ' · ohne Zeitziel'}<div class="hint" style="margin-top:4px;">${esc(P.scene)}</div>`;
+  box.style.display = ''; w.querySelector('.fy-go').style.display = '';
+  logEvent('msg', { role: 'system', text: `🛎️ Plan: ${P.ids.map(id => latestVersion(getFigure(id)).name).join(', ')}, ${P.min ? P.min + ' Min, ' + P.edges + ' Kanten' : 'ohne Zeitziel'} - ${P.scene}` });
+  // Nach ihrem letzten Satz geht es von selbst los - oder sofort mit dem Knopf
+  const tk = foyer.token;
+  setTimeout(() => { if (foyer.open && tk === foyer.token && foyer.plan) foyerLaunch(); }, 12000);
+}
+function foyerLaunch() {
+  const P = foyer.plan; if (!P || !P.ids.length) return;
+  closeFoyer();
+  if (P.min) {
+    dl.cast = P.ids.slice(); dl.scene = P.scene;
+    dlSaveCfg(Object.assign(dlCfg(), { min: P.min, edges: P.edges }));
+    dlLaunch();
+    return;
+  }
+  try { if (game.running) endGame('neues Spiel'); } catch (e) {}
+  try { resetSession('Empfang'); els.transcript.innerHTML = ''; } catch (e) {}
+  switchMode('live');
+  const meFig = archiveMeFigure();
+  const me = characters.find(c => c.isUser) || (meFig ? characterFromVersion(meFig) : null);
+  characters = [me, ...P.ids.map(id => characterFromVersion(getFigure(id)))].filter(Boolean);
+  saveCharacters();
+  try { if (!history.length) els.transcript.innerHTML = ''; } catch (e) {}
+  safeSet('companion_sceneDesc', P.scene);
+  try { els.liveScene.value = P.scene; renderLivePanel(); } catch (e) {}
+  els.gameSelect.value = ''; safeSet('companion_game', '');
+  els.liveStartBtn.click();
+}
+function openFoyer() {
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  const w = foyerUi();
+  foyer.token++; foyer.open = true; foyer.msgs = []; foyer.plan = null; foyer.busy = false;
+  w.querySelector('.fy-log').innerHTML = ''; w.querySelector('.fy-plan').style.display = 'none'; w.querySelector('.fy-go').style.display = 'none';
+  const sel = w.querySelector('.fy-voice');
+  sel.innerHTML = '<option value="">automatisch</option>' + ((typeof elevenVoiceCache !== 'undefined' && elevenVoiceCache) || []).map(v => `<option value="${esc(v.voice_id)}">${esc(v.name)}</option>`).join('');
+  sel.value = localStorage.getItem('companion_foyerVoice') || '';
+  w.style.display = 'flex';
+  if (!elevenVoiceCache.length) { try { loadElevenVoices(true); } catch (e) {} }
+  const h = new Date().getHours();
+  const hi = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+  foyerSay(`${hi}, Til. Schön, dass du da bist. Worauf hast du heute Lust - und wie viel Zeit hast du?`);
+}
+function closeFoyer() {
+  foyer.open = false; foyer.token++; foyerStopListen();
+  try { interruptPlayback(); } catch (e) {}
+  const w = document.getElementById('foyerSheet'); if (w) w.style.display = 'none';
+}
+
 // ---------- Spielen ----------
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Arcade', ['arcade', 'rhythm']],
   ['Mit Gerät', ['deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
-  ['Geführt', ['salon', 'hoerspiel']],
+  ['Geführt', ['foyer', 'salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
   ['Messen', ['discover']],
