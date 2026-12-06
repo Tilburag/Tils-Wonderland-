@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.37';
+const APP_VERSION = '4.38';
 const CHANGELOG = [
+  { v: '4.38', date: '2026-12-06', items: [
+    '🎧 Hörspiel und Abendbegleitung als schneller Dialog: Läuft die Geschichte von selbst weiter, sprechen die Figuren jetzt in kurzen Happen (höchstens 3 kurze Zeilen) statt in langen Blöcken mit bis zu 8 Zeilen. Das lädt schneller, und wenn du etwas sagst oder schreibst, passt es viel öfter dazwischen und sie gehen gleich darauf ein. Hörst du nur zu, reden sie einfach weiter.',
+  ] },
   { v: '4.37', date: '2026-12-06', items: [
     'Gerät bleibt bei deinem Wunsch: Sagst du „schneller" oder „härter", gilt das Tempo 90 Sekunden lang als Untergrenze. Im Protokoll setzte die Figur kurz danach ihre eigenen, langsameren Werte - die Stimme wurde härter, das Gerät langsamer. Jetzt dürfen Figur, Bewegungs-KI und „Lebendige Bewegung" nur noch gleich oder schneller werden. „Langsamer", „Stopp" oder ein Höhepunkt heben das wieder auf. Im Protokoll steht dann „Tempo-Boden".',
     'Stumme Stimme: Lässt das Handy den Ton gerade nicht abspielen (z. B. Bildschirm aus oder Vorhang zu), ging der Satz bisher still verloren, und erst nach dem nächsten Tippen sprach sie wieder. Jetzt steht der Grund im Protokoll, die App versucht es erneut und zeigt „Kurz auf den Bildschirm tippen" - dann spricht sie genau diesen Satz.',
@@ -9791,6 +9794,15 @@ function replyLengthKey() {
     if (LENGTH_ORDER.indexOf(key) > LENGTH_ORDER.indexOf(best)) best = key;
   });
   return best;
+}
+// 4.38: Selbstlauf im Hörspiel und in der Abendbegleitung als schneller Dialog. Vorher galt dort „etwa 8 Zeilen,
+// je bis zu 60 Wörter" - lange Blöcke, die lange luden, und wer dazwischen etwas sagte, kam erst spät dran.
+// Kurze Happen laden schneller, und deine Antwort passt öfter dazwischen.
+const BRISK_AUTO = { words: 60, desc: 'Ein schneller Hörspiel-Dialog in kurzen Happen: höchstens 3 Zeilen, jede nur ein, zwei kurze Sätze, zusammen höchstens etwa 60 Wörter. Die Figuren werfen sich die Sätze zu, wie im echten Gespräch - lieber knapp und lebendig als ausführlich. Hör nach einem kleinen Schritt auf; gleich geht es von selbst weiter, und Til kann jederzeit dazwischenreden.' };
+function briskAuto() {
+  try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined) return true; } catch (e) {}
+  try { if (typeof hostActive === 'function' && hostActive()) return true; } catch (e) {}
+  return false;
 }
 function liveShape() { return LIVE_SHAPE[replyLengthKey()] || LIVE_SHAPE.mittel; }
 
@@ -19099,7 +19111,7 @@ ${placeRule()}
 
 Bleib bei klarem, einfachem Deutsch. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen Wörter.
 
-${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${photo || autoStep ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}`;
+${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}`;
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:
@@ -19504,7 +19516,7 @@ async function askEnsemble(userText, options) {
     // Erst kürzen, dann in den Verlauf: Vorher landeten die erfundenen Zeilen
     // für mich im Verlauf, und das Modell lernte daraus, sie weiter zu schreiben.
     {
-      const tidy = tidyReply(replyText, (options && (options.autoStep || options.image)) ? 0 : liveShape().words);
+      const tidy = tidyReply(replyText, (options && options.image) ? 0 : (options && options.autoStep) ? (briskAuto() ? BRISK_AUTO.words : 0) : liveShape().words);
       if (tidy.cut) logEvent('msg', { role: 'system', text: `Antwort gekürzt (${tidy.cut}): ${replyText.length} → ${tidy.text.length} Zeichen.` });
       replyText = tidy.text;
       // Zu zweit: <<warte N>> = so lange Zeit für diesen Schritt - wird nicht vorgelesen
