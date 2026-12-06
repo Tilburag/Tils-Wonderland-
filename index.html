@@ -1364,6 +1364,11 @@
         <input type="checkbox" id="liveSpatial" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">Raumklang (mit Kopfhörern)</span>
       </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:6px 0 0 26px;">
+        <input type="checkbox" id="liveOverlap" style="width:auto;">
+        <span style="font-size:13px; color:var(--text);">Stimmen dürfen sich überlappen</span>
+      </label>
+      <p class="hint" style="margin-left:26px;">Ein kurzer Einwurf oder ein Flüstern der anderen Figur setzt schon ein, während die erste noch ausklingt - wie bei echten Menschen. Die erste wird dabei etwas leiser. Nur mit Raumklang.</p>
       <p class="hint">Jede Figur bekommt ihren Platz: die erste links, die zweite rechts, der Erzähler in der Mitte. Flüstert eine Figur, rückt sie nah an dein Ohr. Der Ort bestimmt den Hall - im Bad hallt es, draußen klingt es offen. Nur mit ElevenLabs-Stimmen. Die Geräuschkulisse wird immer leiser, solange jemand spricht.</p>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
@@ -3710,8 +3715,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.60';
+const APP_VERSION = '4.61';
 const CHANGELOG = [
+  { v: '4.61', date: '2026-12-06', items: [
+    '🗣🗣 Mehrere Stimmen gleichzeitig: Wirft eine andere Figur kurz etwas ein („oh ja", ein Lachen) oder flüstert dir dazwischen ins Ohr, setzt sie schon ein, während die erste noch ausklingt - die erste wird dabei etwas leiser. Du hörst beide gleichzeitig von ihren Plätzen, eine nah, eine weiter weg. Längere Zeilen fallen sich nur ab und zu kurz ins Wort.',
+    'Die Figuren wissen davon und setzen solche kurzen Einwürfe bewusst ein. Abschalten: Live → Klang → „Stimmen dürfen sich überlappen" (nur mit Raumklang). „Stopp" und Dazwischenreden halten auch die ausklingende Stimme an.',
+  ] },
   { v: '4.60', date: '2026-12-06', items: [
     '🎙 Die Stimme hört auf dich: Neben dem Gerät zählen jetzt auch dein Puls (Pulsgurt), dein Atmen und Stöhnen (Mikrofon) und wie du sprichst. Redest du schnell und drängend („komm schon", „jetzt", „ja ja ja"), wird sie drängender; sagst du „leise", „sanft" oder „langsam", spricht sie eine Minute lang weich, gehaucht und etwas langsamer. Was sich ändert, steht im Protokoll.',
     '✋ Ins Wort fallen: Bei „warte" oder „Moment" hält sie sofort an und antwortet mit einem leisen „Hm?" von ihrem Platz aus. Redest du, während sie spricht, wartet die App kürzer auf dein Satzende - die Antwort kommt schneller.',
@@ -7909,6 +7918,7 @@ function interruptPlayback() {
     try { currentElevenAudio.pause(); } catch (e) {}
     if (currentElevenResolve) { currentElevenResolve(); currentElevenResolve = null; }
   }
+  try { if (typeof lingerAudios !== 'undefined') { lingerAudios.forEach(a => { try { a.pause(); } catch (e) {} }); lingerAudios.clear(); } } catch (e) {}
 }
 
 // 3.82: Spricht gerade jemand (oder ist noch eine Antwort unterwegs)? Beim abwechselnden Sprechen öffnet das Mikrofon erst, wenn alles
@@ -10101,7 +10111,24 @@ function duckNow() {
   if (m && !m.paused) fadeAudio(m, musicTargetVolume(), 350);
 }
 
-function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
+// 4.61: Überlappende Stimmen - eine Zeile darf schon „freigeben", während sie noch ausklingt; die nächste Figur setzt
+// dann ein, die erste klingt etwas leiser aus. Klingende Reste werden hier gesammelt, damit Stopp/Dazwischenreden sie mit anhält.
+const lingerAudios = new Set();
+function overlapOn() { return localStorage.getItem('companion_overlap') !== '0' && spatialEnabled() && (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs'; }
+// Wie viele Millisekunden darf die nächste Zeile früher einsetzen? 0 = gar nicht
+function overlapFor(cur, next) {
+  if (!overlapOn() || !cur || !next || next.silent || cur.silent) return 0;
+  if (cur.role === 'narrator' || next.role === 'narrator' || cur.role === next.role) return 0;
+  try { if (introPhase(sceneStep)) return 0; } catch (e) {}
+  const nt = stripAudioTags(String(next.text || '')).trim();
+  if (!nt) return 0;
+  const reaction = /^(ja|jaa+|oh+|ohh|ah+|mmh+|mhm|hihi|haha|hm+|uh+|wow|genau|oh ja|o+h gott|nein|na|hey|psst|komm)\b/i.test(nt);
+  if (next.whisper) return 1300;                       // eine flüstert dir dazwischen ins Ohr
+  if (reaction && nt.length < 70) return 1200;         // kurzer Einwurf der anderen
+  if (nt.length < 45) return 800;
+  return Math.random() < 0.3 ? 450 : 0;                // sonst manchmal ein natürliches Ins-Wort-Fallen
+}
+function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
   const audio = new Audio(objectUrl);
   routeAudio(audio, 'voice', role, whisper ? '[whispers]' : text);
   trackSpeaking(audio);
@@ -10111,8 +10138,26 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
     currentElevenResolve = resolve;
     let begun = false;
     let settled = false;
-    const done = () => { if (settled) return; settled = true; URL.revokeObjectURL(objectUrl); resolve(); };
+    const done = () => { if (settled) return; settled = true; lingerAudios.delete(audio); URL.revokeObjectURL(objectUrl); resolve(); };
     audio.onended = done;
+    // 4.61: Früh freigeben - die nächste Stimme setzt ein, diese klingt leiser aus (die Datei bleibt, bis sie wirklich zu Ende ist)
+    const ov = popts && popts.overlapMs > 0 ? popts.overlapMs : 0;
+    if (ov) {
+      let released = false;
+      audio.addEventListener('timeupdate', () => {
+        if (released || settled || !begun || audio.paused) return;
+        const d = audio.duration; if (!isFinite(d) || d <= 0 || d * 1000 < ov + 1200) return;
+        if ((d - audio.currentTime) * 1000 > ov) return;
+        released = true; lingerAudios.add(audio);
+        try {
+          if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.15); } catch (e) {} }); }
+          else audio.volume = 0.6;
+        } catch (e) {}
+        if (currentElevenResolve === resolve) currentElevenResolve = null;
+        try { logEvent('msg', { role: 'system', text: `Stimmen überlappen: ${String(role).split(' ')[0]} klingt aus, die nächste setzt ${(ov / 1000).toFixed(1).replace('.', ',')} s früher ein.` }); } catch (e) {}
+        resolve();
+      });
+    }
     // 4.37: Fehler beim Abspielen standen nie im Protokoll - der Text erschien, die Stimme blieb einfach stumm
     audio.onerror = () => { if (!begun) { try { logEvent('msg', { role: 'system', text: `Stimme: Ton ließ sich nicht abspielen (Fehler ${(audio.error && audio.error.code) || '?'}) - Abschnitt übersprungen.` }); } catch (e) {} } done(); };
     // Beim Streamen ist die Länge erst am Ende bekannt - die Wiederholungs-Prüfung läuft dann nach
@@ -10201,7 +10246,7 @@ function prepareSpeechBase(text, role, timed, ctx) {
   const handle = { timed: !!timed, readyAt: 0 };
   safe.then(() => { handle.readyAt = Date.now(); });
   return Object.assign(handle, {
-    play: async (onStart) => {
+    play: async (onStart, popts) => {
       if (isMuted) return;
       const gen = playbackGeneration;
       let result = await safe;
@@ -10220,7 +10265,7 @@ function prepareSpeechBase(text, role, timed, ctx) {
       }
       const url = typeof result === 'string' ? result : result.url;
       const starts = typeof result === 'string' ? null : result.starts;
-      return playElevenUrl(url, onStart, text, role, starts, !!(ctx && ctx.whisper));
+      return playElevenUrl(url, onStart, text, role, starts, !!(ctx && ctx.whisper), popts);
     }
   });
 }
@@ -20086,7 +20131,7 @@ function applyQuickTempo(wish) {
 // Raumklang: Til hört, wo jede steht - sie dürfen das nutzen
 function spaceBlock() {
   if (!spatialEnabled() || typeof couple !== 'undefined' && (couple.active || talk.active)) return '';
-  return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt. Wechselt ihr die Stellung, sagt kurz, wo ihr jetzt seid (über ihm, zwischen seinen Beinen, neben ihm, hinter ihm, vor ihm) - seine Ohren folgen euch. Wer passend zur Szene um ihn herumgeht, spricht dabei weiter.`;
+  return `\n\nRAUM (Til hört mit Kopfhörern genau, wo jede von euch ist): Ihr dürft euch im Raum bewegen und es dabei sagen oder beschreiben - „ich stelle mich links/rechts von dich", „direkt vor dir", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe langsam um dich herum", „ich komme näher", „ich gehe zum Fenster". Die Stimme wandert dann genau dorthin. Nutzt das ab und zu bewusst (Necken aus dem Rücken, ein Flüstern von der anderen Seite, eine, die um ihn herumgeht, während sie spricht) - und bleibt dann, wo ihr seid, bis ihr euch wieder bewegt. Wechselt ihr die Stellung, sagt kurz, wo ihr jetzt seid (über ihm, zwischen seinen Beinen, neben ihm, hinter ihm, vor ihm) - seine Ohren folgen euch. Wer passend zur Szene um ihn herumgeht, spricht dabei weiter.${overlapOn() ? ' Ihr dürft euch auch ins Wort fallen: Ein kurzer Einwurf der anderen (ein Lachen, „oh ja", ein geflüsterter Satz ins Ohr) als eigene kurze Zeile setzt schon ein, während die erste noch ausklingt - Til hört beide gleichzeitig, eine nah, eine weiter weg.' : ''}`;
 }
 // 4.28: Nur Til sagt, ob er gekommen ist. Im Protokoll beschloss die Figur selbst „komplett leer", „ich milch
 // dich aus, bis nichts mehr kommt" und ging ins Kuscheln über - obwohl er gerade erst „bring mich zum Kommen" sagte.
@@ -20619,7 +20664,9 @@ async function askEnsemble(userText, options) {
       const firstOne = i === 0 && !early.started;
       let fillWait = 0, ttsT0 = Date.now();
       if (firstOne) { fillWait = await settleFillers(); wishOnReplyStart(); }
-      else await preBreath(piece, pieces[i - 1], generation);
+      else if (!pieces.__ovPrev) await preBreath(piece, pieces[i - 1], generation);
+      const ovMs = i < pieces.length - 1 ? overlapFor(piece, pieces[i + 1]) : 0;
+      pieces.__ovPrev = false;
       await current.play((timeline) => {
         window.__speechTick = Date.now();
         if (firstOne) window.__replyVoiceAt = Date.now();
@@ -20637,9 +20684,12 @@ async function askEnsemble(userText, options) {
         const all = holdNow ? [] : (piece.cues || []).concat(unitCues).sort((a, b) => a.at - b.at);
         if (all.length) ctl = scheduleCues(all, timeline, () => playbackGeneration === generation);
         backchannel(piece, generation);
-      });
+      }, ovMs ? { overlapMs: ovMs } : undefined);
       if (ctl) ctl.flush();
-      if (i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
+      // Früh freigegeben: kein Zwischenlaut, die nächste Stimme setzt direkt ein
+      const overlapped = ovMs > 0 && typeof currentElevenAudio !== 'undefined' && lingerAudios.has(currentElevenAudio);
+      pieces.__ovPrev = overlapped;
+      if (!overlapped && i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
       // Fotoshooting: Nach einer Pose kurz verharren, statt ohne Punkt und Komma weiterzureden
       if (i < pieces.length - 1 && playbackGeneration === generation && typeof ps !== 'undefined' && ps.active) {
         const posing = /\b(lege|lehne|setze|drehe|beuge|strecke|hebe|ziehe|schiebe|knie|stelle|spreize|öffne|gleite|rutsche|werfe|halte|verharre|posiere)\b/i.test(piece.text);
@@ -26583,6 +26633,7 @@ els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
 { let n = 0; const t = setInterval(() => { if (figureArchive.length || ++n > 20) { clearInterval(t); ringMaybe('start'); } }, 1500); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ringMaybe('back'); else { clearTimeout(ring.timer); if (ring.open) ringClose(); } });
 { const g = document.getElementById('liveSecretGoals'); if (g) { g.checked = secretGoalsOn(); g.onchange = () => safeSet('companion_secretGoals', g.checked ? '1' : '0'); } }
+{ const o = document.getElementById('liveOverlap'); if (o) { o.checked = localStorage.getItem('companion_overlap') !== '0'; o.onchange = () => safeSet('companion_overlap', o.checked ? '1' : '0'); } }
 { const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
 { const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }
 els.showStage.onchange = () => { safeSet('companion_liveStage', els.showStage.checked ? 'true' : 'false'); if (currentMode === 'live' && els.livePanel.style.display !== 'none') els.liveStage.style.display = els.showStage.checked ? 'flex' : 'none'; };
