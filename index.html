@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.43';
+const APP_VERSION = '4.44';
 const CHANGELOG = [
+  { v: '4.44', date: '2026-12-06', items: [
+    '📺 FapTap auf deinem Gerät (Versuch): Unter Spielen → „FapTap". FapTap schickt die Bewegungen an die App Intiface Central, diese App reicht sie per WLAN an Gerät 1 weiter - mit deinen Grenzen und deinem Tempolimit. So laufen FapTap-Videos (auch die dort per Link geskripteten) ohne Kabel und ohne Download. Einrichtung steht im Fenster. Solange FapTap steuert, macht die App selbst keine Bewegungen.',
+  ] },
   { v: '4.43', date: '2026-12-06', items: [
     '📻 Wochenrückblick besser geschrieben: statt eines langen Wortschwalls mit einem Dutzend Figuren und schiefen Wörtern jetzt die 3 bis 4 spannendsten Dinge der Woche, klar und lebendig erzählt, kurze Sätze, nur echte Namen, nichts dazuerfunden. Keine Regieanweisung mehr am Anfang („*Samtige Stimme …*"). Der Rückblick dieser Woche wird einmal neu erzeugt.',
     'Startseite: „Letzte Sitzung" heißt jetzt „Letzte Sitzung mit Pulsgurt" - dort stehen nur Sitzungen mit Gurt (deshalb das alte Datum).',
@@ -6618,7 +6621,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   const bridgeSoft = (pos, ms) => { try { ms = Math.max(350, Math.round(ms)); const d = Math.abs(clampPos(Math.round(pos)) - state.motion.lastPos); if (d < 15) return bridge(pos, Math.min(ms, 300)); easedMove(pos, ms, 'sine'); return ms; } catch (e) { return ms; } };
   const moveLeft = () => Math.max(0, (state.motion.moveEndsAt || 0) - Date.now());   // wie lange die zuletzt geschickte Fahrt noch läuft
   const setPos = (p) => { state.motion.lastPos = clampPos(Math.round(p)); };          // Lage nach dem Generator (Umkehrpunkt) übernehmen
-  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
+  const passMove = (pos, ms) => { try { return sendMove(pos, ms, 1); } catch (e) { return ms; } };   // 4.44: FapTap-Brücke - Fahrten 1:1 durchreichen
+  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
 }
 
 try { const ef = document.getElementById('edgeFollow'); if (ef) ef.value = localStorage.getItem('companion_edgeFollow') || 'takt'; } catch (e) {}
@@ -6645,6 +6649,82 @@ const tempoFloor = { bpm: 0, len: 0, until: 0, logAt: 0 };
 function tempoFloorSet(bpm, len) { tempoFloor.bpm = bpm; tempoFloor.len = len; tempoFloor.until = Date.now() + 90000; }
 function tempoFloorClear() { tempoFloor.until = 0; }
 function tempoFloorActive() { return tempoFloor.until > Date.now() && tempoFloor.bpm > 0; }
+// ---------- 4.44: FapTap-Brücke über Intiface Central ----------
+// FapTap (im Browser) spricht mit Intiface Central (App auf demselben Android-Gerät). Diese App meldet sich bei
+// Intiface als „Websocket-Gerät" an (ws://127.0.0.1:54817, erste Nachricht {"identifier","address","version"}),
+// bekommt von dort TCode-Zeilen wie „L0500I1000" und reicht sie per WLAN an Gerät 1 weiter - mit deinen Grenzen
+// und deinem Tempolimit. In Intiface muss dafür einmal ein Websocket-Gerät mit Protokoll „TCode v0.3" und
+// demselben Namen angelegt sein.
+const ftb = { ws: null, on: false, status: 'aus', lastAt: 0, n: 0, timer: null, shownAt: 0, warnAt: 0 };
+function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
+function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
+function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
+function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) {} ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
+function ftbConnect() {
+  if (!ftb.on) return; clearTimeout(ftb.timer);
+  let ws;
+  try { ws = new WebSocket('ws://127.0.0.1:54817'); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
+  ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
+  ws.onopen = () => {
+    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName() + '-1', version: 0 })); } catch (e) {}
+    ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
+    logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
+  };
+  ws.onmessage = (ev) => { try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) {} };
+  ws.onclose = () => {
+    if (ftb.ws === ws) ftb.ws = null;
+    if (!ftb.on) return;
+    ftbSetStatus('Intiface nicht erreichbar - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver? Neuer Versuch …');
+    ftb.timer = setTimeout(ftbConnect, 4000);
+  };
+  ws.onerror = () => {};
+}
+function ftbHandle(txt) {
+  const lines = String(txt || '').split(/[\n\r]+/);
+  for (const ln of lines) {
+    const m = ln.trim().match(/^L0(\d{1,5})(?:I(\d{1,6}))?/i); if (!m) continue;   // nur die Längsachse - R0 & Co. kann das SSR1 nicht
+    const frac = parseInt(m[1], 10) / Math.pow(10, m[1].length);
+    const ms = m[2] ? Math.max(1, Math.min(20000, parseInt(m[2], 10))) : 60;
+    if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus('FapTap sendet - aber Gerät 1 ist nicht verbunden'); } continue; }
+    if (Date.now() - ftb.lastAt > 3000) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
+    ftb.lastAt = Date.now(); ftb.n++;
+    const L = device1.limits();
+    device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
+  }
+  if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(`FapTap steuert - ${ftb.n} Befehle angekommen`); }
+}
+function openFapTapBridge() {
+  let m = document.getElementById('ftbSheet');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'ftbSheet';
+    m.style.cssText = 'position:fixed; inset:0; z-index:3000; background:rgba(0,0,0,0.75); display:flex; align-items:flex-end; justify-content:center;';
+    m.innerHTML = `<div style="background:var(--bg-panel); border:1px solid var(--gold); border-radius:20px 20px 0 0; padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px); width:100%; max-width:560px; max-height:88vh; overflow:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:18px;">📺 FapTap auf deinem Gerät</b><button type="button" class="btn-secondary ftb-close" style="width:auto; height:36px; padding:0 12px;">✕</button></div>
+      <p class="hint" style="margin:10px 0;">FapTap schickt die Bewegungen an <b>Intiface Central</b>, diese App reicht sie per WLAN an dein Gerät 1 weiter - mit deinen Grenzen und deinem Tempolimit. Kein Kabel, kein Download.</p>
+      <div style="font-size:14px; line-height:1.55;"><b>Einmal einrichten:</b><br>
+        1. <b>Intiface Central</b> aus dem Play Store installieren und öffnen.<br>
+        2. Dort unter <b>Settings</b> den <b>Device Websocket Server</b> einschalten (Port 54817).<br>
+        3. Unter <b>Devices</b> → Websocket-Geräte ein Gerät hinzufügen: Protokoll <b>TCode v0.3</b>, Name <b class="ftb-name"></b>.<br>
+        4. In Intiface oben <b>Start Server</b> drücken.<br>
+        <b>Jedes Mal:</b> Gerät 1 hier verbinden → unten „Brücke an" → FapTap öffnen → dort oben rechts <b>Intiface</b> verbinden → Video starten. Diese App dabei offen lassen (z. B. geteilter Bildschirm).</div>
+      <label style="margin-top:12px;">Gerätename für Intiface</label>
+      <input type="text" class="ftb-nameIn" style="width:100%;">
+      <div class="ftb-status" style="margin:12px 0; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
+      <div style="display:flex; gap:8px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
+    </div>`;
+    document.body.appendChild(m);
+    m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; };
+    m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
+    m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-toggle').onclick = () => { if (ftb.on) ftbStop(); else ftbStart(); m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an'; };
+    m.querySelector('.ftb-open').onclick = () => { if (!ftb.on) { ftbStart(); m.querySelector('.ftb-toggle').textContent = 'Brücke aus'; } window.open('https://faptap.net', '_blank', 'noopener'); };
+  }
+  m.style.display = 'flex';
+  m.querySelector('.ftb-nameIn').value = ftbName(); m.querySelector('.ftb-name').textContent = ftbName();
+  m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
+  ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
+}
+setTimeout(() => { try { if (localStorage.getItem('companion_ftbOn') === '1') ftbStart(); } catch (e) {} }, 2500);
 // Damit Text und Gerät zusammenpassen: die Figur erfährt die Untergrenze vorab
 function tempoFloorHint() {
   if (!tempoFloorActive()) return '';
@@ -6671,6 +6751,7 @@ function tempoFloorReq(req) {
 [device1].forEach((dev) => {   // nur Gerät 1 - die Wünsche gelten dort
   const sm = dev.setMotion, rs = dev.runSequence;
   dev.setMotion = function (req) {
+    if (req && req.texture !== 'stop' && typeof ftb !== 'undefined' && Date.now() - ftb.lastAt < 3000) return;   // 4.44: FapTap steuert gerade
     if (req && req.texture === 'stop') tempoFloorClear();
     return sm.call(this, tempoFloorReq(req));
   };
@@ -26117,6 +26198,7 @@ const GAME_INFO = {
   hoerspiel: { icon: '🎧', title: 'Hörspiel', go: () => openHoerspielPicker() },
   salon: { icon: '🌙', title: 'Abendbegleitung', go: () => { const hf = hostFigure(); if (hf) startHostEvening(hf); } },
   roulette: { icon: '📹', title: 'Zufallsbegegnung', go: () => openRoulette() },
+  faptap: { icon: '📺', title: 'FapTap', go: () => openFapTapBridge() },
   speed: { icon: '⏱', title: 'Speed-Dating', go: () => openSpeedDating() },
   swipe: { icon: '💘', title: 'Durchswipen', go: () => openSwipe() },
   hercall: { icon: '👑', title: 'Sie entscheidet', go: () => pickGame('hercall') },
