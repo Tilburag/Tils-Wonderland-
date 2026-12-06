@@ -1374,9 +1374,9 @@
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
         <input type="checkbox" id="liveVoiceMotion" style="width:auto;">
-        <span style="font-size:13.5px; color:var(--text);">Stimme folgt der Bewegung</span>
+        <span style="font-size:13.5px; color:var(--text);">Stimme passt sich an (Bewegung, Puls, deine Stimme)</span>
       </label>
-      <p class="hint">Bei ruhiger Bewegung spricht die Figur gelassener, bei hohem Tempo schneller und atemloser.</p>
+      <p class="hint">Bei ruhiger Bewegung spricht die Figur gelassener, bei hohem Tempo schneller und atemloser. Dazu hört sie auf dich: Steigt dein Puls (Pulsgurt) oder hört das Mikrofon dich schwerer atmen, wird sie drängender. Sprichst du schnell und drängend („komm schon", „jetzt"), zieht sie mit; sagst du „leise", „sanft" oder „langsam", wird sie weich und leiser.</p>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
         <input type="checkbox" id="liveFillers" style="width:auto;">
@@ -1395,7 +1395,7 @@
       </details>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
-        <input type="checkbox" id="liveBreath" style="width:auto;">
+        <input type="checkbox" id="liveBeatBreath" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">Atmen und Stöhnen im Takt</span>
       </label>
       <p class="hint">Bei schneller Bewegung atmen, keuchen und stöhnen die Figuren im Rhythmus der Hübe - in den Momenten, in denen gerade niemand spricht. Nur mit ElevenLabs.</p>
@@ -2696,6 +2696,7 @@ const els = {
   smoothMotion: document.getElementById('smoothMotion'),
   liveFillers: document.getElementById('liveFillers'),
   liveBreath: document.getElementById('liveBreath'),
+  liveBeatBreath: document.getElementById('liveBeatBreath'),
   liveVibrate: document.getElementById('liveVibrate'),
   fillerPreview: document.getElementById('fillerPreview'),
   fillerPreviewList: document.getElementById('fillerPreviewList'),
@@ -3709,8 +3710,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.59';
+const APP_VERSION = '4.60';
 const CHANGELOG = [
+  { v: '4.60', date: '2026-12-06', items: [
+    '🎙 Die Stimme hört auf dich: Neben dem Gerät zählen jetzt auch dein Puls (Pulsgurt), dein Atmen und Stöhnen (Mikrofon) und wie du sprichst. Redest du schnell und drängend („komm schon", „jetzt", „ja ja ja"), wird sie drängender; sagst du „leise", „sanft" oder „langsam", spricht sie eine Minute lang weich, gehaucht und etwas langsamer. Was sich ändert, steht im Protokoll.',
+    '✋ Ins Wort fallen: Bei „warte" oder „Moment" hält sie sofort an und antwortet mit einem leisen „Hm?" von ihrem Platz aus. Redest du, während sie spricht, wartet die App kürzer auf dein Satzende - die Antwort kommt schneller.',
+    '🌬 Einatmen vor dem Sprechen: Ab und zu holt die Figur hörbar kurz Luft, bevor sie anfängt - öfter, wenn eine andere Figur übernimmt; bei hoher Erregung zittriger. Nur mit den neueren ElevenLabs-Stimmen (v3).',
+    '🎧 Raumklang: Wer weiter weg steht („geht ans Fenster", wer gerade nicht das Gerät führt), klingt jetzt etwas dumpfer und halliger - die Entfernung ist besser zu hören.',
+    '🐞 „Atmen und Stöhnen im Takt" ließ sich nie einschalten (zwei Schalter hatten dieselbe Kennung), und „Atmen in der Stille" ging über den falschen Weg nicht aus. Beide Schalter sind jetzt getrennt.',
+  ] },
   { v: '4.59', date: '2026-12-06', items: [
     '↩ Sylvaras 3D-Modell von Claude ist wieder raus: Die 3D-Ansicht läuft wie vor 4.58. Falls es schon geladen war, wird es entfernt und Sylvara bekommt wieder ihre bisherige Darstellung.',
   ] },
@@ -8044,6 +8052,7 @@ function interimBarge(text) {
   if (hardBargeWords(t)) {
     logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie hält sofort an: ' + t });
     interruptPlayback();
+    bargeAcknowledge(t);
     return;
   }
   if (voiceDuck.on) return;
@@ -8083,6 +8092,27 @@ async function softHandover(maxWaitMs) {
   await new Promise(r => setTimeout(r, 400));
   return 'ausgeblendet';
 }
+// 4.60: „Warte" / „Moment" - sie hält sofort an und zeigt mit einem kurzen „Hm?" von ihrem Platz aus, dass sie zuhört.
+// Nur schon gespeicherte Laute (spielt sofort); fehlt er noch, wird er fürs nächste Mal geholt. Bei „Stopp"/„Pause" bleibt es still.
+const BARGE_SET = ['[softly, attentive] Hm?', '[curious, quiet] Hm?…', '[stops, softly] Mhm?'];
+const bargeAck = { at: 0 };
+async function bargeAcknowledge(t) {
+  try {
+    if (!/(^|[^\p{L}])(warte|wart mal|moment)($|[^\p{L}])/iu.test(String(t || ''))) return;
+    if (Date.now() - bargeAck.at < 4000 || isMuted || !fillersEnabled()) return;
+    if ((localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
+    const who = window.__lastVoiceRole; const fv = who && who !== 'narrator' ? fillerVoice(who) : null; if (!fv) return;
+    bargeAck.at = Date.now();
+    const list = BARGE_SET.slice().sort(() => Math.random() - 0.5);
+    let url = null;
+    for (const x of list) { url = await fillerUrl(fv.voiceId, fv.modelId, x, false).catch(() => null); if (url) break; }
+    if (!url) { fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => {}); return; }
+    const a = new Audio(url); a.volume = 0.8;
+    routeAudio(a, 'filler', who, '');
+    a.play().catch(() => {});
+    logEvent('msg', { role: 'system', text: `${String(who).split(' ')[0]} hält an und hört zu („Hm?").` });
+  } catch (e) {}
+}
 function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(String(t || '')); }
 // Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
 function voiceDuck(on) {
@@ -8094,6 +8124,7 @@ function voiceDuck(on) {
   voiceDuck.on = !!on;
 }
 function collectSpoken(text, conf) {
+  if (!speechBuffer.length) collectSpoken.firstAt = mic.speechAt && Date.now() - mic.speechAt < 20000 ? mic.speechAt : Date.now();
   if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
   if (!hasRealWord(text)) {
     mic.ignored.filler++;
@@ -8113,23 +8144,27 @@ function collectSpoken(text, conf) {
   if (last && norm(text).startsWith(norm(last))) speechBuffer[speechBuffer.length - 1] = text; // längere Fassung desselben
   else if (last && norm(last).startsWith(norm(text))) { /* kürzere Wiederholung - verwerfen */ }
   else speechBuffer.push(text);
+  collectSpoken.lastAt = Date.now();
   logEvent('msg', { role: 'system', text: 'Erkannt (Teil' + (conf > 0 ? ', sicher ' + Math.round(conf * 100) + ' %' : '') + '): ' + text });
   // Mit Kopfhörern darf ich dazwischenreden - aber erst ab zwei echten Wörtern oder einem klaren „stopp/warte"; ein einzelnes
   // aufgeschnapptes Wort (Atmen, „ja", Geräusch) schnitt ihr sonst ständig das Wort ab.
   // 4.29: Ab drei Wörtern wurde sie hier sofort abgeschnitten - dadurch entstand die lange Pause bis zur neuen Antwort.
   // Jetzt nur noch bei „stopp/warte/halt/moment"; sonst redet sie weiter, bis die neue Antwort steht (weiche Übergabe).
-  if (callVoiceBusy() && bargeAllowed() && hardBargeWords(text)) interruptPlayback();
+  if (callVoiceBusy() && bargeAllowed() && hardBargeWords(text)) { interruptPlayback(); bargeAcknowledge(text); }
   else if (callVoiceBusy() && !bargeAllowed()) { speechBuffer = []; mic.ignored.whileSpeaking++; logEvent('msg', { role: 'system', text: 'Erkannt, während sie sprach - ignoriert (abwechselnd sprechen): ' + text }); return; }
   clearTimeout(speechTimer);
   // 4.36: Endet das Erkannte mit einem Satzzeichen (die Erkennung hält den Satz für fertig), kürzer warten;
   // bei „…" oder ohne Satzende die volle Sprechpause - sonst würde ein Satz mittendrin abgeschickt.
   const done = /[.!?]["“”»«)]*\s*$/.test(text) && !/(\.\.\.|…)\s*$/.test(text);
-  speechTimer = setTimeout(flushSpoken, done ? Math.max(600, speechGapMs() - 500) : speechGapMs());
+  // 4.60: Sprichst du, während sie redet, wartet die App kürzer auf dein Satzende - die Antwort kommt schneller
+  const busyCut = callVoiceBusy() && bargeAllowed() ? 300 : 0;
+  speechTimer = setTimeout(flushSpoken, Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut));
 }
 function flushSpoken() {
   speechTimer = null;
   const full = speechBuffer.join(' ').replace(/\s+/g, ' ').trim();
   speechBuffer = [];
+  try { noteUserSpeech(full, (collectSpoken.lastAt || Date.now()) - (collectSpoken.firstAt || Date.now())); } catch (e) {}
   if (full && callActive) handleSpokenTurn(full);
 }
 
@@ -8757,11 +8792,58 @@ function dynamicVoiceSettings(base, modelId, level) {
   s.style = Math.max(0, Math.min(1, (base.style || 0) + d.style));
   if (s.style > 0) s.use_speaker_boost = true;
   s.speed = d.speed;
+  if (voiceSoftNow()) { s.speed = Math.min(s.speed, 0.9); s.stability = Math.min(0.9, s.stability + 0.1); s.style = Math.max(0, s.style - 0.1); }
   return s;
 }
 // v3 versteht Regieanweisungen - bei hoher Intensität wird der Abschnitt atemlos.
 function dynamicPrefix(modelId, level) {
-  return isV3(modelId) && level === 2 && !voiceDynamicsBroken ? '[breathless] ' : '';
+  if (!isV3(modelId) || voiceDynamicsBroken || level === null || level === undefined) return '';
+  if (voiceSoftNow()) return '[softly, breathy] ';
+  return level === 2 ? '[breathless] ' : '';
+}
+// 4.60: Die Stimme hört auf dich - nicht nur aufs Gerät. Puls (Pulsgurt), deine Körpergeräusche (Mikrofon) und wie du
+// gerade sprichst (schnell und drängend - oder leise, sanft, langsam) schieben die Stufe hoch oder runter.
+const userVoice = { at: 0, wps: 0, urgent: 0, soft: 0 };
+const SOFT_WISH_RE = /(^|[^\p{L}])(leise|leiser|flüster\w*|sanft|sanfter|zärtlich\w*|ganz ruhig|ruhiger|ganz langsam|langsamer|sachte|behutsam|gemütlich|entspannt)($|[^\p{L}])/iu;
+const URGENT_RE = /(^|[^\p{L}])(schneller|härter|fester|jetzt|sofort|komm schon|gib (mir )?mehr|bitte bitte|nicht aufhören|hör nicht auf|ich komme|gleich komm\w*|mach schon|los)($|[^\p{L}])/iu;
+function noteUserSpeech(text, spokenMs) {
+  const t = String(text || ''); const words = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length) return;
+  const wps = spokenMs > 400 && spokenMs < 20000 ? words.length / (spokenMs / 1000) : 0;
+  let urgent = 0, soft = 0;
+  if (SOFT_WISH_RE.test(t) && !/nicht (so )?(leise|langsam|sanft)/i.test(t)) soft = 1;
+  if (URGENT_RE.test(t) || /!/.test(t) || /(^|\s)(\p{L}+)[ ,.!]+\2[ ,.!]+\2(\s|$|[.!,])/iu.test(t)) urgent = 1;   // auch „ja ja ja"
+  if (wps >= 3.3 && words.length >= 3) urgent = 1;
+  if (wps > 0 && wps < 1.5 && words.length >= 3 && !urgent) soft = Math.max(soft, 0.5);
+  if (soft >= 1) urgent = 0;
+  Object.assign(userVoice, { at: Date.now(), wps, urgent, soft });
+}
+function voiceSoftNow() { return Date.now() - userVoice.at < 60000 && userVoice.soft >= 1; }
+// Puls und Körpergeräusche (0-100) - null, wenn nichts misst
+function bodyHeat() {
+  let h = null, s = null;
+  try { h = hrScore(); } catch (e) {}
+  try { if (micSense.analyser && Date.now() - micSense.startedAt > 45000) s = micSense.score; } catch (e) {}
+  if (h == null && s == null) return null;
+  return Math.max(h == null ? 0 : h, s == null ? 0 : s);
+}
+// Stufe aus dem Gerät → angepasste Stufe (null = Einstellung aus, bleibt aus)
+const voiceMood = { last: '', loggedAt: 0 };
+function voiceAdjust(lv) {
+  if (lv === null || lv === undefined) return lv;
+  let out = lv; const why = [];
+  try { if (introPhase(sceneStep)) return lv; } catch (e) {}
+  const heat = bodyHeat();
+  if (heat != null) { const b = heat >= 75 ? 2 : heat >= 45 ? 1 : 0; if (b > out) { out = b; why.push('Puls/Atem ' + Math.round(heat)); } }
+  const fresh = Date.now() - userVoice.at < 45000;
+  if (fresh && userVoice.urgent && out < 2) { out += 1; why.push('du klingst drängend'); }
+  if (voiceSoftNow() && out > 0) { out -= 1; why.push('du willst es sanft'); }
+  const tag = out + '|' + why.join(',');
+  if (out !== lv && tag !== voiceMood.last && Date.now() - voiceMood.loggedAt > 8000) {
+    voiceMood.last = tag; voiceMood.loggedAt = Date.now();
+    try { logEvent('msg', { role: 'system', text: `Stimme passt sich an: Stufe ${lv} → ${out} (${why.join(', ')})` }); } catch (e) {}
+  }
+  return out;
 }
 
 // ---------- Laute in der Wartezeit ----------
@@ -8859,14 +8941,14 @@ const BREATH_SETS = [
 // Wie erregt die Szene ist: Nähe-Regler und Gerätetempo; in den ersten Antworten höchstens Stufe 1
 function breathLevel() {
   const ml = currentMotionLevel() || 0;
-  const heat = Math.max(typeof arousal === 'number' ? arousal : 0, ml >= 2 ? 60 : ml >= 1 ? 35 : 0);
+  const heat = Math.max(typeof arousal === 'number' ? arousal : 0, ml >= 2 ? 60 : ml >= 1 ? 35 : 0, bodyHeat() || 0);
   let lv = heat < 30 ? 0 : heat < 55 ? 1 : heat < 80 ? 2 : 3;
   if (replyCount() < 4) lv = Math.min(lv, 1);
   return lv;
 }
 const BREATH_GAP = [[3500, 6000], [2500, 4500], [1500, 3000], [800, 2000]];
 const breath = { a: null, until: 0, quietSince: 0, busy: false, who: '' };
-function breathOn() { return localStorage.getItem('companion_breath') !== '0'; }
+function breathOn() { const v = localStorage.getItem('companion_breath'); return v !== '0' && v !== 'false'; }
 function breathWho() {
   const cast = aiCharacters().filter(c => !c.isNarrator); if (!cast.length) return '';
   const lead = leadVoice(); if (lead) return lead;
@@ -8904,6 +8986,33 @@ async function breathTick() {
   } catch (e) { breath.busy = false; }
 }
 setInterval(breathTick, 250);
+// 4.60: Einatmen vor dem Sprechen - ab und zu holt die Figur hörbar kurz Luft, bevor sie anfängt (häufiger beim
+// Sprecherwechsel). Nur gespeicherte Laute, damit nichts wartet; nur v3-Stimmen (die älteren lesen „hh" sonst vor).
+const BREATH_IN = [
+  ['[a soft quick inhale through the mouth before speaking] hh…', '[takes a small gentle breath] hhh…'],
+  ['[a quick aroused inhale before speaking, soft and airy] hah…', '[a short shaky breath in, breathy] hhh…'],
+];
+async function preBreath(piece, prevPiece, generation) {
+  try {
+    if (!piece || piece.role === 'narrator' || piece.silent || !fillersEnabled() || isMuted) return;
+    if ((localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
+    if (introPhase(sceneStep) || String(stripAudioTags(piece.text || '')).length < 25) return;
+    const change = !prevPiece || prevPiece.role !== piece.role;
+    if (Math.random() > (change ? 0.35 : 0.12)) return;
+    const fv = fillerVoice(piece.role); if (!fv || !isV3(fv.modelId)) return;
+    const lv = (currentMotionLevel() || 0) >= 2 || (bodyHeat() || 0) >= 60 ? 1 : 0;
+    const list = BREATH_IN[lv].slice().sort(() => Math.random() - 0.5);
+    let url = null;
+    for (const t of list) { url = await fillerUrl(fv.voiceId, fv.modelId, t, false).catch(() => null); if (url) break; }
+    if (!url) { fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => {}); return; }
+    if (playbackGeneration !== generation) return;
+    const a = new Audio(url); a.volume = 0.55;
+    routeAudio(a, 'filler', piece.role, piece.whisper ? '[whispers]' : '');
+    try { (a.__gains || []).forEach(([node, v]) => { node.gain.value = v * 0.6; }); } catch (e) {}
+    a.play().catch(() => {});
+    await new Promise(r => setTimeout(r, 420));   // der Satz setzt am Ende des Atemzugs ein
+  } catch (e) {}
+}
 // 4.14: Zwischenreaktion - während eine Figur spricht, reagiert ab und zu eine andere leise von ihrem Platz aus
 // („mhm", Kichern, ein Seufzer, passend zu dem, was gerade passiert). Höchstens alle 25 s, nur mit ElevenLabs.
 const backch = { at: 0 };
@@ -9028,6 +9137,7 @@ async function prewarmFillers() {
         if (!fillersEnabled()) return;
         try { await fillerUrl(fv.voiceId, fv.modelId, t, true); } catch (e) {}
       }
+      for (const t of BARGE_SET.concat(isV3(fv.modelId) ? BREATH_IN.flat() : [])) { if (!fillersEnabled()) return; try { await fillerUrl(fv.voiceId, fv.modelId, t, true); } catch (e) {} }
       if (typeof breathEnabled === 'function' && breathEnabled()) {
         for (const t of BREATH_SET) { try { await fillerUrl(fv.voiceId, fv.modelId, t, true); } catch (e) {} }
       }
@@ -9246,7 +9356,7 @@ function fetchElevenAudio(text, role, ctx) {
     return {
       text: prefix + text,
       settings: dynamicVoiceSettings(baseSettings, modelId, level),
-      key: audioKey(voiceId, modelId, prefix + text) + (level !== null && !voiceDynamicsBroken ? '|L' + level : ''),
+      key: audioKey(voiceId, modelId, prefix + text) + (level !== null && !voiceDynamicsBroken ? '|L' + level + (voiceSoftNow() ? 'S' : '') : ''),
     };
   };
 
@@ -9621,7 +9731,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
       prefix,
       text: prefix + text,
       settings: dynamicVoiceSettings(voiceSettings, modelId, level),
-      key: audioKey(voiceId, modelId, prefix + text) + '|ts' + (level !== null && !voiceDynamicsBroken ? '|L' + level : ''),
+      key: audioKey(voiceId, modelId, prefix + text) + '|ts' + (level !== null && !voiceDynamicsBroken ? '|L' + level + (voiceSoftNow() ? 'S' : '') : ''),
     };
   };
   return (async () => {
@@ -9676,7 +9786,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
 // und lässt auf Wunsch das Handy mitpulsen.
 const BREATH_SET = ['[breathing heavily] Hah.', '[panting] Hah…', '[moans] Ah.', '[moans softly] Mmh.', '[gasps] Ah!', '[panting] Hah, hah.'];
 const BREATH_MIN_BPM = 90;
-function breathEnabled() { return localStorage.getItem('companion_breath') === 'true'; }
+function breathEnabled() { return localStorage.getItem('companion_beatBreath') === 'true'; }
 function vibrateEnabled() { return localStorage.getItem('companion_vibrate') === 'true' && typeof navigator.vibrate === 'function'; }
 const beat = { next: 0, busy: false, count: 0, audio: null };
 function currentBeat() {
@@ -9936,11 +10046,15 @@ function routeAudio(el, kind, role, text) {
     send.gain.value = wet;
     el.__gains = [[dry, g], [send, wet]];   // 4.02: zum Leiserdrehen beim Dazwischenreden (voiceDuck)
     let warm = null;
-    if (prox === 'close' || P.st === 'oben' || P.st === 'unten') {
+    // 4.60: Wer weiter weg steht, klingt etwas dumpfer und halliger - die Luft schluckt die Höhen
+    const far = voice && prox !== 'close' && P.d >= 1.5 && P.st !== 'unten' && P.st !== 'oben';
+    if (far) { g *= 0.92; send.gain.value = wet = Math.min(1.6, wet * 1.2); dry.gain.value = g; el.__gains = [[dry, g], [send, wet]]; }
+    if (prox === 'close' || P.st === 'oben' || P.st === 'unten' || far) {
       // Nahbesprechung: wärmerer Bass; von oben etwas heller, von unten etwas dumpfer - hilft dem Ohr bei der Höhe
       warm = ctx.createBiquadFilter();
       if (prox === 'close') { warm.type = 'lowshelf'; warm.frequency.value = 220; warm.gain.value = 4; }
       else if (P.st === 'oben') { warm.type = 'highshelf'; warm.frequency.value = 5000; warm.gain.value = 3; }
+      else if (far) { warm.type = 'lowpass'; warm.frequency.value = P.d >= 2.2 ? 3800 : 5200; warm.Q.value = 0.4; }
       else { warm.type = 'lowpass'; warm.frequency.value = 5200; warm.Q.value = 0.5; }
       src.connect(warm); warm.connect(pan);
     } else {
@@ -10061,7 +10175,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
 // Grundfassung: ElevenLabs bzw. Browserstimme. Aufgerufen wird prepareSpeech (weiter unten), das hier nur nutzt.
 function prepareSpeechBase(text, role, timed, ctx) {
   try { noteSpokenText(text); } catch (e) {}
-  const level = ctx && ctx.level !== undefined ? ctx.level : currentMotionLevel();
+  const level = voiceAdjust(ctx && ctx.level !== undefined ? ctx.level : currentMotionLevel());
   ctx = Object.assign({}, ctx || {}, { level });
   const estimate = () => makeTimeline(text, estimateSpeechMs(text, role), null);
   const browser = (onStart) => {
@@ -17678,7 +17792,7 @@ function applyPackageSettings(block, report) {
     } else {
       const toggles = {
         'geräuschkulisse': ['companion_ambience', els.liveAmbience], 'geräusche zur handlung': ['companion_sfx', els.liveSfx],
-        'raumklang': ['companion_spatial', els.liveSpatial], 'atmen im takt': ['companion_breath', els.liveBreath],
+        'raumklang': ['companion_spatial', els.liveSpatial], 'atmen im takt': ['companion_beatBreath', els.liveBeatBreath],
         'füll-laute': ['companion_fillers', els.liveFillers], 'musik an': ['companion_music', els.liveMusic],
         'vibration': ['companion_vibrate', els.liveVibrate], 'bilder': ['companion_storyImages', els.storyImages],
       };
@@ -20505,6 +20619,7 @@ async function askEnsemble(userText, options) {
       const firstOne = i === 0 && !early.started;
       let fillWait = 0, ttsT0 = Date.now();
       if (firstOne) { fillWait = await settleFillers(); wishOnReplyStart(); }
+      else await preBreath(piece, pieces[i - 1], generation);
       await current.play((timeline) => {
         window.__speechTick = Date.now();
         if (firstOne) window.__replyVoiceAt = Date.now();
@@ -25027,8 +25142,9 @@ function renderFillerPreview() {
   });
 }
 els.fillerPreview.addEventListener('toggle', () => { if (els.fillerPreview.open) renderFillerPreview(); });
-els.liveBreath.checked = breathEnabled();
-els.liveBreath.onchange = () => { safeSet('companion_breath', els.liveBreath.checked ? 'true' : 'false'); if (els.liveBreath.checked) prewarmFillers(); };
+// 4.60: Beide Atem-Schalter hatten dieselbe Kennung - „Atmen im Takt" ließ sich nie einschalten, und „Atmen in der Stille" ging nicht aus
+els.liveBeatBreath.checked = breathEnabled();
+els.liveBeatBreath.onchange = () => { safeSet('companion_beatBreath', els.liveBeatBreath.checked ? 'true' : 'false'); if (els.liveBeatBreath.checked) prewarmFillers(); };
 els.liveVibrate.checked = localStorage.getItem('companion_vibrate') === 'true';
 els.liveVibrate.onchange = () => {
   safeSet('companion_vibrate', els.liveVibrate.checked ? 'true' : 'false');
