@@ -1969,7 +1969,7 @@
         </div>
       </details>
       <div id="figureList"></div>
-      <div class="btn-row"><button class="btn-secondary" id="exportFiguresBtn" type="button">📤 Figuren exportieren (für Claude)</button></div>
+      <div class="btn-row"><button class="btn-secondary" id="exportFiguresBtn" type="button">📄 Figuren als Datei speichern (für Claude)</button></div>
       <div class="btn-row">
         <button class="btn-secondary" id="newFigureBtn">＋ Leere Figur</button>
       </div>
@@ -3708,8 +3708,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.54';
+const APP_VERSION = '4.55';
 const CHANGELOG = [
+  { v: '4.55', date: '2026-12-06', items: [
+    '📄 Der Figuren-Export speichert jetzt eine Datei (figuren-DATUM.txt unter Downloads) statt zu kopieren - beim Einfügen in den Chat wurde der lange Text abgeschnitten, die Datei kommt vollständig an. Einfach bei Claude als Datei anhängen. Das Alter steht jetzt auch bei „wirkt wie 25" mit drin.',
+  ] },
   { v: '4.54', date: '2026-12-06', items: [
     '🌬️ Neues Spiel „Atem führen" (Spielen → Mit Gerät): Das Gerät atmet mit dir - hoch beim Einatmen, runter beim Ausatmen, als weiche Kurve, und ein Kreis auf dem Bildschirm atmet im selben Takt. Es hört deinen Atem übers Mikrofon (sonst über den Pulsgurt) und folgt ihm erst.',
     'Dann führt es dich: „Ruhiger" verlangsamt in kleinen Schritten bis auf 6 Atemzüge pro Minute - gut zum Hinauszögern. „Steigern" zieht bis 30 an. „Folgen" bleibt einfach bei deinem Atem. Es läuft nie weit vor deinem echten Atem her.',
@@ -17345,7 +17348,7 @@ function renderMagicChips() {
 // Ohne Bilder, ohne Gedächtnis-Inhalte aus Gesprächen.
 function buildFigureExport() {
   const L = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser);
-  const age = v => ((String(v.appearance || '').match(/(\d{2})\s*Jahre/) || [])[1] || '');
+  const age = v => { const a = String(v.appearance || ''); const m = a.match(/wirkt wie\s*(\d{2}(?:\s*-\s*\d{2})?)/i) || a.match(/(\d{2})\s*Jahre/); return m ? m[1].replace(/\s+/g, '') : ''; };
   const one = (v) => {
     const out = [`### ${v.name}${v.isNarrator ? ' (Erzähler)' : ''}`];
     const add = (k, x) => { x = String(x == null ? '' : x).trim(); if (x) out.push(`${k}: ${x}`); };
@@ -17367,10 +17370,18 @@ function buildFigureExport() {
   };
   return [`# Figuren-Export (Notizen ${APP_VERSION}, ${new Date().toLocaleString('de-DE')}) - ${L.length} Figuren`, ''].concat(L.map(one).join('\n\n')).join('\n');
 }
-{ const eb = document.getElementById('exportFiguresBtn'); if (eb) eb.onclick = async () => {
+// 4.55: Als Datei herunterladen - beim Einfügen in den Chat wurde der lange Text abgeschnitten. Die Datei kommt vollständig an.
+{ const eb = document.getElementById('exportFiguresBtn'); if (eb) eb.onclick = () => {
   const text = buildFigureExport();
-  try { await navigator.clipboard.writeText(text); showToast(`Figuren kopiert (${Math.round(text.length / 1024)} KB) - einfach bei Claude einfügen`); }
-  catch (e) { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'width:100%; min-height:200px;'; eb.parentNode.after(a); a.select(); showToast('Kopieren ging nicht - Text ist unten markiert', true); }
+  const name = `figuren-${new Date().toISOString().slice(0, 10)}.txt`;
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    showToast(`📄 ${name} gespeichert (${Math.round(text.length / 1024)} KB, ${figureArchive.length} Figuren) - liegt unter Downloads, einfach bei Claude als Datei anhängen`);
+  } catch (e) {
+    try { navigator.clipboard.writeText(text); showToast('Herunterladen ging nicht - stattdessen kopiert', true); } catch (er) {}
+  }
 }; }
 // ---------- Figuren aus einem Textblock übernehmen ----------
 // Format (Feldnamen wie im Editor, Reihenfolge egal, mehrzeilige Werte erlaubt):
