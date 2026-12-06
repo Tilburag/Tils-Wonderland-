@@ -3709,8 +3709,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.56';
+const APP_VERSION = '4.57';
 const CHANGELOG = [
+  { v: '4.57', date: '2026-12-06', items: [
+    '✨ Figuren überarbeiten: Jede Figur wird sofort gespeichert, sobald sie ihr ✓ hat. Am Ende wird der Knopf zu „Fertig ✓ - Schließen" und schließt das Fenster mit einem Tipp. Neu geprüft wird beim nächsten Öffnen.',
+  ] },
   { v: '4.56', date: '2026-12-06', items: [
     '✨ Neuer Knopf „Figuren überarbeiten" (Figuren → Werkzeuge für alle Figuren): prüft alle Figuren nach neun Regeln - eigener Name, in den Notizen nur der eigene Name, kein doppeltes Aussehen in den Notizen, kurze Notizen, unverwechselbar, richtige Art (z. B. Fae statt Mensch), Charakterkern, eigene Stimme, lebendiges Markenzeichen am Gerät. Er zeigt erst, was bei welcher Figur nicht passt; überarbeitet wird nur, was du abhakst. Wesen und Vorlieben bleiben.',
     'Dieselben neun Regeln gelten ab jetzt für jede neu erzeugte Figur - sie kennt die vorhandenen Figuren und hebt sich von ihnen ab. Markenzeichen am Gerät bestehen nicht mehr nur aus Fahren und Halten.',
@@ -17442,7 +17445,8 @@ function openReviseFigures() {
       go.textContent = `Überarbeite ${++n}/${picks.length} …`;
       try { const r = await rvFix(list[i]); res.textContent = r && r.done.length ? '✓ ' + r.done.join(', ') : '– unverändert'; } catch (e) { res.textContent = '✗ ' + e.message; }
     }
-    go.textContent = 'Fertig ✓'; renderFigureList();
+    // 4.57: jede Figur ist schon nach ihrem ✓ gespeichert - der Knopf schließt jetzt nur noch
+    go.textContent = 'Fertig ✓ - Schließen'; go.disabled = false; go.onclick = () => closeSheet('rvSheet'); renderFigureList();
     logEvent('msg', { role: 'system', text: `✨ Figuren überarbeiten: ${picks.length} Figuren bearbeitet` });
   };
   openSheet('rvSheet');
