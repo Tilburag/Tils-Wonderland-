@@ -1968,6 +1968,7 @@
         </div>
       </details>
       <div id="figureList"></div>
+      <div class="btn-row"><button class="btn-secondary" id="exportFiguresBtn" type="button">📤 Figuren exportieren (für Claude)</button></div>
       <div class="btn-row">
         <button class="btn-secondary" id="newFigureBtn">＋ Leere Figur</button>
       </div>
@@ -1983,6 +1984,8 @@
       <div class="btn-row">
         <button class="btn-primary" id="genFigureBtn">✨ Figur erzeugen</button>
       </div>
+      <div class="btn-row"><button class="btn-secondary" id="magicFigureBtn" type="button">🔮 Magisches Wesen</button></div>
+      <div id="magicChips" style="display:none; flex-wrap:wrap; gap:6px; margin:6px 0 4px;"></div>
       <p class="hint" id="genFigureInfo">Eigenschaften, Geschlecht, Beschreibung und eine passende Stimme werden automatisch gewählt. Danach kannst du alles ändern.</p>
 
       <label for="figureImport" style="margin-top:14px;">Fertiges Paket einfügen (Figuren, Szene, Geschichte)</label>
@@ -3704,8 +3707,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.49';
+const APP_VERSION = '4.50';
 const CHANGELOG = [
+  { v: '4.50', date: '2026-12-06', items: [
+    '🔮 Magische Wesen: Bei den Figuren gibt es den Knopf „🔮 Magisches Wesen" - ein Tipp auf z. B. Nebelnymphe, Sternenwesen, Seegeist, Waldfaunin, Traumweberin, Schattenwesen, Glutsalamanderin, Kristallsängerin, Mondmotte, Gestaltwandlerin oder „🎲 Überrasch mich", und die Figur entsteht samt Stimme, Markenzeichen und Bildern von selbst. Ihr Markenzeichen am Gerät nutzt die neuen übernatürlichen Bewegungen (Welle auf der Welle).',
+    '📤 Figuren exportieren: Unter der Figurenliste kopiert ein Knopf alle Figuren mit Name, Stimme, Aussehen, Notizen, Beispielzeilen, Markenzeichen (auch am Gerät) und dem, was sie selbst gelernt haben - zum Einfügen bei Claude.',
+    'Die lange Figurenübersicht steht dafür nicht mehr im Protokoll.',
+  ] },
   { v: '4.49', date: '2026-12-06', items: [
     '🌊 Übernatürliche Bewegungen - „eine Welle auf der Welle": Der Hub läuft weich über die Strecke, und darauf rollen zusätzlich kleine, schnellere Wellen mit, bei jedem Hub an einer anderen Stelle. So etwas kann keine Hand - genau da liegt die Stärke des Geräts.',
     'Sechs neue Muster, die alle Figuren einsetzen können: wellenhub (kleine Wellen auf dem Hub), huebchen (kleine Gegenhübe mitten im Hub), wellen_hoch und wellen_runter (Wellen nur auf dem Weg nach oben bzw. unten), schwebung (zwei Wellen überlagern sich, die Hübe schwellen an und ab) und uebernatuerlich (wechselt durch alle). Die Figuren greifen besonders bei Magischem, Fremdem oder „mehreren Zungen" dazu - und wenn sie frei wählen.',
@@ -5228,8 +5236,7 @@ function buildSessionExport() {
     `Anruf/Mikrofon: ${micStateLine()}`,
     `Mikrofon-Zähler (diese Sitzung): ${micStatsLine()}`,
     `Figuren: ${characters.map(c => c.name + (c.isUser ? ' [ich]' : '')).join(', ')}`,
-    // 4.40: grobe Übersicht aller Figuren mit ihren Stimmen - damit neue Figuren gut unterscheidbar klingen
-    (() => { try { const L = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser); if (!L.length) return 'Alle Figuren & Stimmen: keine'; const age = v => ((String(v.appearance || '').match(/(\d{2})\s*Jahre/) || [])[1] || ''); return `Alle Figuren & Stimmen (${L.length}): ` + L.map(v => `${v.name} (${v.isNarrator ? 'Erzähler' : ({ weiblich: 'w', maennlich: 'm' }[v.gender] || v.gender || '?')}${age(v) ? ', ' + age(v) : ''}) - ${voiceLabel(v)}`).join(' · '); } catch (e) { return ''; } })(),
+    // 4.50: Die Übersicht aller Figuren steht nicht mehr im Protokoll (zu lang) - dafür gibt es bei den Figuren „📤 Figuren exportieren"
     deviceInfo(1),
     deviceInfo(2),
     '',
@@ -17183,6 +17190,64 @@ els.genFigureBtn.onclick = async () => {
   els.genFigureBtn.disabled = false;
   els.genFigureBtn.textContent = figureFilterMe ? '✨ Ich erzeugen' : '✨ Figur erzeugen';
 };
+// ---------- 4.50: Magische Wesen ----------
+// Ein Tipp genügt: die Idee wird eingetragen und die Figur sofort erzeugt (Stimme, Markenzeichen, Bilder macht die App selbst).
+// Alle Wesen sind erwachsen; ihre Berührungen dürfen übernatürlich sein - dafür gibt es die Wellen-auf-der-Welle-Muster.
+const MAGIC_TAIL = ' Sie ist ein erwachsenes Wesen und wirkt wie mindestens 25. Ihre Berührungen fühlen sich übernatürlich an - Dinge, die keine Hand kann: Wellen, die auf Wellen rollen, Bewegungen an mehreren Stellen zugleich. Ihr Markenzeichen soll genau das spürbar machen.';
+const MAGIC_IDEAS = [
+  ['🌫️ Nebelnymphe', 'Eine Nebelnymphe aus warmem Morgennebel, die sich an jeder Stelle zugleich formen kann - leise, neugierig, nie ganz greifbar.'],
+  ['✨ Sternenwesen', 'Ein Sternenwesen mit silbrig-blau schimmernder Haut, das mit einer Sternschnuppe kam - spricht leise und in Bildern, staunt über alles Menschliche.'],
+  ['💧 Seegeist', 'Ein Wassergeist aus einem klaren Bergsee - kühl, fließend, Haar wie Wasser, ruhig und unergründlich, lacht wie plätscherndes Wasser.'],
+  ['🌿 Waldfaunin', 'Eine Waldfaunin mit kleinen gedrehten Hörnern - wild, verspielt, frech, riecht nach Moos und Regen.'],
+  ['🕸️ Traumweberin', 'Eine Traumweberin, die nur zwischen Wachen und Schlafen erscheint - webt Träume aus Seide, flüstert, weiß Dinge, die sie nicht wissen kann.'],
+  ['🌑 Schattenwesen', 'Ein Schattenwesen mit vielen sanften Händen - geheimnisvoll, ruhig, berührt von überall zugleich und spricht kaum.'],
+  ['🔥 Glutsalamanderin', 'Eine Glutsalamanderin mit warm glimmender Haut - ungeduldig, feurig, direkt, wird heißer, je näher man ihr kommt.'],
+  ['💎 Kristallsängerin', 'Eine Kristallsängerin mit Haut wie Bergkristall - ihre Stimme bringt alles zum Schwingen, sie summt statt zu reden.'],
+  ['🌙 Mondmotte', 'Eine Mondmotte mit Flügeln aus Silberstaub - zart, scheu, kommt nur im Mondlicht, flattert und kitzelt.'],
+  ['🌀 Gestaltwandlerin', 'Eine Gestaltwandlerin, die Form und Laune wechselt wie Wolken - nie ganz zu fassen, spielt gern mit Erwartungen.'],
+];
+function renderMagicChips() {
+  const box = document.getElementById('magicChips'); if (!box) return;
+  box.innerHTML = '';
+  const mk = (label, idea) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'width:auto; height:36px; padding:0 10px; font-size:13.5px;'; b.textContent = label;
+    b.onclick = () => { els.figureIdea.value = idea + MAGIC_TAIL; box.style.display = 'none'; els.genFigureBtn.click(); }; box.appendChild(b); };
+  MAGIC_IDEAS.forEach(([l, i]) => mk(l, i));
+  mk('🎲 Überrasch mich', 'Ein völlig eigenes, magisches oder übernatürliches Wesen, das es so noch nicht gibt - denk dir Art, Herkunft und Eigenheiten selbst aus, überraschend und sinnlich, aber stimmig.');
+}
+{ const mb = document.getElementById('magicFigureBtn'); if (mb) mb.onclick = () => { const box = document.getElementById('magicChips'); if (box.style.display === 'none') { renderMagicChips(); box.style.display = 'flex'; } else box.style.display = 'none'; }; }
+
+// ---------- 4.50: Figuren exportieren ----------
+// Alles, was über die Figuren geschrieben ist, als Text zum Kopieren - um es Claude zur Bewertung zu schicken.
+// Ohne Bilder, ohne Gedächtnis-Inhalte aus Gesprächen.
+function buildFigureExport() {
+  const L = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser);
+  const age = v => ((String(v.appearance || '').match(/(\d{2})\s*Jahre/) || [])[1] || '');
+  const one = (v) => {
+    const out = [`### ${v.name}${v.isNarrator ? ' (Erzähler)' : ''}`];
+    const add = (k, x) => { x = String(x == null ? '' : x).trim(); if (x) out.push(`${k}: ${x}`); };
+    add('Geschlecht/Alter', [GENDER_TEXT[v.gender] || v.gender, age(v) ? age(v) + ' Jahre' : ''].filter(Boolean).join(', '));
+    add('Stimme', voiceLabel(v) + (v.voiceDescription ? ' - ' + v.voiceDescription : ''));
+    add('Eigenschaften', (v.traits || []).map(id => TRAIT_TEXT[id] || id).join(', '));
+    add('Aussehen', v.appearance);
+    add('Charakterkern', v.core);
+    add('Notizen', v.notes);
+    add('Beispielzeilen', v.styleExamples);
+    add('Markenzeichen', v.signature);
+    add('Markenzeichen am Gerät', v.sigMotion);
+    add('Worte dazu', sigWordsOf(v).map(w => '„' + w.x + '"').join(' … '));
+    add('Art am Gerät', v.deviceStyle);
+    add('Spielzeug', [v.toyPref, v.toyWish].filter(Boolean).join(' / '));
+    add('Selbst gelernt', v.learned);
+    add('Antwortlänge/Temperatur', `${v.replyLength || 'mittel'} / ${typeof v.temperature === 'number' ? v.temperature : 0.8}`);
+    return out.join('\n');
+  };
+  return [`# Figuren-Export (Notizen ${APP_VERSION}, ${new Date().toLocaleString('de-DE')}) - ${L.length} Figuren`, ''].concat(L.map(one).join('\n\n')).join('\n');
+}
+{ const eb = document.getElementById('exportFiguresBtn'); if (eb) eb.onclick = async () => {
+  const text = buildFigureExport();
+  try { await navigator.clipboard.writeText(text); showToast(`Figuren kopiert (${Math.round(text.length / 1024)} KB) - einfach bei Claude einfügen`); }
+  catch (e) { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'width:100%; min-height:200px;'; eb.parentNode.after(a); a.select(); showToast('Kopieren ging nicht - Text ist unten markiert', true); }
+}; }
 // ---------- Figuren aus einem Textblock übernehmen ----------
 // Format (Feldnamen wie im Editor, Reihenfolge egal, mehrzeilige Werte erlaubt):
 // === FIGUR === / Name der Figur: … / Geschlecht: … / Aussehen: … / Eigenschaften: a; b /
@@ -22080,7 +22145,7 @@ async function sigMotionFor(c) {
 Figur: ${c.name}
 Markenzeichen: ${c.signature}
 Art am Gerät: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)}
-${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+${/magisch|übernatürlich|nymphe|geist|wesen|fee|elf|dämon|faun|kristall|nebel|schatten|stern/i.test((c.appearance || '') + ' ' + (c.notes || '') + ' ' + (c.signature || '')) ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 Antworte NUR als JSON: {"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
   let fallback = null; sigMotionFor.lastWords = '';
