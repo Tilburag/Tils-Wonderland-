@@ -3700,8 +3700,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.44';
+const APP_VERSION = '4.45';
 const CHANGELOG = [
+  { v: '4.45', date: '2026-12-06', items: [
+    '📺 FapTap mit zwei Geräten: FapTap und Intiface können auf dem Tablet laufen, diese App auf dem Handy - ohne geteilten Bildschirm. Im FapTap-Fenster unter „Wo läuft Intiface?" die WLAN-Adresse des Tablets eintragen.',
+  ] },
   { v: '4.44', date: '2026-12-06', items: [
     '📺 FapTap auf deinem Gerät (Versuch): Unter Spielen → „FapTap". FapTap schickt die Bewegungen an die App Intiface Central, diese App reicht sie per WLAN an Gerät 1 weiter - mit deinen Grenzen und deinem Tempolimit. So laufen FapTap-Videos (auch die dort per Link geskripteten) ohne Kabel und ohne Download. Einrichtung steht im Fenster. Solange FapTap steuert, macht die App selbst keine Bewegungen.',
   ] },
@@ -6656,6 +6659,9 @@ function tempoFloorActive() { return tempoFloor.until > Date.now() && tempoFloor
 // und deinem Tempolimit. In Intiface muss dafür einmal ein Websocket-Gerät mit Protokoll „TCode v0.3" und
 // demselben Namen angelegt sein.
 const ftb = { ws: null, on: false, status: 'aus', lastAt: 0, n: 0, timer: null, shownAt: 0, warnAt: 0 };
+// 4.45: Intiface darf auch auf einem anderen Gerät laufen (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy)
+function ftbHost() { const h = (localStorage.getItem('companion_ftbHost') || '').trim().replace(/^wss?:\/\//, '').replace(/\/.*$/, ''); return h || '127.0.0.1'; }
+function ftbUrl() { const h = ftbHost(); return 'ws://' + (/:\d+$/.test(h) ? h : h + ':54817'); }
 function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
 function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
 function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
@@ -6663,7 +6669,7 @@ function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeo
 function ftbConnect() {
   if (!ftb.on) return; clearTimeout(ftb.timer);
   let ws;
-  try { ws = new WebSocket('ws://127.0.0.1:54817'); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
+  try { ws = new WebSocket(ftbUrl()); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
     try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName() + '-1', version: 0 })); } catch (e) {}
@@ -6674,7 +6680,7 @@ function ftbConnect() {
   ws.onclose = () => {
     if (ftb.ws === ws) ftb.ws = null;
     if (!ftb.on) return;
-    ftbSetStatus('Intiface nicht erreichbar - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver? Neuer Versuch …');
+    ftbSetStatus(`Intiface nicht erreichbar (${ftbUrl().slice(5)}) - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver${ftbHost() !== '127.0.0.1' ? ' und „auf allen Netzwerk-Schnittstellen lauschen"' : ''}? Neuer Versuch …`);
     ftb.timer = setTimeout(ftbConnect, 4000);
   };
   ws.onerror = () => {};
@@ -6709,6 +6715,9 @@ function openFapTapBridge() {
         <b>Jedes Mal:</b> Gerät 1 hier verbinden → unten „Brücke an" → FapTap öffnen → dort oben rechts <b>Intiface</b> verbinden → Video starten. Diese App dabei offen lassen (z. B. geteilter Bildschirm).</div>
       <label style="margin-top:12px;">Gerätename für Intiface</label>
       <input type="text" class="ftb-nameIn" style="width:100%;">
+      <label style="margin-top:10px;">Wo läuft Intiface?</label>
+      <input type="text" class="ftb-hostIn" placeholder="127.0.0.1 = auf diesem Gerät" style="width:100%;">
+      <p class="hint" style="margin:4px 0 0;"><b>Zwei Geräte</b> (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy): hier die WLAN-Adresse des Tablets eintragen, etwa 192.168.178.40 - und in Intiface unter Settings einschalten, dass es auf allen Netzwerk-Schnittstellen lauscht (sonst nimmt es nur Verbindungen vom eigenen Gerät an). Leer lassen, wenn alles auf einem Gerät läuft.</p>
       <div class="ftb-status" style="margin:12px 0; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
       <div style="display:flex; gap:8px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
     </div>`;
@@ -6716,11 +6725,13 @@ function openFapTapBridge() {
     m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; };
     m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
     m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
     m.querySelector('.ftb-toggle').onclick = () => { if (ftb.on) ftbStop(); else ftbStart(); m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an'; };
     m.querySelector('.ftb-open').onclick = () => { if (!ftb.on) { ftbStart(); m.querySelector('.ftb-toggle').textContent = 'Brücke aus'; } window.open('https://faptap.net', '_blank', 'noopener'); };
   }
   m.style.display = 'flex';
   m.querySelector('.ftb-nameIn').value = ftbName(); m.querySelector('.ftb-name').textContent = ftbName();
+  m.querySelector('.ftb-hostIn').value = localStorage.getItem('companion_ftbHost') || '';
   m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
   ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
 }
