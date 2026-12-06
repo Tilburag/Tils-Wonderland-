@@ -3708,8 +3708,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.52';
+const APP_VERSION = '4.53';
 const CHANGELOG = [
+  { v: '4.53', date: '2026-12-06', items: [
+    '💃 Figuren lernen ihre Bewegungen: Tippst du 🔥 oder 👍, sagst du „genau so", „gefällt mir", „nicht aufhören" - oder steigt dein Puls deutlich -, merkt sich die Figur, die gerade spricht, was das Gerät in dem Moment tat. Ihre besten Bewegungen kennt sie beim nächsten Mal und greift sie auf.',
+    '💋 Das Markenzeichen wächst mit: Nach einigen neuen Treffern ersetzt die Figur am Ende der Sitzung einen Teil ihrer Markenzeichen-Bewegung durch das, was bei dir am besten ankam. Im Protokoll steht, was sich geändert hat. In „Zu zweit" und „Wünsche ansprechen" wird nichts gelernt.',
+  ] },
   { v: '4.52', date: '2026-12-06', items: [
     '✨ Verwandlung live: Magische und nicht-menschliche Wesen (Elfen, Nymphen, Geister, Schattenwesen …) können sich jetzt mitten in der Szene verwandeln - in Wasser, Nebel, Glut, Schatten mit vielen Händen, Licht oder Ranken. Höchstens einmal pro Szene, an einem Wendepunkt oder wenn du es dir wünschst.',
     'Das Gerät verwandelt sich mit: Jede Gestalt hat ihre eigene übernatürliche Bewegung (Wasser fließt in Wellen abwärts, Schatten greift mit Gegenhüben von überall, Licht flirrt an der Spitze …). Dazu ein kurzer farbiger Schleier auf dem Bildschirm und eine Zeile im Protokoll.',
@@ -14291,6 +14295,7 @@ function describeCharacter(c) {
   if (c.isUser && typeof intimatePhrase === 'function' && intimatePhrase(c)) parts.push(`Körperlich (die Figuren kennen ihn so und dürfen beiläufig, passend zu ihrem Charakter, darauf eingehen - Komplimente, Necken, Staunen): ${intimatePhrase(c)}`);
   if (!c.isUser && !c.isNarrator && (c.core || '').trim()) parts.push(`CHARAKTERKERN (so ist sie wirklich - danach handelt, spricht und entscheidet sie; sie treibt die Geschichte aktiv in ihre Richtung, greift ihre Motive immer wieder auf und bringt ihre Vorlieben nach und nach ins Spiel: vorschlagen, Til fragen, behutsam ausprobieren, dann steigern): ${c.core.trim().replace(/\s*\n\s*/g, ' | ')}`);
   if (!c.isUser && !c.isNarrator) parts.push(`HANDSCHRIFT AM GERÄT: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)} - führt SIE das Gerät, bewegt es sich so (Marker und Muster entsprechend wählen); andere Figuren haben ihre eigene Art, man soll am Gerät spüren, wer gerade dran ist`);
+  if (!c.isUser && !c.isNarrator) { const fm = fmPromptText(c); if (fm) parts.push(fm); }   // 4.53
   // 4.52: Magische Wesen können sich mitten in der Szene verwandeln - und das Gerät verwandelt sich mit
   if (!c.isUser && !c.isNarrator && isMagicalFigure(c) && localStorage.getItem('companion_transform') !== '0') parts.push(`VERWANDLUNG: Sie ist kein Mensch und kann ihre Gestalt wechseln - in eine Form, die zu ihrer Art passt (Wasser, Nebel, Feuer/Glut, Schatten mit vielen Händen, Licht, Ranken). Höchstens einmal pro Szene, an einem Wendepunkt oder wenn Til es sich wünscht: Die Verwandlung geschieht spürbar und sinnlich (wie fühlt sich ihre neue Gestalt an ihm an?), danach bleibt sie eine Weile so oder kehrt zurück. Schreib dann genau an den Anfang den passenden Marker <<gestalt_wasser>>, <<gestalt_nebel>>, <<gestalt_feuer>>, <<gestalt_schatten>>, <<gestalt_licht>> oder <<gestalt_ranken>> - das Gerät bewegt sich dann übernatürlich, wie ihre neue Gestalt.`);
   if (!c.isUser && !c.isNarrator && localStorage.getItem('companion_toyPrefs') === '1' && (c.toyPref || (c.toyWish || '').trim())) parts.push(toyPrefText(c));
@@ -17223,6 +17228,88 @@ els.genFigureBtn.onclick = async () => {
   els.genFigureBtn.disabled = false;
   els.genFigureBtn.textContent = figureFilterMe ? '✨ Ich erzeugen' : '✨ Figur erzeugen';
 };
+
+// ======================= 4.53: FIGUREN LERNEN BEWEGUNG =======================
+// Jede Figur merkt sich, welche IHRER Bewegungen bei Til ankamen: 🔥/👍, ein deutlicher Pulsanstieg oder ein Satz wie
+// „genau so". Gespeichert wird, was das Gerät in dem Moment tat, als sie sprach. Die besten bekommt sie als Erinnerung
+// in ihre Beschreibung, und nach einigen neuen Treffern entwickelt sich ihr Markenzeichen am Gerät von selbst weiter.
+const FM_KEY = 'companion_figMoves';
+function fmLoad() { try { const o = JSON.parse(localStorage.getItem(FM_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function fmSave(o) { safeSet(FM_KEY, JSON.stringify(o)); }
+function fmSpeakerFig() {
+  if (!currentSpeaker || Date.now() - currentSpeakerAt > 20000 || currentSpeaker === 'Erzähler') return null;
+  const c = characters.find(x => !x.isUser && !x.isNarrator && x.name === currentSpeaker) || characters.find(x => !x.isUser && !x.isNarrator && String(x.name).split(' ')[0] === String(currentSpeaker).split(' ')[0]);
+  return c && c.figureId ? c : null;
+}
+// Bewegung als Schritt in der Marker-Sprache - so kann sie direkt ins Markenzeichen
+function fmStepText(st, sec) {
+  const verb = st.texture === 'pulse' ? 'stoßen' : st.texture === 'sine' ? 'wiegen' : 'pendeln';
+  const tex = ['tremor', 'zitterhub', 'wellenhub', 'accel'].includes(st.texture) ? ' ' + st.texture : '';
+  return `${verb} ${st.low}-${st.high}@${st.bpm}${tex} ${sec || 3}s`;
+}
+function fmNote(src, weight) {
+  try {
+    if (typeof cpPrivate === 'function' && cpPrivate()) return;   // „Zu zweit" und „Wünsche ansprechen" bleiben privat
+    if (!inSession()) return;
+    const c = fmSpeakerFig(); if (!c) return;
+    const st = device1.getState ? device1.getState() : null;
+    if (!st || st.texture === 'stop' || st.texture === 'hold' || !(st.bpm > 0)) return;
+    const O = fmLoad(), L = O[c.figureId] || (O[c.figureId] = { moves: [], fresh: 0 });
+    const step = { low: Math.round(st.low), high: Math.round(st.high), bpm: Math.round(st.bpm), texture: st.texture };
+    const same = L.moves.find(m => m.st.texture === step.texture && Math.abs(m.st.low - step.low) < 80 && Math.abs(m.st.high - step.high) < 80 && Math.abs(m.st.bpm - step.bpm) < 12);
+    if (same) { same.w += weight; same.t = Date.now(); same.n = (same.n || 1) + 1; } else L.moves.push({ t: Date.now(), st: step, w: weight, n: 1, src });
+    L.moves = L.moves.sort((a, b) => b.w - a.w).slice(0, 12);
+    L.fresh = (L.fresh || 0) + 1;
+    fmSave(O);
+    logEvent('msg', { role: 'system', text: `💃 ${c.name.split(' ')[0]} merkt sich ihre Bewegung (${src}): ${motionInWords(step)}.` });
+  } catch (e) {}
+}
+function fmTop(figId, n) { const L = fmLoad()[figId]; return L ? L.moves.filter(m => m.w > 0).sort((a, b) => b.w - a.w).slice(0, n || 3) : []; }
+function fmPromptText(c) {
+  const top = c && c.figureId ? fmTop(c.figureId, 3) : []; if (!top.length) return '';
+  return `IHRE BEWEGUNGEN, DIE BEI TIL ANKAMEN (selbst erlebt - greif sie auf, wenn es passt, gern abgewandelt): ${top.map(m => `${motionInWords(m.st)} (Marker etwa <<${fmStepText(m.st)}>>)`).join('; ')}`;
+}
+// Markenzeichen weiterentwickeln: der längste Hub-Schritt wird durch ihre beliebteste eigene Bewegung ersetzt
+function fmEvolve(figId) {
+  try {
+    const O = fmLoad(), L = O[figId]; if (!L || (L.fresh || 0) < 4) return false;
+    const best = fmTop(figId, 1)[0]; if (!best || best.w < 3) return false;
+    const f = getFigure(figId), v = f && latestVersion(f); if (!v || !(v.sigMotion || '').trim()) return false;
+    const parts = String(v.sigMotion).split('|').map(x => x.trim()).filter(Boolean);
+    const want = fmStepText(best.st, 3);
+    if (parts.some(p => p === want)) { L.fresh = 0; fmSave(O); return false; }
+    let idx = -1, longest = 0;
+    parts.forEach((p, i) => { const st = parseMotionStepLoose(p); const ms = st && st.type === 'osc' ? (st.ms || 3000) : st && st.type === 'pattern' ? st.steps.reduce((t, x) => t + (x.ms || 3000), 0) : 0; if (ms > longest) { longest = ms; idx = i; } });
+    if (idx < 0) return false;
+    const old = parts[idx]; parts[idx] = want;
+    const next = parts.join(' | ');
+    if (!parseSigMotion(next)) return false;
+    v.sigMotion = next; saveArchive();
+    characters.forEach(c => { if (c.figureId === figId) c.sigMotion = next; });
+    L.fresh = 0; L.evolved = (L.evolved || 0) + 1; fmSave(O);
+    logEvent('msg', { role: 'system', text: `💋 Markenzeichen von ${v.name} weiterentwickelt: „${old}" → „${want}" (kam bei dir ${best.n}× gut an).` });
+    return true;
+  } catch (e) { return false; }
+}
+function fmEvolveCast() { try { characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => fmEvolve(c.figureId)); } catch (e) {} }
+// Stimme: deutliche Zustimmung im Gespräch zählt wie 👍 bzw. 🔥
+const FM_VOICE_FIRE = /(genau so|genauso|perfekt|nicht aufhören|hör nicht auf|oh ja|wahnsinn)/i;
+const FM_VOICE_UP = /(das ist gut|das ist schön|gefällt mir|das mag ich|weiter so|so ist gut|ja,? so)/i;
+function fmVoice(text) {
+  const t = String(text || ''); if (/nicht (gut|schön)|gefällt mir nicht|mag ich nicht/i.test(t)) return;
+  const q = '„' + t.slice(0, 30) + '"';
+  if (FM_VOICE_FIRE.test(t)) fmNote(q, 2); else if (FM_VOICE_UP.test(t)) fmNote(q, 1);
+}
+// Puls: deutlicher Anstieg, während eine Figur das Gerät führt (höchstens jede Minute)
+const fmHr = { lastAt: 0 };
+setInterval(() => {
+  try {
+    if (!inSession() || Date.now() - fmHr.lastAt < 60000) return;
+    const rise = lmHrRise(); if (rise == null || rise < 8) return;
+    fmHr.lastAt = Date.now(); fmNote('Puls +' + rise, 1);
+  } catch (e) {}
+}, 3000);
+
 // ---------- 4.50: Magische Wesen ----------
 // Ein Tipp genügt: die Idee wird eingetragen und die Figur sofort erzeugt (Stimme, Markenzeichen, Bilder macht die App selbst).
 // Alle Wesen sind erwachsen; ihre Berührungen dürfen übernatürlich sein - dafür gibt es die Wellen-auf-der-Welle-Muster.
@@ -19131,6 +19218,7 @@ function memAutoCheck(force) {
 }
 // vor jedem Wechsel des Verlaufs (Spiele, Zufallsbegegnung, neues Gespräch): Offenes sofort merken - mit der Besetzung von jetzt
 function memFlush() {
+  try { fmEvolveCast(); } catch (e) {}   // 4.53: Markenzeichen wächst mit
   try {
     if (localStorage.getItem('companion_autoRemember') === 'false') return;
     if (memAuto.n - memAuto.done >= 1 && history.length >= 2) { memAuto.done = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).catch(() => {}); }
@@ -19599,6 +19687,7 @@ ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechsel
 // im Verlauf trägt es ihren Namen, und im Prompt erscheint es als ihre Zeile.
 // Sonst wüsste das Modell nicht, wer da gerade spricht.
 function addUserMsg(text) {
+  try { fmVoice(text); } catch (e) {}   // 4.53
   try { bodyRx.lastUser = Date.now(); } catch (e) {}
   try { if (rl.active) rl.lastUser = Date.now(); } catch (e) {}   // 4.30: auch Gesprochenes im Anruf zählt in der Zufallsbegegnung
   const me = userCharacter();
@@ -23463,6 +23552,7 @@ function reactNow(kind, btn) {
   } catch (e) {}
   if (btn) { btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 }); }
   try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+  try { if (kind === 'fire' || kind === 'up') fmNote(R.icon, R.w); } catch (e) {}
   if (!learningOn()) {
     // Ohne Pulsgurt: Die Figur reagiert, gelernt wird nichts.
     if (Date.now() - lastReactAt < 6000) return;
