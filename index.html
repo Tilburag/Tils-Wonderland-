@@ -1153,6 +1153,7 @@
         <span style="font-size:13.5px; color:var(--text);">Mit Kopfhörern jederzeit dazwischenreden</span>
       </label>
       <p class="hint">Das Mikrofon bleibt im Anruf offen, auch während sie spricht. Piept dein Handy dabei ständig, schalte es aus - dann kannst du nur in den ersten Sekunden einer Antwort dazwischenreden.</p>
+      <p class="hint">🎙 Freihändig (im Anruf): „Pause", „weiter", „mehr davon", „wer ist noch da?", „lauter"/„leiser", „sprich langsamer"/„sprich schneller", „sprich normal", „nochmal" - wirken sofort, ohne auf die KI zu warten. Fürs Gerät: „langsamer", „schneller", „härter", „stopp". „Hilfe" zeigt die Liste.</p>
       <label for="speechMic">Mikrofon für die Spracherkennung</label>
       <select id="speechMic">
         <option value="scribe">ElevenLabs Scribe - eigene Erkennung, Mikrofon immer offen, jederzeit reinreden</option>
@@ -3715,8 +3716,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.61';
+const APP_VERSION = '4.62';
 const CHANGELOG = [
+  { v: '4.62', date: '2026-12-06', items: [
+    '🎙 Freihändig: Im Anruf wirken kurze Sprachbefehle sofort, ohne auf die KI zu warten. „Pause" hält Stimmen, Selbstlauf und Gerät an, „weiter" macht dort weiter. „Mehr davon" / „genau so weiter" hält das Gerät 90 Sekunden bei dem, was gerade läuft, und merkt sich den Moment als Lieblingsbewegung.',
+    '👥 „Wer ist noch da?" / „Wo seid ihr?": Du siehst, wer dabei ist und wo (links neben dir, vorne rechts, hinter dir, ganz nah …), und jede gibt nacheinander einen kurzen Laut von ihrem Platz aus - so hörst du, wo sie ist.',
+    '🔊 „Lauter" / „leiser" und „sprich langsamer" / „sprich schneller" stellen Lautstärke und Sprechtempo der Stimmen ein (bleibt gespeichert), „sprich normal" setzt beides zurück. „Nochmal" / „wie bitte?" wiederholt die letzte Zeile. „Hilfe" zeigt alle Befehle.',
+    'Die Anrede davor stört nicht („Vera, sprich langsamer"). Wichtig: „Sprich langsamer" gilt nur der Stimme - das Gerät bleibt dabei, wie es ist; ein einfaches „langsamer" gilt weiter dem Gerät.',
+  ] },
   { v: '4.61', date: '2026-12-06', items: [
     '🗣🗣 Mehrere Stimmen gleichzeitig: Wirft eine andere Figur kurz etwas ein („oh ja", ein Lachen) oder flüstert dir dazwischen ins Ohr, setzt sie schon ein, während die erste noch ausklingt - die erste wird dabei etwas leiser. Du hörst beide gleichzeitig von ihren Plätzen, eine nah, eine weiter weg. Längere Zeilen fallen sich nur ab und zu kurz ins Wort.',
     'Die Figuren wissen davon und setzen solche kurzen Einwürfe bewusst ein. Abschalten: Live → Klang → „Stimmen dürfen sich überlappen" (nur mit Raumklang). „Stopp" und Dazwischenreden halten auch die ausklingende Stimme an.',
@@ -8071,6 +8078,128 @@ function interimBarge(text) {
   const at = interimBargeAt;
   setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 5000);   // doch nichts gesagt: wieder lauter
 }
+// 4.62: Freihändige Sprachsteuerung - kurze Befehle, die sofort wirken, ohne auf die KI zu warten.
+// Erkannt wird nur, wenn der Satz (fast) nur aus dem Befehl besteht - „ich will, dass du langsamer sprichst und …" bleibt ein normaler Satz.
+const handsFreeState = { paused: false, autoWas: false };
+function voiceGain() { const v = parseFloat(localStorage.getItem('companion_voiceGain') || '1'); return Number.isFinite(v) ? Math.max(0.4, Math.min(1.6, v)) : 1; }
+function voiceRate() { const v = parseFloat(localStorage.getItem('companion_voiceRate') || '1'); return Number.isFinite(v) ? Math.max(0.8, Math.min(1.25, v)) : 1; }
+function applyVoiceGain() { try { if (spatial.master) spatial.master.gain.setTargetAtTime(0.85 * voiceGain(), spatial.ctx.currentTime, 0.1); } catch (e) {} try { if (currentElevenAudio && !currentElevenAudio.__gains) currentElevenAudio.volume = Math.min(1, voiceGain()); } catch (e) {} }
+function handsFreeCommand(text) {
+  let x = String(text || '').toLowerCase().replace(/[.!?,;:„"“”»«]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Anrede vorne weg („Sylvara, sprich langsamer", „hey, Pause")
+  const firsts = aiCharacters().map(c => String(c.name || '').split(' ')[0].toLowerCase()).filter(Boolean);
+  x = x.replace(/^(hey|du|ihr|okay|ok|also|so|und|jetzt)\s+/, '');
+  for (const f of firsts) if (x.startsWith(f + ' ')) { x = x.slice(f.length + 1); break; }
+  x = x.replace(/^(hey|du|ihr|okay|ok|also|so|und|jetzt)\s+/, '').replace(/\s+(bitte|mal|doch|jetzt|bitte mal)$/, '').replace(/^(bitte|mal|kannst du|könnt ihr|kannst du mal)\s+/, '');
+  if (!x || x.split(' ').length > 6) return null;
+  if (/^((eine |mach (mal )?|kurze |kleine )?pause( machen)?|pausier\w*|halt mal an|anhalten)$/.test(x)) return { k: 'pause' };
+  if (/^(weiter|mach weiter|macht weiter|weitermachen|geht weiter|es geht weiter|weiter gehts|weiter geht's|und weiter|fortsetzen)$/.test(x)) return { k: 'weiter' };
+  if (/^((ich will |gib mir |ich möchte )?mehr davon|davon mehr|genau so weiter|genauso weiter|bleib (genau )?(so|dabei)|mach (genau )?so weiter|weiter so|nicht ändern)$/.test(x)) return { k: 'mehr' };
+  if (/^(wer ist (noch |alles )?(da|hier|bei mir)|wer ist noch dabei|wo seid ihr( alle)?|wo bist du|wer spricht (da|hier|gerade))$/.test(x)) return { k: 'werda' };
+  if (/^((sprich|sprecht|rede|redet) (etwas |ein bisschen |viel )?lauter|lauter( bitte)?|etwas lauter|(stimme|stimmen|ton) lauter|ich höre (dich|euch) (kaum|schlecht|nicht))$/.test(x)) return { k: 'lauter' };
+  if (/^((sprich|sprecht|rede|redet) (etwas |ein bisschen |viel )?leiser|leiser( bitte)?|etwas leiser|(stimme|stimmen|ton) leiser|zu laut)$/.test(x)) return { k: 'leiser' };
+  if (/^((sprich|sprecht|rede|redet) (etwas |ein bisschen |viel )?langsamer|langsamer (sprechen|reden)|nicht so schnell (sprechen|reden))$/.test(x)) return { k: 'langsamer' };
+  if (/^((sprich|sprecht|rede|redet) (etwas |ein bisschen |viel )?schneller|schneller (sprechen|reden))$/.test(x)) return { k: 'schneller' };
+  if (/^((sprich|sprecht|rede|redet) (ganz )?normal|normale (stimme|lautstärke|geschwindigkeit))$/.test(x)) return { k: 'normal' };
+  if (/^(nochmal|noch mal|noch einmal|wiederhol(e)? (das|es)( nochmal)?|was hast du gesagt|was hat sie gesagt|wie bitte|wie|sag das nochmal)$/.test(x)) return { k: 'nochmal' };
+  if (/^(hilfe|was kann ich sagen|welche befehle( gibt es)?|sprachbefehle)$/.test(x)) return { k: 'hilfe' };
+  return null;
+}
+function hfDir(P) {
+  const a = ((P.az % 360) + 540) % 360 - 180, side = a < -20 ? 'links' : a > 20 ? 'rechts' : '';
+  const aa = Math.abs(a);
+  let w = aa > 120 ? (side ? side + ' hinter dir' : 'hinter dir') : aa <= 20 ? 'vor dir' : aa < 50 ? 'vorne ' + side : side + ' neben dir';
+  if (P.el > 30) w = 'über dir'; else if (P.el < -30) w = 'unter dir';
+  if (P.d < 0.6) w += ', ganz nah'; else if (P.d > 1.5) w += ', etwas weiter weg';
+  return w;
+}
+async function rollCall() {
+  const cast = aiCharacters().filter(c => !c.isNarrator);
+  if (!cast.length) { showToast('Gerade ist niemand da.'); return; }
+  const parts = cast.map(c => { let P = { az: 0, el: 0, d: 1.1 }; try { P = posFor(c.name, 'normal'); } catch (e) {} return { c, w: hfDir(P) }; });
+  const line = parts.map(p => `${String(p.c.name).split(' ')[0]} (${p.w})`).join(' · ');
+  showToast('👥 ' + line);
+  logEvent('msg', { role: 'system', text: 'Wer ist da (per Stimme): ' + line });
+  // Jede gibt kurz einen Laut von ihrem Platz aus - so hörst du, wo sie ist
+  if (isMuted || (localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
+  for (const p of parts) {
+    const fv = fillerVoice(p.c.name); if (!fv) continue;
+    const list = FILLER_SETS.talk0.slice().sort(() => Math.random() - 0.5);
+    let url = null;
+    for (const t of list) { url = await fillerUrl(fv.voiceId, fv.modelId, t, false).catch(() => null); if (url) break; }
+    if (!url) url = await fillerUrl(fv.voiceId, fv.modelId, list[0], true).catch(() => null);
+    if (!url) continue;
+    const a = new Audio(url); a.volume = 0.9;
+    routeAudio(a, 'filler', p.c.name, ''); trackSpeaking(a);
+    await new Promise(res => { a.onended = a.onerror = res; setTimeout(res, 3000); a.play().catch(res); });
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+async function replayLast() {
+  const ps = (window.__lastSpokenPieces || []).filter(p => p && !p.silent && p.text);
+  if (!ps.length) { showToast('Es gibt noch nichts zum Wiederholen.'); return; }
+  // Die letzte Zeile einer Figur (der Erzähler nur, wenn sonst nichts da ist) - bei sehr kurzer auch die davor
+  let k = ps.length - 1; while (k > 0 && ps[k].role === 'narrator') k--;
+  const pick = [ps[k]]; if (stripAudioTags(ps[k].text).length < 40 && k > 0) pick.unshift(ps[k - 1]);
+  logEvent('msg', { role: 'system', text: 'Wiederholt (per Stimme): ' + pick.map(p => p.text).join(' / ') });
+  interruptPlayback();
+  const gen = playbackGeneration;
+  for (const p of pick) { if (playbackGeneration !== gen) break; try { await prepareSpeech(p.text, p.role, false, { whisper: !!p.whisper }).play(); } catch (e) {} }
+}
+const HANDSFREE_HELP = '🎙 Sag einfach: „Pause" · „weiter" · „mehr davon" · „wer ist noch da?" · „lauter"/„leiser" · „sprich langsamer/schneller" · „sprich normal" · „nochmal" · dazu fürs Gerät „langsamer", „schneller", „härter", „stopp"; „Licht aus/an".';
+async function handsFree(text) {
+  const cmd = handsFreeCommand(text); if (!cmd) return false;
+  const say = (t) => { try { showToast(t); } catch (e) {} logEvent('msg', { role: 'system', text: 'Sprachbefehl: ' + t }); };
+  const reopen = () => { if (callActive) { clearTimeout(restartTimer); restartTimer = setTimeout(startListening, headphoneMode() ? 120 : 400); } };
+  if (voiceDuck.on && cmd.k !== 'pause' && cmd.k !== 'nochmal') voiceDuck(false);
+  switch (cmd.k) {
+    case 'pause':
+      handsFreeState.autoWas = handsFreeState.paused ? handsFreeState.autoWas : autoPlaying;
+      handsFreeState.paused = true;
+      interruptPlayback();
+      if (autoPlaying) { autoPlaying = false; setAutoStatus(false); }
+      try { applyQuickTempo('stop'); } catch (e) {}
+      try { breathStop(300); } catch (e) {}
+      say('⏸ Pause - Stimmen und Gerät halten an. Sag „weiter", wenn es weitergehen soll.');
+      reopen(); return true;
+    case 'weiter':
+      if (!handsFreeState.paused) return false;   // ohne Pause ist „weiter" ein ganz normaler Satz an die Figuren
+      handsFreeState.paused = false;
+      if (handsFreeState.autoWas && !autoPlaying) { autoPlaying = true; setAutoStatus(true); }
+      say('▶ Weiter');
+      return false;                                // geht als „weiter" an die Figuren - sie machen dort weiter, wo sie waren
+    case 'mehr': {
+      try {
+        const st = device1 && device1.getState ? device1.getState() : null;
+        if (st && st.bpm > 0 && st.texture !== 'stop') { tempoFloorSet(st.bpm, Math.abs((st.high || 0) - (st.low || 0))); say(`➕ Mehr davon - das Gerät bleibt mindestens 90 s bei ${st.bpm}/min.`); }
+        else say('➕ Mehr davon');
+      } catch (e) {}
+      try { lmCapture('fire', 'voice'); } catch (e) {}
+      return false;                                // die Figuren hören es auch und bleiben dabei
+    }
+    case 'werda': await rollCall(); reopen(); return true;
+    case 'lauter': case 'leiser': {
+      const v = Math.max(0.4, Math.min(1.6, +(voiceGain() * (cmd.k === 'lauter' ? 1.25 : 0.8)).toFixed(2)));
+      safeSet('companion_voiceGain', String(v)); applyVoiceGain();
+      say(`${cmd.k === 'lauter' ? '🔊 Stimmen lauter' : '🔉 Stimmen leiser'} (${Math.round(v * 100)} %)`);
+      reopen(); return true;
+    }
+    case 'langsamer': case 'schneller': {
+      const r = Math.max(0.8, Math.min(1.25, +(voiceRate() + (cmd.k === 'schneller' ? 0.08 : -0.08)).toFixed(2)));
+      safeSet('companion_voiceRate', String(r));
+      try { if (currentElevenAudio) currentElevenAudio.playbackRate = r; } catch (e) {}
+      say(`${cmd.k === 'schneller' ? '⏩ Sie sprechen schneller' : '⏪ Sie sprechen langsamer'} (${Math.round(r * 100)} %)`);
+      reopen(); return true;
+    }
+    case 'normal':
+      localStorage.removeItem('companion_voiceGain'); localStorage.removeItem('companion_voiceRate'); applyVoiceGain();
+      try { if (currentElevenAudio) currentElevenAudio.playbackRate = 1; } catch (e) {}
+      say('Stimmen wieder normal (Lautstärke und Tempo).'); reopen(); return true;
+    case 'nochmal': await replayLast(); reopen(); return true;
+    case 'hilfe': say(HANDSFREE_HELP); reopen(); return true;
+  }
+  return false;
+}
 // 4.29: Kurze Zwischenrufe („geil", „ja", „oh ja", „wow, krass") - die Figur spricht ihren Abschnitt zu Ende und geht
 // erst danach darauf ein. Fragen, Befehle, Namen, Tempo-Wünsche und „ich komme" zählen nie dazu.
 const ASIDE_WORD = /^(geil\w*|ja+|jo|jep|jaha|oh+|ah+|aah\w*|wow|krass|hammer|mega|super|gut|sehr|schön|genau|stimmt|okay|ok|mhm+|lecker|heiß|sexy|nice|cool|boah?|wahnsinn|toll|richtig|perfekt|herrlich|wunderbar|hübsch|süß|haha+|hihi+|uh+|uff|oha|ui+|yes|yeah|fuck|shit|damn|verdammt|voll|echt|total|so|das|ist|bist|du|ihr|seid|mein|gott|aber|auch|schon|ganz|einfach|wirklich|danke|stark|heftig|unglaublich|traumhaft|scharf|lecker)$/i;
@@ -8180,6 +8309,8 @@ function flushSpoken() {
 
 async function handleSpokenTurn(text) {
   if (!bargeAllowed() && callVoiceBusy()) { logEvent('msg', { role: 'system', text: 'Nicht geschickt, sie spricht noch (abwechselnd sprechen): ' + text }); return; }
+  // 4.62: Freihändig - kurze Sprachbefehle wirken sofort und gehen (meist) nicht an die KI
+  try { if (await handsFree(text)) return; } catch (e) { try { logEvent('msg', { role: 'system', text: 'Sprachbefehl-Fehler: ' + e.message }); } catch (e2) {} }
   // 4.02: Mit Kopfhörern läuft ihre Stimme (leiser) weiter, bis deine Antwort fertig ist - askEnsemble schneidet dann ab.
   // Gilt auch, wenn sie gerade im Selbstlauf spricht (dann ist callBusy noch false).
   // 4.29: Kurzer Zwischenruf, während sie spricht: nicht leiser, nicht abbrechen. Er wird hinten angestellt -
@@ -9862,7 +9993,7 @@ function ensureAudioCtx() {
       const ctx = new AC();
       spatial.ctx = ctx;
       spatial.master = ctx.createGain();
-      spatial.master.gain.value = 0.85;
+      spatial.master.gain.value = 0.85 * (typeof voiceGain === 'function' ? voiceGain() : 1);
       // Begrenzer am Ausgang: Nahbesprechung (+Bass), Hall und mehrere
       // Stimmen gleichzeitig konnten sich über 0 dB addieren - das klang kratzig.
       spatial.limiter = ctx.createDynamicsCompressor();
@@ -10131,6 +10262,8 @@ function overlapFor(cur, next) {
 function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
   const audio = new Audio(objectUrl);
   routeAudio(audio, 'voice', role, whisper ? '[whispers]' : text);
+  // 4.62: „sprich langsamer/schneller", „lauter/leiser" per Stimme
+  try { const r = voiceRate(); if (r !== 1) { audio.preservesPitch = true; audio.playbackRate = r; } if (!audio.__gains) audio.volume = Math.min(1, voiceGain()); } catch (e) {}
   trackSpeaking(audio);
   currentElevenAudio = audio;
   if (voiceDuck.on) voiceDuck(true);   // 4.02: auch der nächste Satz der alten Antwort bleibt leise
@@ -10147,7 +10280,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
       audio.addEventListener('timeupdate', () => {
         if (released || settled || !begun || audio.paused) return;
         const d = audio.duration; if (!isFinite(d) || d <= 0 || d * 1000 < ov + 1200) return;
-        if ((d - audio.currentTime) * 1000 > ov) return;
+        if ((d - audio.currentTime) * 1000 / (audio.playbackRate || 1) > ov) return;
         released = true; lingerAudios.add(audio);
         try {
           if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.15); } catch (e) {} }); }
@@ -10183,7 +10316,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
       // Neuere Stimm-Modelle (v3/v4 mit Regieanweisungen) wiederholen manchmal Sätze innerhalb eines Clips -
       // im Protokoll stand die Zeile einmal, zu hören war sie zwei-, dreimal. Ist der Clip viel länger, als der
       // Text sein kann, endet er an der erwarteten Stelle.
-      let dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : estimateSpeechMs(text || '', role);
+      let dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 / (audio.playbackRate || 1) : estimateSpeechMs(text || '', role);
       const c0 = loopCheck(); if (c0) dur = c0;
       if (onStart) onStart(makeTimeline(text, dur, starts));
     };
@@ -20086,6 +20219,7 @@ function quickTempoWish(text) {
   // 4.28: „nicht aufhören", „hör nicht auf", „ohne Pause" sind das Gegenteil von Stopp - vorher hielt „aufhören" das Gerät an
   const keepOn = /\b(nicht (mehr )?(auf)?hören|hör (bloß |bitte |jetzt )?nicht auf|nicht stopp\w*|kein(e)? (stopp|pause)|ohne (stopp|pause)|nicht anhalten|nicht abbrechen)\b/.test(t);
   if (!keepOn && /\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören|pause)\b/.test(t)) return 'stop';
+  if (/\b(sprich|sprecht|rede|redet|sprechen|reden)\b/.test(t) && !/\b(stopp|stop|hör auf|aufhören)\b/.test(t)) return null;   // 4.62: gilt der Stimme, nicht dem Gerät
   if (/\b(nicht so schnell|nicht so hart|nicht so fest|weniger hart|langsamer|ruhiger|sanfter|gemächlicher|weniger tempo|mach langsam|ganz langsam)\b/.test(t)) return 'slower';
   // 4.27: „härter" ist mehr als ein bisschen schneller - eigener Wunsch mit größerem Schritt und längeren Zügen
   if (/\b(härter|hart|fester|heftiger|kräftiger|wilder|grober|gröber)\b/.test(t) && !/\b(nicht (so )?(hart|fest)|weniger hart)\b/.test(t)) return 'harder';
@@ -20651,7 +20785,7 @@ async function askEnsemble(userText, options) {
       // Stopp-Knopf beendet den Selbstlauf sofort. Hast du nur geschrieben oder den Anruf gestartet, spricht die Figur die schon angezeigte Antwort
       // zu Ende (vorher blieb der Rest stumm stehen - „die Figuren haben noch was geschrieben, aber nicht mehr gesprochen")
       if (!autoPlaying && silent && !(options && options.speak) && !((window.__softStopAt || 0) >= myStartAt)) break;   // Zufallsbegegnung spricht auch ohne Selbstlauf
-      playIndex = i; window.__speechTick = Date.now();
+      playIndex = i; window.__speechTick = Date.now(); window.__lastSpokenPieces = pieces.slice(0, i + 1);
       const current = prep(i);
       prep(i + 1); prep(i + 2);   // zwei Abschnitte Vorlauf
 
