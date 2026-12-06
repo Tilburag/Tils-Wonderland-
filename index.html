@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.39';
+const APP_VERSION = '4.40';
 const CHANGELOG = [
+  { v: '4.40', date: '2026-12-06', items: [
+    'Doppelt vorgelesen: Den ersten Satz spricht die Figur schon, während der Rest noch geschrieben wird. Stand er in der fertigen Antwort minimal anders da (anderes Satzzeichen, Sternchen, Anführungszeichen), wurde er ein zweites Mal vorgelesen. Der Abgleich ist jetzt tolerant - auch leicht umformulierte Sätze werden erkannt und nicht wiederholt.',
+    'Im Protokoll steht jetzt eine kurze Übersicht aller Figuren mit Geschlecht, Alter und Stimme („Alle Figuren & Stimmen").',
+  ] },
   { v: '4.39', date: '2026-12-06', items: [
     '🧠 Figuren lernen selbst: Nach jeder Begegnung schreibt jede Figur auf ihre Karteikarte, was bei dir gut ankam und was weniger - aus deinen Worten, deinen 🔥 👍 👎 (jetzt auch ohne Pulsgurt) und dem, worauf du eingestiegen bist. Beim nächsten Mal lebt sie ihr Wesen entsprechend aus, ganz natürlich, ohne es aufzuzählen. Auf der Rückseite der Karte steht „Was sie bei dir gelernt hat". „Zu zweit" und „Wünsche ansprechen" bleiben privat.',
     'Tagebuch und der Knopf „Erinnern" sind weg - gemerkt wird automatisch.',
@@ -5187,6 +5191,8 @@ function buildSessionExport() {
     `Anruf/Mikrofon: ${micStateLine()}`,
     `Mikrofon-Zähler (diese Sitzung): ${micStatsLine()}`,
     `Figuren: ${characters.map(c => c.name + (c.isUser ? ' [ich]' : '')).join(', ')}`,
+    // 4.40: grobe Übersicht aller Figuren mit ihren Stimmen - damit neue Figuren gut unterscheidbar klingen
+    (() => { try { const L = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser); if (!L.length) return 'Alle Figuren & Stimmen: keine'; const age = v => ((String(v.appearance || '').match(/(\d{2})\s*Jahre/) || [])[1] || ''); return `Alle Figuren & Stimmen (${L.length}): ` + L.map(v => `${v.name} (${v.isNarrator ? 'Erzähler' : ({ weiblich: 'w', maennlich: 'm' }[v.gender] || v.gender || '?')}${age(v) ? ', ' + age(v) : ''}) - ${voiceLabel(v)}`).join(' · '); } catch (e) { return ''; } })(),
     deviceInfo(1),
     deviceInfo(2),
     '',
@@ -13611,6 +13617,11 @@ function newFigureId() {
 
 // Strips the working-copy fields back out, so what lands in the archive is the
 // figure itself and not the place it happened to be used.
+function voiceLabel(v) {
+  if (!v || !v.elevenVoice) return 'keine eigene Stimme';
+  try { const vc = (typeof elevenVoiceCache !== 'undefined' ? elevenVoiceCache : []).find(x => x.voice_id === v.elevenVoice || x.name === v.elevenVoice); if (vc) return vc.name.split(/\s[-–]\s/)[0]; } catch (e) {}
+  return String(v.elevenVoice).slice(0, 24);
+}
 function versionFromCharacter(c, versionNumber) {
   return {
     v: versionNumber,
@@ -19610,12 +19621,22 @@ async function askEnsemble(userText, options) {
     trimLeadingMoves(pieces);
     // 4.09: Den schon gesprochenen Vorlauf-Satz aus dem ersten Stück dieser Figur herausnehmen
     if (early.started) {
-      const norm = x => stripAudioTags(String(x || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+      // 4.40: Vergleich nur noch über Buchstaben und Ziffern - vorher reichte ein anderes Satzzeichen, ein Sternchen
+      // oder Anführungszeichen, und der schon gesprochene Satz wurde aus der fertigen Antwort ein zweites Mal vorgelesen.
+      const norm = x => stripAudioTags(String(x || '')).replace(/<<[^>]*>>/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
       const et = norm(early.text);
-      const k = pieces.findIndex(p => p.role === early.role && norm(p.text).startsWith(et));
+      const words = x => stripAudioTags(String(x || '')).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1);
+      const firstSent = x => (String(x || '').match(/^[^.!?…]*[.!?…]+["“”»«)*]*\s*/) || [String(x || '')])[0];
+      const close = (a, b) => { const A = words(a), B = new Set(words(b)); return A.length >= 3 && A.filter(w => B.has(w)).length / A.length >= 0.8; };
+      let k = et ? pieces.findIndex(p => p.role === early.role && norm(p.text).startsWith(et)) : -1;
+      if (k < 0 && et) k = pieces.findIndex(p => norm(p.text).startsWith(et));
+      let fuzzy = false;
+      if (k < 0) { k = pieces.findIndex(p => p.role === early.role && close(early.text, firstSent(p.text))); fuzzy = k >= 0; }
       if (k >= 0) {
         const raw = pieces[k].text; let cut = 0;
-        for (let n = 1; n <= raw.length; n++) { if (norm(raw.slice(0, n)) === et) cut = n; else if (cut) break; }
+        if (fuzzy) cut = firstSent(raw).length;
+        else for (let n = 1; n <= raw.length; n++) { const v = norm(raw.slice(0, n)); if (v === et) cut = n; else if (v.length > et.length) break; }
+        if (fuzzy) logEvent('msg', { role: 'system', text: 'Vorlauf-Satz stand in der fertigen Antwort leicht anders - dort nicht noch einmal vorgelesen.' });
         const rest = raw.slice(cut).replace(/^\s+/, ''), shift = raw.length - rest.length;
         const cues = (pieces[k].cues || []).map(c => ({ at: Math.max(0, c.at - shift), cue: c.cue }));
         if (rest && /\p{L}/u.test(stripAudioTags(rest))) { pieces[k].text = rest; pieces[k].cues = cues; }
