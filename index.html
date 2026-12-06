@@ -3704,8 +3704,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.48';
+const APP_VERSION = '4.49';
 const CHANGELOG = [
+  { v: '4.49', date: '2026-12-06', items: [
+    '🌊 Übernatürliche Bewegungen - „eine Welle auf der Welle": Der Hub läuft weich über die Strecke, und darauf rollen zusätzlich kleine, schnellere Wellen mit, bei jedem Hub an einer anderen Stelle. So etwas kann keine Hand - genau da liegt die Stärke des Geräts.',
+    'Sechs neue Muster, die alle Figuren einsetzen können: wellenhub (kleine Wellen auf dem Hub), huebchen (kleine Gegenhübe mitten im Hub), wellen_hoch und wellen_runter (Wellen nur auf dem Weg nach oben bzw. unten), schwebung (zwei Wellen überlagern sich, die Hübe schwellen an und ab) und uebernatuerlich (wechselt durch alle). Die Figuren greifen besonders bei Magischem, Fremdem oder „mehreren Zungen" dazu - und wenn sie frei wählen.',
+  ] },
   { v: '4.48', date: '2026-12-06', items: [
     '☀️ Der Bildschirm geht nicht mehr von selbst aus, solange die App offen und vorn ist - wie bei YouTube. Praktisch z. B. beim FapTap-Spiel, wenn das Handy nur zuhört. Abschalten kannst du das in den Einstellungen unter „☀️ Bildschirm bleibt an". Die Seitentaste schaltet ihn natürlich weiterhin aus.',
   ] },
@@ -5923,6 +5927,17 @@ const WS_RECONNECT_MAX_MS = 5000;   // früher 20 s - nach einem Aussetzer dauer
 // Pausen nicht schlafen legen.
 const WS_KEEPALIVE_MS = 8000;
 
+// 4.49: Wellenhub - eine Welle auf der Welle. Der Grundhub läuft als Sinus über den Bereich (phB = Phase 0-1),
+// darauf liegt eine zweite, schnellere Sinuswelle (phR) mit eigener Weite amp. Weil beide Takte nicht im festen
+// Verhältnis stehen, sitzen die kleinen Wellen bei jedem Hub an einer anderen Stelle. side 'up'/'down': nur auf dem
+// Weg nach oben bzw. unten, zu den Umkehrpunkten hin weich ausgeblendet. Ist amp groß, werden aus den Wellen kleine
+// Gegenhübe mitten im Hub - eine Bewegung, die so kein Mensch macht.
+function wellenAt(phB, phR, lo, hi, amp, side) {
+  const base = lo + (hi - lo) * (0.5 - 0.5 * Math.cos(2 * Math.PI * phB));
+  const dir = Math.sin(2 * Math.PI * phB);   // > 0: auf dem Weg nach oben
+  const gate = side === 'up' ? Math.max(0, dir) : side === 'down' ? Math.max(0, -dir) : 1;
+  return base + amp * gate * Math.sin(2 * Math.PI * phR);
+}
 const MOTION_LIMITS = {
   minIntervalMs: 130,        // fastest command cadence the websocket link sustains
   // Früher 160. Die eigentliche Grenze liegt woanders: Ein Halbhub dauert
@@ -6184,7 +6199,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   // addiert sich auf den jeweiligen Grundabstand.
   function currentGap() {
     const backoff = Math.max(0, state.sendGapMs - WS_SEND_GAP_START_MS);
-    const base = (state.motion.texture === 'tremor' || state.motion.texture === 'zitterhub') ? getSettings().fastGap : WS_SEND_GAP_START_MS;
+    const base = (state.motion.texture === 'tremor' || state.motion.texture === 'zitterhub' || state.motion.texture === 'wellenhub') ? getSettings().fastGap : WS_SEND_GAP_START_MS;
     return base + backoff;
   }
 
@@ -6332,8 +6347,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // dreieinhalb Minuten lang. Ein kurzes "halten 2s" bleibt eine echte Pause,
     // danach geht es weiter.
     const r = state.motion.requested || {};
-    let resume = r.bpm > 0 && ['smooth', 'pulse', 'accel', 'tremor', 'zitterhub', 'sine'].includes(r.texture)
-      ? { low: r.low, high: r.high, bpm: r.bpm, texture: r.texture } : null;
+    let resume = r.bpm > 0 && ['smooth', 'pulse', 'accel', 'tremor', 'zitterhub', 'sine', 'wellenhub'].includes(r.texture)
+      ? { low: r.low, high: r.high, bpm: r.bpm, texture: r.texture, vib: r.vib, amp: r.amp, side: r.side } : null;
     let endPos = null;
     const next = () => {
       if (!seq || seq.token !== token) return;
@@ -6354,7 +6369,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
         }
         return;
       }
-      if (step.type === 'osc') { resume = { low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib }; endPos = null; }
+      if (step.type === 'osc') { resume = { low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib, amp: step.amp, side: step.side }; endPos = null; }
       if (step.type === 'move') endPos = step.to;
       const m = state.motion;
       const { minPos, maxPos } = getSettings();
@@ -6384,7 +6399,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       } else {
         // Innerhalb einer Folge ohne sanftes Anlaufen: die KI hat genau
         // diesen Schritt gewählt, er soll sofort in seinem Tempo laufen.
-        applyState({ low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib }, true);
+        applyState({ low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib, amp: step.amp, side: step.side }, true);
         if (step.ms) later(step.ms); else seq = null;
       }
     };
@@ -6464,7 +6479,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       bpm: Math.max(0, Math.min(MOTION_LIMITS.maxBpm, Math.round((req && req.bpm) || 0))),
       texture,
     };
-    m.target = { low, high, bpm, texture, tremorBpm: Math.round((req && (req.vib != null ? req.vib : req.bpm)) || 0) };
+    if (texture === 'wellenhub') { m.requested.vib = req && req.vib; m.requested.amp = req && req.amp; m.requested.side = req && req.side; }
+    m.target = { low, high, bpm, texture, tremorBpm: Math.round((req && (req.vib != null ? req.vib : req.bpm)) || 0), amp: req && Number(req.amp) > 0 ? Number(req.amp) : 0, side: req && (req.side === 'up' || req.side === 'down') ? req.side : null };
     m.texture = texture;
     logEvent('motion', { device: label, low: m.requested.low, high: m.requested.high, bpm: m.requested.bpm, texture });
 
@@ -6585,6 +6601,21 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       const p2 = c.low + (c.high - c.low) * tri + m.zhSign * amp / 2;
       const ms = sendMove(Math.max(c.low - amp / 2, Math.min(c.high + amp / 2, p2)), fastGap, fastGap);
       m.timer = setTimeout(tick, Math.max(fastGap, ms));
+      return;
+    }
+    // 4.49: Wellenhub - Grundhub als Sinus, darauf eine zweite Welle (siehe wellenAt)
+    if (m.texture === 'wellenhub') {
+      const strokeMs = Math.max(600, Math.min(8000, 60000 / Math.max(6, c.bpm)));
+      const rate = Math.max(40, Math.min(320, m.target.tremorBpm || 150));   // kleine Wellen je Minute
+      const rippleMs = 60000 / rate;
+      const stepMs2 = Math.max(fastGap, Math.min(170, Math.round(rippleMs / 5)));
+      const { minPos: mn, maxPos: mx } = getSettings();
+      const ampDev = (m.target.amp || 70) * Math.max(1, mx - mn) / 999;
+      m.whB = ((m.whB || 0) + stepMs2 / strokeMs) % 1;
+      m.whR = ((m.whR || 0) + stepMs2 / rippleMs) % 1;
+      const p2 = wellenAt(m.whB, m.whR, c.low, c.high, ampDev, m.target.side);
+      const ms = sendMove(Math.max(mn, Math.min(mx, p2)), stepMs2, fastGap);
+      m.timer = setTimeout(tick, Math.max(stepMs2, ms));
       return;
     }
     // Rampe: jeder Hub beginnt langsam und wird bis zum Umkehrpunkt immer
@@ -9463,7 +9494,7 @@ function applyAnchor(cue) {
   let bpm = Number(st.bpm) || 0, tex = st.texture || 'smooth';
   const idle = tex === 'stop' || tex === 'hold' || bpm <= 0;
   if (idle) { bpm = cue.slow ? 16 : 26; tex = 'sine'; }
-  if (tex === 'tremor' || tex === 'zitterhub') tex = 'sine';
+  if (tex === 'tremor' || tex === 'zitterhub' || tex === 'wellenhub') tex = 'sine';
   if (cue.slow) { bpm = Math.min(bpm, 30); if (tex === 'pulse') tex = 'sine'; }
   const mid = (low + high) / 2;
   let what = '';
@@ -11059,8 +11090,8 @@ function hrCheckPattern() {
 // Auswertung Zusammenhänge aus - auch ohne „Entdecken", aus jeder Sitzung.
 let currentSpeaker = null, currentSpeakerAt = 0;
 function noteSpeaker(role) { currentSpeaker = role === 'narrator' ? 'Erzähler' : role; currentSpeakerAt = Date.now(); try { updateStage(role); } catch (e) {} }
-const TEX_CODES = { smooth: 1, pulse: 2, tremor: 3, hold: 4, stop: 0, accel: 5, zitterhub: 6, sine: 7 };
-const TEX_NAMES = ['steht', 'gleichmäßig', 'Pulse', 'Zittern', 'hält', 'beschleunigend', 'Zitterhub', 'weich'];
+const TEX_CODES = { smooth: 1, pulse: 2, tremor: 3, hold: 4, stop: 0, accel: 5, zitterhub: 6, sine: 7, wellenhub: 8 };
+const TEX_NAMES = ['steht', 'gleichmäßig', 'Pulse', 'Zittern', 'hält', 'beschleunigend', 'Zitterhub', 'weich', 'Wellenhub'];
 // Atemfrequenz aus der Herzfrequenzvariabilität (respiratorische Sinusarrhythmie):
 // RR-Abstände glätten, Trend abziehen, Nulldurchgänge zählen.
 function breathRate(t0, t1) {
@@ -11791,7 +11822,7 @@ function motionInWords(st) {
     : st.bpm <= 100 ? 'schnell' : st.bpm <= 170 ? 'sehr schnell' : 'so schnell es geht';
   const stroke = len >= 650 ? 'über fast die ganze Länge' : len >= 350 ? `in langen Hüben ${zone}`
     : len >= 180 ? `in mittellangen Hüben ${zone}` : `in kurzen Hüben ${zone}`;
-  const art = st.texture === 'pulse' ? ', in deutlich abgesetzten Stößen' : ', fließend';
+  const art = st.texture === 'pulse' ? ', in deutlich abgesetzten Stößen' : st.texture === 'wellenhub' ? ', und auf jedem Hub rollen kleine Wellen mit' : ', fließend';
   return `bewegt sich ${tempo} ${stroke}${art}`;
 }
 
@@ -11857,6 +11888,7 @@ const TEXTURE_LABELS = {
   pulse: 'pulse (schneller Stoß zum Umkehrpunkt, dann kurz halten - deutlich abgesetzt)',
   hold: 'hold (Bewegung ruht an einer Stelle, kein Hub)',
   accel: 'accel (Rampe: jeder Hub beginnt langsam und wird bis zum Umkehrpunkt immer schneller)',
+  wellenhub: 'wellenhub (eine Welle auf der Welle: der Hub läuft weich über den Bereich, und auf dem Weg rollen zusätzlich kleine schnelle Wellen mit - mal hier, mal da; übernatürlich, das kann keine Hand)',
   sine: 'sine (weich und rund wie eine Sinuskurve: an den Umkehrpunkten sanft abbremsen und wieder anziehen, in der Mitte am schnellsten - wie eine streichelnde Hand, ein wiegendes Becken, eine Welle)',
   tremor: 'tremor (feines, schnelles Zittern auf kurzer Strecke; low und high legen Ort und Weite fest, 12 bis 90 Einheiten; bpm legt fest, wie schnell es zittert: 0 ist ein ruhiges Flattern, 230 so schnell das Gerät kann)',
   stop: 'stop (Gerät kommt zur Ruhe)',
@@ -11866,7 +11898,7 @@ function allowedTexturesFor(prefix) {
   const list = ['smooth']; // always available - it's the baseline movement
   if (on('pulse')) list.push('pulse');
   if (on('tremor')) list.push('tremor', 'zitterhub');   // Zitterhub: Hub über den Bereich mit Zittern darauf
-  list.push('accel', 'sine');
+  list.push('accel', 'sine', 'wellenhub');
   return list;
 }
 
@@ -11877,7 +11909,7 @@ function allowedTexturesFor(prefix) {
 const MOTION_PRIORITY = `FÜR DIE BEWEGUNGSWERTE (Marker bzw. Werte - nicht für den gesprochenen Text) GILT ALS WICHTIGSTES: Die Bewegung passt genau zu dem, was in diesem Moment passiert - und sie verändert sich ständig. Der Spannungsbogen ist nur der grobe Rahmen; die Situation im Text geht immer vor.
 - STELLE aus dem Text, nach der Gerätebeschreibung: nur die Spitze = kurzer Hub ganz oben (etwa 720-950); tief, am Schaft, bis zum Ansatz = unten (etwa 50-450); ganz rein und raus = die ganze Länge (etwa 50-950).
 - TEMPO aus den Verben: streicheln, gleiten, erkunden = langsam; reiben, reiten, stoßen, pumpen = schnell; zittern, flattern, vibrieren = tremor; innehalten, festhalten, warten lassen = hold; ablassen, aufhören = stop.
-- ART: fließend = smooth, einzelne harte Stöße = pulse, feines Beben = tremor, Hub über die ganze Länge mit Zittern darauf (z. B. Zunge und Hand zugleich) = zitterhub, langsam anfangen und zum Umkehrpunkt hin immer schneller = accel (Rampe), weich, rund, wiegend, gleitend (an den Enden sanft bremsen) = sine - nutze sine oft für Zärtliches, Reiten, Streicheln und lange Züge, damit es sich nicht nur nach geraden Zacken anfühlt. Eine einzelne beschleunigende Fahrt: "zu 950 in 3s beschleunigend".
+- ART: fließend = smooth, einzelne harte Stöße = pulse, feines Beben = tremor, Hub über die ganze Länge mit Zittern darauf (z. B. Zunge und Hand zugleich) = zitterhub, ein weicher Hub, auf dem kleine Wellen mitrollen (übernatürlich, mehrere Zungen, Wellen im Körper, etwas Fremdes, Magisches) = wellenhub, langsam anfangen und zum Umkehrpunkt hin immer schneller = accel (Rampe), weich, rund, wiegend, gleitend (an den Enden sanft bremsen) = sine - nutze sine oft für Zärtliches, Reiten, Streicheln und lange Züge, damit es sich nicht nur nach geraden Zacken anfühlt. Eine einzelne beschleunigende Fahrt: "zu 950 in 3s beschleunigend".
 - EINMALIGES bleibt einmalig: "einmal ganz hoch", "kurz innehalten", "dann zittern" sind Schritte einer Folge, kein Zustand, der sich wiederholt - wo das Format Folgen erlaubt, nutze sie.
 - VARIANZ: Zwei aufeinanderfolgende Abschnitte haben fast nie dieselben Werte. Wechsle Stelle, Hublänge, Tempo UND Art - nicht nur das Tempo in kleinen Schritten. Nutze die ganze Spannbreite, von ganz langsam und lang bis sehr schnell und kurz, dazu pulse, tremor und hold. Keine gleichförmigen Treppen.
 - JEDE HANDLUNG FÜHLT SICH EIGEN AN - man soll am Gerät spüren, was gerade passiert: Hand = gleichmäßig über die ganze Länge, mal fester (pulse), Griffwechsel mit kurzem Halten; Mund = eher kurz und weiter oben, Zunge = zittern_oben oder zitterhub, tief nehmen = langsam bis ganz unten; Reiten = tief unten, Tempo und Wellen bestimmt sie (welle, lange Hübe); zwischen den Brüsten = mittig, weich, gleichmäßig; von hinten = kräftig, pulse; Handwechsel = kurze Pause, dann fängt die andere in IHRER Art neu an.
@@ -14196,9 +14228,9 @@ function deviceStyleAuto(c) {
   const order = Object.entries(sc).sort((a, b) => b[1] - a[1]), top = order[0][1] > 0 ? order[0][0] : 'tender', second = order[1][1] > 1 ? order[1][0] : null;
   const S = {
     control: 'bestimmt das Tempo selbst: lange, tiefe Hübe (tief_langsam, ganze_laenge), lässt warten (halbweg_anhalten, treppe), hört kurz vor dem Höhepunkt abrupt auf und macht erst auf ihr Wort weiter',
-    tender: 'ruhig und hingebungsvoll: atem, welle, ganze_laenge langsam, weiche Übergänge, baut sehr langsam auf',
-    tease: 'neckend: spitze_necken, locken, stottern, zittern_oben, ständige Tempowechsel und kleine Überraschungen',
-    urge: 'drängend und wild: steigern, rampe, zitterhub, schnelle volle Hübe, kaum Pausen',
+    tender: 'ruhig und hingebungsvoll: atem, welle, wellenhub, ganze_laenge langsam, weiche Übergänge, baut sehr langsam auf',
+    tease: 'neckend: spitze_necken, locken, stottern, zittern_oben, wellen_hoch, huebchen, ständige Tempowechsel und kleine Überraschungen',
+    urge: 'drängend und wild: steigern, rampe, zitterhub, schwebung, schnelle volle Hübe, kaum Pausen',
   };
   return S[top] + (second ? '; dazu ein wenig ' + S[second].split(':')[0] : '');
 }
@@ -17651,6 +17683,12 @@ const PATTERN_INFO = {
   rampe: 'jeder Hub beginnt langsam und wird bis oben immer schneller',
   hochfahren: 'einmal langsam beschleunigend ganz nach oben, dann oben weiter',
   zitterhub: 'Hub über die ganze Länge, dabei zittert es die ganze Zeit (wie Zunge und Hand zugleich)',
+  wellenhub: 'ÜBERNATÜRLICH: weicher langer Hub, auf dem kleine schnelle Wellen mitrollen - jedes Mal an einer anderen Stelle',
+  huebchen: 'ÜBERNATÜRLICH: langer Hub, mitten auf dem Weg kleine Gegenhübe - wie mehrere Bewegungen in einer',
+  wellen_hoch: 'ÜBERNATÜRLICH: nur auf dem Weg nach oben rollen kleine Wellen mit, runter glatt',
+  wellen_runter: 'ÜBERNATÜRLICH: nur auf dem Weg nach unten rollen kleine Wellen mit, hoch glatt',
+  schwebung: 'ÜBERNATÜRLICH: zwei Wellen überlagern sich - die Hübe schwellen langsam an und ab, mal lang, mal fast nichts',
+  uebernatuerlich: 'ÜBERNATÜRLICH: wechselt durch alle Wellen-auf-der-Welle-Bewegungen - für Magisches, Fremdes, Unmögliches',
   treppe: 'von der Spitze aus Stufe für Stufe tiefer, mit kurzen Pausen, bis zur ganzen Länge',
   locken: 'necken an der Spitze, dann plötzlich ein paar ganze Hübe, wieder necken',
   atem: 'ganz ruhige lange Hübe im Atemrhythmus',
@@ -17682,6 +17720,8 @@ function expandPattern(name, tempo) {
   const osc = (low, high, bpm, texture, ms, vib) => ({ type: 'osc', low, high, bpm, texture: texture || 'smooth', ms: ms || 0, vib });
   const hold = (ms) => ({ type: 'hold', ms });
   const move = (to, ms, ease) => ({ type: 'move', to, ms, ease: ease === 'sine' || ease === 'out' ? ease : !!ease });
+  // Wellenhub: Grundhub low-high in bpm, rate kleine Wellen je Minute, amp ihre Weite (0-999), side nur hoch/runter
+  const wh = (low, high, bpm, rate, amp, side, ms) => ({ type: 'osc', low, high, bpm, texture: 'wellenhub', ms: ms || 0, vib: rate, amp, side: side || undefined });
   const b = pick(30, 55, 90);
   const patterns = {
     gelernt: () => lmPatternSteps(t) || [osc(280, 720, b, 'sine', 2000), osc(80, 920, b, 'sine')],   // 4.46: von FapTap gemerkt
@@ -17698,6 +17738,13 @@ function expandPattern(name, tempo) {
     hochfahren: () => [move(950, pick(4000, 2500, 1500), true), osc(700, 950, b, 'sine')],
     // neu (3.21)
     zitterhub: () => [osc(60, 960, pick(24, 40, 65), 'zitterhub', 0, pick(120, 170, 220))],
+    // 4.49: Welle auf der Welle - übernatürliche Bewegungen
+    wellenhub: () => [wh(60, 940, pick(14, 22, 34), pick(110, 150, 200), 60)],
+    huebchen: () => [wh(80, 920, pick(12, 18, 28), pick(70, 100, 140), 150)],
+    wellen_hoch: () => [wh(60, 940, pick(14, 22, 34), pick(120, 160, 210), 90, 'up')],
+    wellen_runter: () => [wh(60, 940, pick(14, 22, 34), pick(120, 160, 210), 90, 'down')],
+    schwebung: () => [wh(260, 740, pick(26, 38, 55), Math.round(pick(26, 38, 55) * 1.12), 210)],
+    uebernatuerlich: () => [wh(60, 940, pick(14, 22, 34), pick(110, 150, 200), 60, null, 9000), wh(60, 940, pick(14, 22, 34), pick(120, 160, 210), 90, 'up', 9000), wh(80, 920, pick(12, 18, 28), pick(70, 100, 140), 150, null, 9000), wh(260, 740, pick(26, 38, 55), Math.round(pick(26, 38, 55) * 1.12), 210, null, 9000), wh(60, 940, pick(14, 22, 34), pick(120, 160, 210), 90, 'down')],
     herzschlag: () => { const beat = () => [move(950, pick(260, 200, 160)), move(760, pick(220, 170, 140)), move(950, pick(220, 170, 140)), move(760, pick(260, 200, 160)), hold(pick(900, 650, 420))]; return [move(760, 800)].concat(beat(), beat(), beat(), beat(), beat(), beat()); },
     kaskade: () => [800, 650, 480, 300, 120, 40].map(lo => osc(lo, 960, pick(30, 50, 80), 'smooth', 2200)).concat([osc(40, 960, pick(30, 50, 80))]),
     spirale: () => [[40, 960, 0.5], [250, 960, 0.75], [450, 960, 1], [620, 965, 1.35], [760, 970, 1.7]].map(([lo, hi, f], i, arr) => osc(lo, hi, Math.round(pick(28, 45, 70) * f), 'smooth', i < arr.length - 1 ? 3000 : 0)),
@@ -18324,7 +18371,7 @@ function parseMotionStep(raw) {
   if (/^(?:stopp|stop|aus|ende)$/.test(t)) return { type: 'stop' };
   if ((m = t.match(/^(?:(pendeln|pendel|gleiten|streichen|streicheln|stoßen|stossen|pumpen|welle|wiegen|schwingen|wogen|kreisen|weich)\s*)?(\d{1,3})\s*-\s*(\d{1,3})\s*@\s*(\d{1,3})\s*([a-z]+)?\s*(?:(\d+(?:[.,]\d+)?)\s*s\w*)?$/))) {
     const verb = m[1] || '';
-    let texture = m[5] && ['smooth', 'pulse', 'tremor', 'hold', 'stop', 'accel', 'sine', 'zitterhub'].includes(m[5]) ? m[5] : m[5] === 'weich' || m[5] === 'rund' ? 'sine' : (/^(sto|pump)/.test(verb) ? 'pulse' : /^(wieg|schwing|wog|kreis|weich|gleit|streich|welle)/.test(verb) ? 'sine' : 'smooth');
+    let texture = m[5] && ['smooth', 'pulse', 'tremor', 'hold', 'stop', 'accel', 'sine', 'zitterhub', 'wellenhub'].includes(m[5]) ? m[5] : m[5] === 'weich' || m[5] === 'rund' ? 'sine' : (/^(sto|pump)/.test(verb) ? 'pulse' : /^(wieg|schwing|wog|kreis|weich|gleit|streich|welle)/.test(verb) ? 'sine' : 'smooth');
     return { type: 'osc', low: pos999(m[2]), high: pos999(m[3]), bpm: parseInt(m[4], 10), texture, ms: m[6] ? clampMs(m[6], 300, 60000) : 0 };
   }
   if ((m = t.match(/^(?:zu|zur|zum|auf|nach|bis|hoch(?:\s+(?:auf|zu|bis))?|runter(?:\s+(?:auf|zu|bis))?|hinauf|hinunter|fahr\w*|gleit\w*)?\s*(\d{1,3})\s*(?:in\s*)?(\d+(?:[.,]\d+)?)\s*s\w*(?:\s+(beschleunigend|schneller\s+werdend|rampe|immer\s+schneller|weich|sanft|rund|abbremsend|bremsend|langsamer\s+werdend))?$/))) {
@@ -18369,7 +18416,7 @@ function parseMotionStepLoose(raw) {
   }
   let step = parseMotionStep(t);
   if (step) return step;
-  const fixed = t.replace(/(@\s*\d{1,3})\s+[a-zäöüß]+(\s|$)/, (all, bpm, end) => /(smooth|pulse|tremor|accel|hold|stop|zitterhub|sine|weich|rund)/.test(all) ? all : bpm + ' smooth' + end);
+  const fixed = t.replace(/(@\s*\d{1,3})\s+[a-zäöüß]+(\s|$)/, (all, bpm, end) => /(smooth|pulse|tremor|accel|hold|stop|zitterhub|wellenhub|sine|weich|rund)/.test(all) ? all : bpm + ' smooth' + end);
   if (fixed !== t && (step = parseMotionStep(fixed))) return step;
   const words = t.split(' ');
   for (let k = 1; k < words.length && k <= 3; k++) {
@@ -18469,7 +18516,7 @@ function stripMarkerDebris(line) {
   return String(line)
     // Bewegungsschritte, die ohne Klammern im Text gelandet sind:
     // "zu 100 in 1s | halten 2s", "pendeln 300-600@40 smooth 3s", "300-700@15"
-    .replace(/\b(zu \d{1,3} in [\d.,]+ ?s|halten [\d.,]+ ?s|(?:pendeln|stoßen|stossen|zittern|rampe) \d{1,3}-\d{1,3}@\d{1,3}(?:-\d{1,3})?(?: [a-z]+)?(?: [\d.,]+ ?s)?|\d{1,3}-\d{1,3}@\d{1,3}(?: (?:smooth|pulse|tremor|hold|stop|accel|zitterhub))?|[a-zäöü]+_[a-zäöü_]+(?: (?:langsam|mittel|schnell))?(?: [\d.,]+ ?s)?)\b/gi, ' ')
+    .replace(/\b(zu \d{1,3} in [\d.,]+ ?s|halten [\d.,]+ ?s|(?:pendeln|stoßen|stossen|zittern|rampe) \d{1,3}-\d{1,3}@\d{1,3}(?:-\d{1,3})?(?: [a-z]+)?(?: [\d.,]+ ?s)?|\d{1,3}-\d{1,3}@\d{1,3}(?: (?:smooth|pulse|tremor|hold|stop|accel|zitterhub|wellenhub|sine))?|[a-zäöü]+_[a-zäöü_]+(?: (?:langsam|mittel|schnell))?(?: [\d.,]+ ?s)?)\b/gi, ' ')
     .replace(/\bedge \d{1,2}\s*\/\s*\d{1,2}(?: [\d.,]+ ?s)?\b/gi, ' ')
     // ein mitgeschriebener Ablauf: "0-3 s hoch zur Spitze · 3-5 s Stillstand"
     .replace(/\(?\b\d+(?:,\d)?\s?-\s?\d+(?:,\d)?\s?s\b[^·.\n]{0,60}(?:·\s*\d+(?:,\d)?\s?-\s?\d+(?:,\d)?\s?s\b[^·.\n]{0,60})*\)?/g, ' ')
@@ -26885,6 +26932,7 @@ function mvSim(steps, maxMs) {
     if (st.type !== 'osc') continue;
     const end = st.ms ? Math.min(maxMs, t + st.ms) : maxMs, tex = st.texture || 'smooth', bpm = Math.max(2, st.bpm || 60);
     let up = pos < (st.low + st.high) / 2;
+    if (tex === 'wellenhub') { const strokeMs = Math.max(600, Math.min(8000, 60000 / Math.max(6, bpm))), rippleMs = 60000 / Math.max(40, Math.min(320, st.vib || 150)); let pb = 0, pr = 0; while (t < end) { pb = (pb + dt / strokeMs) % 1; pr = (pr + dt / rippleMs) % 1; pos = wellenAt(pb, pr, st.low, st.high, st.amp || 70, st.side); t += dt; push(); } continue; }
     if (tex === 'zitterhub') { const strokeMs = Math.max(400, Math.min(6000, 60000 / Math.max(6, bpm))); const amp = Math.max(20, Math.min(90, 25 + (st.vib || 120) * 0.25)); let ph = 0, sg = 1; while (t < end) { ph = (ph + fastGap / strokeMs) % 1; const tri = ph < 0.5 ? ph * 2 : 2 - ph * 2; sg = -sg; pos = st.low + (st.high - st.low) * tri + sg * amp / 2; t += fastGap; push(); } continue; }
     const half = tex === 'tremor' ? Math.round(200 - (bpm / 230) * (200 - fastGap)) : Math.max(130, Math.min(4000, 30000 / bpm));
     while (t < end) {
