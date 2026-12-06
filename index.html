@@ -3708,8 +3708,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.53';
+const APP_VERSION = '4.54';
 const CHANGELOG = [
+  { v: '4.54', date: '2026-12-06', items: [
+    '🌬️ Neues Spiel „Atem führen" (Spielen → Mit Gerät): Das Gerät atmet mit dir - hoch beim Einatmen, runter beim Ausatmen, als weiche Kurve, und ein Kreis auf dem Bildschirm atmet im selben Takt. Es hört deinen Atem übers Mikrofon (sonst über den Pulsgurt) und folgt ihm erst.',
+    'Dann führt es dich: „Ruhiger" verlangsamt in kleinen Schritten bis auf 6 Atemzüge pro Minute - gut zum Hinauszögern. „Steigern" zieht bis 30 an. „Folgen" bleibt einfach bei deinem Atem. Es läuft nie weit vor deinem echten Atem her.',
+  ] },
   { v: '4.53', date: '2026-12-06', items: [
     '💃 Figuren lernen ihre Bewegungen: Tippst du 🔥 oder 👍, sagst du „genau so", „gefällt mir", „nicht aufhören" - oder steigt dein Puls deutlich -, merkt sich die Figur, die gerade spricht, was das Gerät in dem Moment tat. Ihre besten Bewegungen kennt sie beim nächsten Mal und greift sie auf.',
     '💋 Das Markenzeichen wächst mit: Nach einigen neuen Treffern ersetzt die Figur am Ende der Sitzung einen Teil ihrer Markenzeichen-Bewegung durch das, was bei dir am besten ankam. Im Protokoll steht, was sich geändert hat. In „Zu zweit" und „Wünsche ansprechen" wird nichts gelernt.',
@@ -26655,6 +26659,7 @@ const GAME_INFO = {
   deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
   evening: { icon: '🌒', title: 'Abend starten', go: () => startEvening() },
   foyer: { icon: '🛎️', title: 'Empfang', go: () => openFoyer() },
+  breath: { icon: '🌬️', title: 'Atem führen', go: () => openBreathLead() },
 };
 // Untertitel der Spiel-Kacheln (4.04: die Arcade-, Minuten- und Flaschen-Zeilen standen vorher in vier Wickeln verteilt)
 function gameSub(key) {
@@ -26665,6 +26670,7 @@ function gameSub(key) {
     if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'foyer') return 'sag, worauf du Lust hast';
+    if (key === 'breath') return 'das Gerät atmet mit dir';
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
     if (key === 'hoerspiel') return 'mitten in einer Geschichte';
@@ -27067,11 +27073,96 @@ function closeFoyer() {
   const w = document.getElementById('foyerSheet'); if (w) w.style.display = 'none';
 }
 
+// ======================= 4.54: ATEM FÜHREN =======================
+// Das Gerät atmet mit: hoch beim Einatmen, runter beim Ausatmen, als weiche Kurve. Erst folgt es deinem Atem
+// (aus den Atemgeräuschen übers Mikrofon, sonst aus dem Pulsgurt), dann führt es dich langsam - ruhiger zum
+// Hinauszögern oder schneller zum Steigern. Der Kreis auf dem Bildschirm atmet im selben Takt.
+const br = { on: false, mode: 'ruhiger', rate: 12, target: 12, measured: null, timer: null, phaseUp: true, startedAt: 0, lastAdjust: 0, v: null };
+function brMeasure() {
+  try {
+    const now = Date.now(), b = micSense.breaths.filter(x => now - x.t < 45000).map(x => x.t);
+    if (b.length >= 4) { const d = []; for (let i = 1; i < b.length; i++) d.push(b[i] - b[i - 1]); d.sort((x, y) => x - y); const med = d[Math.floor(d.length / 2)]; if (med > 1500 && med < 15000) return Math.round(600000 / med) / 10; }
+  } catch (e) {}
+  try { const r = breathRate(Date.now() - 60000, Date.now()); if (r && r > 3 && r < 40) return Math.round(r * 10) / 10; } catch (e) {}
+  return null;
+}
+function brUi() {
+  let v = document.getElementById('brView'); if (v) return v;
+  v = document.createElement('div'); v.id = 'brView';
+  v.style.cssText = 'position:fixed; inset:0; z-index:3000; background:radial-gradient(circle at 50% 40%, #1a2233, #05070c); display:none; flex-direction:column; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 20px); color:#fff;';
+  v.innerHTML = `<div style="width:100%; display:flex; justify-content:space-between; align-items:center;"><b style="font-size:18px;">🌬️ Atem führen</b><button type="button" class="btn-secondary br-x" style="width:auto; height:36px; padding:0 12px;">✕</button></div>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:18px;">
+      <div class="br-circle" style="width:120px; height:120px; border-radius:50%; background:radial-gradient(circle, rgba(140,200,255,0.55), rgba(80,120,255,0.15)); box-shadow:0 0 60px rgba(120,170,255,0.45);"></div>
+      <div class="br-word" style="font-size:22px; letter-spacing:0.08em;"></div>
+      <div class="br-info hint" style="text-align:center; color:rgba(255,255,255,0.75);"></div>
+    </div>
+    <div style="width:100%; max-width:480px;">
+      <div style="display:flex; gap:8px;"><button type="button" class="btn-secondary br-m" data-m="folgen" style="flex:1;">Folgen</button><button type="button" class="btn-secondary br-m" data-m="ruhiger" style="flex:1;">Ruhiger</button><button type="button" class="btn-secondary br-m" data-m="steigern" style="flex:1;">Steigern</button></div>
+      <button type="button" class="btn-secondary br-mic" style="width:100%; margin-top:8px; display:none;">🎤 Atem übers Mikrofon hören</button>
+    </div>`;
+  document.body.appendChild(v);
+  v.querySelector('.br-x').onclick = brStop;
+  v.querySelectorAll('.br-m').forEach(b => b.onclick = () => { br.mode = b.dataset.m; br.lastAdjust = 0; brPaint(); logEvent('msg', { role: 'system', text: `🌬️ Atem führen: ${br.mode}` }); });
+  v.querySelector('.br-mic').onclick = () => { safeSet('companion_micSense', 'true'); try { startMicSense(); } catch (e) {} brPaint(); };
+  br.v = v; return v;
+}
+function brPaint() {
+  const v = br.v; if (!v) return;
+  v.querySelectorAll('.br-m').forEach(b => { b.style.borderColor = b.dataset.m === br.mode ? 'var(--gold)' : ''; });
+  const m = br.measured;
+  v.querySelector('.br-info').innerHTML = `Dein Atem: ${m ? m.toString().replace('.', ',') + ' Züge/Min' : 'noch nicht gehört'} · Gerät: ${br.rate.toFixed(1).replace('.', ',')}/Min${br.mode !== 'folgen' ? ` → Ziel ${br.target}/Min` : ''}${device1.isConnected() ? '' : '<br>Gerät 1 ist nicht verbunden - nur der Kreis atmet'}`;
+  v.querySelector('.br-mic').style.display = micSense.analyser ? 'none' : '';
+}
+// Alle 20 s nachstellen: Folgen = gemessener Atem, Ruhiger = in kleinen Schritten bis 6/Min, Steigern = bis 30/Min
+function brAdjust() {
+  const m = brMeasure(); if (m) br.measured = m;
+  if (Date.now() - br.lastAdjust < 20000) return;
+  br.lastAdjust = Date.now();
+  if (br.mode === 'folgen') { br.target = Math.round(br.measured || br.rate); br.rate = br.measured || br.rate; }
+  else {
+    br.target = br.mode === 'ruhiger' ? 6 : 30;
+    const base = br.measured ? (br.mode === 'ruhiger' ? Math.min(br.rate, br.measured + 1) : Math.max(br.rate, br.measured - 1)) : br.rate;
+    const step = br.mode === 'ruhiger' ? -0.8 : 1.5;   // nie mehr als einen kleinen Schritt vor dem echten Atem
+    br.rate = Math.max(6, Math.min(30, base + step));
+    if (br.mode === 'ruhiger' && br.rate < br.target) br.rate = br.target;
+    if (br.mode === 'steigern' && br.rate > br.target) br.rate = br.target;
+  }
+  brPaint();
+}
+function brBeat() {
+  if (!br.on) return;
+  brAdjust();
+  const full = 60000 / br.rate, half = Math.round(full / 2);
+  br.phaseUp = !br.phaseUp;
+  const up = br.phaseUp;
+  const c = br.v.querySelector('.br-circle');
+  c.style.transition = `transform ${half}ms cubic-bezier(0.37,0,0.63,1)`; c.style.transform = up ? 'scale(2.1)' : 'scale(1)';
+  br.v.querySelector('.br-word').textContent = up ? 'einatmen' : 'ausatmen';
+  try { if (device1.isConnected()) device1.runSequence([{ type: 'move', to: up ? 900 : 120, ms: half, ease: 'sine' }]); } catch (e) {}
+  br.timer = setTimeout(brBeat, half);
+}
+function openBreathLead() {
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  const v = brUi();
+  if (micSenseEnabled()) { try { startMicSense(); } catch (e) {} }
+  br.measured = brMeasure(); br.rate = br.measured || 12; br.target = br.rate; br.lastAdjust = Date.now();
+  br.on = true; br.startedAt = Date.now(); br.phaseUp = false;
+  v.style.display = 'flex'; brPaint();
+  logEvent('msg', { role: 'system', text: `🌬️ Atem führen gestartet: ${br.mode}, Atem ${br.measured || 'unbekannt'}, Start ${br.rate}/Min` });
+  clearTimeout(br.timer); brBeat();
+}
+function brStop() {
+  br.on = false; clearTimeout(br.timer);
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) {}
+  if (br.v) br.v.style.display = 'none';
+  logEvent('msg', { role: 'system', text: `🌬️ Atem führen beendet nach ${Math.round((Date.now() - br.startedAt) / 60000)} Min, zuletzt ${br.rate.toFixed(1)}/Min (Atem ${br.measured || '?'})` });
+}
+
 // ---------- Spielen ----------
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Arcade', ['arcade', 'rhythm']],
-  ['Mit Gerät', ['deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
+  ['Mit Gerät', ['breath', 'deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['foyer', 'salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
