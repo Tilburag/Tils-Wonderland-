@@ -3716,8 +3716,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.63';
+const APP_VERSION = '4.64';
 const CHANGELOG = [
+  { v: '4.64', date: '2026-12-06', items: [
+    '📺 FapTap mit Bewegungs-Balken: Im FapTap-Fenster zeigt ein senkrechter Balken live, was FapTap gerade schickt (unten = ganz tief, oben = Spitze), daneben Tempo, Bereich und Position. Das geht auch ohne verbundenes Gerät - so kannst du erst einmal nur zuschauen und ausprobieren. Was ohne Gerät ankommt, kannst du trotzdem mit 🔥/👍 merken.',
+    '„Testbewegung" lässt den Balken 15 Sekunden ein Muster fahren, damit du siehst, wie die Anzeige aussieht - das Gerät bewegt sich dabei nicht, und die Testbewegung wird nie gelernt.',
+  ] },
   { v: '4.63', date: '2026-12-06', items: [
     '🐞 FapTap war unter „Spielen" verschwunden (beim Umbau der Spiele-Seite rausgefallen). Die Kachel 📺 FapTap steht jetzt wieder ganz vorn unter „Mit Gerät" - mit der Zahl der gemerkten Bewegungen.',
   ] },
@@ -6807,14 +6811,17 @@ function ftbHandle(txt) {
     const m = ln.trim().match(/^L0(\d{1,5})(?:I(\d{1,6}))?/i); if (!m) continue;   // nur die Längsachse - R0 & Co. kann das SSR1 nicht
     const frac = parseInt(m[1], 10) / Math.pow(10, m[1].length);
     const ms = m[2] ? Math.max(1, Math.min(20000, parseInt(m[2], 10))) : 60;
-    if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus('FapTap sendet - aber Gerät 1 ist nicht verbunden'); } continue; }
-    if (Date.now() - ftb.lastAt > 3000) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
+    // 4.64: Erst anzeigen und mitschreiben - auch ohne Gerät (zum Ausprobieren und zum Lernen)
+    const freshStart = Date.now() - ftb.lastAt > 3000;
+    ftbVizMove(Math.round(frac * 999), ms);
     ftb.lastAt = Date.now(); ftb.n++; if (ftb.n === 1) safeSet('companion_ftbSeen', '1');
     ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
+    if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus(`FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); } continue; }
+    if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
     const L = device1.limits();
     device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
   }
-  if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(`FapTap steuert - ${ftb.n} Befehle angekommen`); }
+  if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(device1.isConnected() ? `FapTap steuert - ${ftb.n} Befehle angekommen` : `FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); }
 }
 // ---------- 4.46: Bewegungsgefühl aus FapTap ----------
 // Aus den letzten Sekunden werden die Wendepunkte gezogen: wohin jeder Zug geht und wie lange er dauert. Abgespielt
@@ -6926,6 +6933,50 @@ function ftbHrCheck() {
   const rise = lmHrRise();
   if (rise != null && rise >= 8 && Date.now() - ftbHr.lastAt > 45000) { ftbHr.lastAt = Date.now(); lmCapture('puls', 'puls'); }
 }
+// 4.64: Bewegungs-Anzeige im FapTap-Fenster - ein Balken wie das Gerät (unten = ganz tief, oben = Spitze),
+// dazu Tempo und Hub der letzten Sekunden. Läuft auch ohne verbundenes Gerät.
+const ftbViz = { from: 500, to: 500, t0: 0, ms: 1, raf: 0, demo: 0, demoRec: [] };
+function ftbVizPos(now) { const k = Math.max(0, Math.min(1, (now - ftbViz.t0) / ftbViz.ms)); return ftbViz.from + (ftbViz.to - ftbViz.from) * k; }
+function ftbVizMove(p, ms) { const now = performance.now(); ftbViz.from = ftbVizPos(now); ftbViz.to = p; ftbViz.t0 = now; ftbViz.ms = Math.max(1, ms); ftbVizStart(); }
+function ftbVizStats() {
+  const now = Date.now(), r = (ftbViz.demo ? ftbViz.demoRec : ftb.rec).filter(x => now - x.t < 10000);
+  if (r.length < 3) return null;
+  let turns = 0, dir = 0, lo = 999, hi = 0;
+  for (let i = 1; i < r.length; i++) { const d = Math.sign(r[i].p - r[i - 1].p); if (d && dir && d !== dir) turns++; if (d) dir = d; }
+  r.forEach(x => { lo = Math.min(lo, x.p); hi = Math.max(hi, x.p); });
+  const span = Math.max(1, (now - r[0].t) / 1000);
+  return { bpm: Math.round(turns / 2 / span * 60), lo, hi };
+}
+function ftbVizStart() {
+  if (ftbViz.raf) return;
+  const step = () => {
+    ftbViz.raf = 0;
+    const m = document.getElementById('ftbSheet'); if (!m || m.style.display === 'none') return;
+    const now = performance.now(), p = ftbVizPos(now);
+    const fill = m.querySelector('.ftb-viz-fill'), dot = m.querySelector('.ftb-viz-dot');
+    if (fill) fill.style.height = (p / 9.99) + '%';
+    if (dot) dot.style.bottom = `calc(${p / 9.99}% - 5px)`;
+    const st = m.querySelector('.ftb-viz-stats');
+    if (st && (!ftbViz.statAt || now - ftbViz.statAt > 500)) {
+      ftbViz.statAt = now; const s = ftbVizStats();
+      st.innerHTML = s ? `Tempo <b>~${s.bpm}/min</b><br>Bereich <b>${Math.round(s.lo / 10)}-${Math.round(s.hi / 10)} %</b><br>Position <b>${Math.round(p / 10)} %</b>` : 'Noch keine Bewegung.<br>Starte ein Video in FapTap - oder tippe auf „Testbewegung".';
+    }
+    // weiterlaufen, solange sich etwas bewegt oder gerade etwas ankam
+    if (now - ftbViz.t0 < ftbViz.ms + 600 || Date.now() - ftb.lastAt < 3000 || ftbViz.demo) ftbViz.raf = requestAnimationFrame(step);
+  };
+  ftbViz.raf = requestAnimationFrame(step);
+}
+// Testbewegung: 15 Sekunden ein wechselndes Muster nur auf dem Balken - das Gerät bewegt sich dabei nicht
+function ftbVizDemo() {
+  clearInterval(ftbViz.demo); ftbViz.demoRec = []; let up = true, k = 0; const t0 = Date.now();
+  const tick = () => {
+    if (Date.now() - t0 > 15000) { clearInterval(ftbViz.demo); ftbViz.demo = 0; ftbViz.demoRec = []; ftbVizMove(500, 600); return; }
+    const ms = k < 6 ? 700 : k < 14 ? 420 : 260, lo = k < 14 ? 150 : 400, hi = k % 5 === 4 ? 650 : 900;
+    ftbVizMove(up ? hi : lo, ms); ftbViz.demoRec.push({ t: Date.now(), p: up ? hi : lo, ms }); up = !up; k++;   // nicht in ftb.rec - die Testbewegung wird nie gelernt
+    clearInterval(ftbViz.demo); ftbViz.demo = setInterval(tick, ms);
+  };
+  tick();
+}
 function ftbUiTick() {
   const m = document.getElementById('ftbSheet'); if (!m) return;
   const mb = m.querySelector('.ftb-mic'); if (mb) { mb.textContent = ftbMic.on ? '🎤 Stimme wertet aus - an' : '🎤 Stimme auswerten'; mb.style.borderColor = ftbMic.on ? 'var(--gold)' : ''; }
@@ -6962,6 +7013,18 @@ function openFapTapBridge() {
       <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:18px;">📺 FapTap auf deinem Gerät</b><button type="button" class="btn-secondary ftb-close" style="width:auto; height:36px; padding:0 12px;">✕</button></div>
       <div class="ftb-status" style="margin:10px 0 6px; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
       <div style="display:flex; justify-content:space-between; font-size:13px; opacity:0.85;"><span class="ftb-live"></span><span class="ftb-hr"></span></div>
+      <div style="display:flex; gap:14px; align-items:stretch; margin-top:10px;">
+        <div style="position:relative; width:44px; height:150px; border-radius:22px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); overflow:hidden; flex:none;">
+          <div class="ftb-viz-fill" style="position:absolute; left:0; right:0; bottom:0; height:50%; background:linear-gradient(to top, rgba(212,175,55,0.15), rgba(212,175,55,0.45));"></div>
+          <div class="ftb-viz-dot" style="position:absolute; left:4px; right:4px; bottom:calc(50% - 5px); height:10px; border-radius:5px; background:var(--gold); box-shadow:0 0 10px var(--gold);"></div>
+        </div>
+        <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; font-size:13.5px;">
+          <div style="opacity:0.7; font-size:12px;">↑ Spitze</div>
+          <div class="ftb-viz-stats" style="line-height:1.5;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-end;"><span style="opacity:0.7; font-size:12px;">↓ ganz tief</span><button type="button" class="btn-secondary ftb-demo" style="width:auto; height:34px; padding:0 10px; font-size:13px;">Testbewegung</button></div>
+        </div>
+      </div>
+      <p class="hint" style="margin:6px 0 0;">Der Balken zeigt, was FapTap gerade schickt - auch ohne verbundenes Gerät. Auf einem Handy siehst du ihn nur, wenn diese App sichtbar ist (geteilter Bildschirm, oder FapTap auf dem Tablet).</p>
       <div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
       <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen oder einfach sagen - die App merkt sich die letzten Sekunden, und die Figuren setzen es später selbst ein.</div>
       <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:64px; font-size:22px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:64px; font-size:22px;">👍 Gut</button></div>
@@ -6989,6 +7052,7 @@ function openFapTapBridge() {
     m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; ftbMicStop(); };
     m.addEventListener('click', e => { if (e.target === m) { m.style.display = 'none'; ftbMicStop(); } });
     m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-demo').onclick = () => ftbVizDemo();
     m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
     m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
     m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
@@ -6998,6 +7062,7 @@ function openFapTapBridge() {
     m.querySelector('.ftb-open').onclick = () => { if (!ftb.on) { ftbStart(); m.querySelector('.ftb-toggle').textContent = 'Brücke aus'; } window.open('https://faptap.net', '_blank', 'noopener'); };
   }
   m.style.display = 'flex';
+  ftbViz.statAt = 0; ftbVizStart();
   m.querySelector('.ftb-nameIn').value = ftbName(); m.querySelector('.ftb-name').textContent = ftbName();
   m.querySelector('.ftb-hostIn').value = localStorage.getItem('companion_ftbHost') || '';
   m.querySelector('.ftb-lmCount').textContent = String(lmLoad().length);
