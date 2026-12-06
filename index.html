@@ -2175,8 +2175,8 @@
   </div>
   <div class="more-sheet" id="moreSheet">
     <button class="btn-secondary" id="autoBtn" type="button">Automatik</button>
-    <button class="btn-secondary" id="rememberBtn" type="button" title="Das bisherige Gespräch ins Gedächtnis der Figuren übernehmen">Erinnern</button>
-    <button class="btn-secondary" id="diaryBtn" type="button" title="Die Figuren schreiben jetzt in ihr Tagebuch">📖 Tagebuch schreiben</button>
+    <button class="btn-secondary" id="rememberBtn" type="button" style="display:none" title="Das bisherige Gespräch ins Gedächtnis der Figuren übernehmen">Erinnern</button>
+    <button class="btn-secondary" id="diaryBtn" type="button" style="display:none" title="Die Figuren schreiben jetzt in ihr Tagebuch">📖 Tagebuch schreiben</button>
     <button class="btn-secondary" id="photoBtn" type="button" title="Ein Foto an die Figuren schicken">📷 Foto</button>
     <input type="file" id="photoInput" accept="image/*" capture="user" style="display:none">
   </div>
@@ -3700,8 +3700,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.38';
+const APP_VERSION = '4.39';
 const CHANGELOG = [
+  { v: '4.39', date: '2026-12-06', items: [
+    '🧠 Figuren lernen selbst: Nach jeder Begegnung schreibt jede Figur auf ihre Karteikarte, was bei dir gut ankam und was weniger - aus deinen Worten, deinen 🔥 👍 👎 (jetzt auch ohne Pulsgurt) und dem, worauf du eingestiegen bist. Beim nächsten Mal lebt sie ihr Wesen entsprechend aus, ganz natürlich, ohne es aufzuzählen. Auf der Rückseite der Karte steht „Was sie bei dir gelernt hat". „Zu zweit" und „Wünsche ansprechen" bleiben privat.',
+    'Tagebuch und der Knopf „Erinnern" sind weg - gemerkt wird automatisch.',
+    '✨ Neue Figur aus deiner Beschreibung ist jetzt komplett fertig: Charakterkern, Markenzeichen samt Bewegung am Gerät, Tonfall, Stimme und Bilder richtet die App im Hintergrund selbst ein. Du musst nichts mehr einstellen.',
+  ] },
   { v: '4.38', date: '2026-12-06', items: [
     '🎧 Hörspiel und Abendbegleitung als schneller Dialog: Läuft die Geschichte von selbst weiter, sprechen die Figuren jetzt in kurzen Happen (höchstens 3 kurze Zeilen) statt in langen Blöcken mit bis zu 8 Zeilen. Das lädt schneller, und wenn du etwas sagst oder schreibst, passt es viel öfter dazwischen und sie gehen gleich darauf ein. Hörst du nur zu, reden sie einfach weiter.',
   ] },
@@ -13631,6 +13636,7 @@ function versionFromCharacter(c, versionNumber) {
     toyPref: c.toyPref || '',
     toyWish: c.toyWish || '',
     core: c.core || '',
+    learned: c.learned || '',   // 4.39: Selbst gelernt - bleibt bei jeder neuen Version erhalten
     replyLength: c.replyLength || 'mittel',
     temperature: typeof c.temperature === 'number' ? c.temperature : 0.8,
     voice: c.voice || '', elevenVoice: c.elevenVoice || '',
@@ -13927,6 +13933,7 @@ function describeCharacter(c) {
   if (!c.isUser && !c.isNarrator && (c.core || '').trim()) parts.push(`CHARAKTERKERN (so ist sie wirklich - danach handelt, spricht und entscheidet sie; sie treibt die Geschichte aktiv in ihre Richtung, greift ihre Motive immer wieder auf und bringt ihre Vorlieben nach und nach ins Spiel: vorschlagen, Til fragen, behutsam ausprobieren, dann steigern): ${c.core.trim().replace(/\s*\n\s*/g, ' | ')}`);
   if (!c.isUser && !c.isNarrator) parts.push(`HANDSCHRIFT AM GERÄT: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)} - führt SIE das Gerät, bewegt es sich so (Marker und Muster entsprechend wählen); andere Figuren haben ihre eigene Art, man soll am Gerät spüren, wer gerade dran ist`);
   if (!c.isUser && !c.isNarrator && localStorage.getItem('companion_toyPrefs') === '1' && (c.toyPref || (c.toyWish || '').trim())) parts.push(toyPrefText(c));
+  if (!c.isUser && !c.isNarrator) { const L = (c.learned || (c.figureId ? figureLearned(c.figureId) : '') || '').trim(); if (L) parts.push(`SELBST GELERNT (was bei Til ankommt - so lebt sie ihr Wesen bei ihm aus; natürlich umsetzen, nie aufzählen oder erwähnen): ${L.replace(/\s*\n\s*/g, ' ')}`); }
   if (!c.isUser && (c.signature || '').trim()) parts.push(`MARKENZEICHEN: ${c.signature.trim()} - setze es immer wieder ein (etwa jede zweite oder dritte Antwort, in der sie handelt), damit man sie sofort daran erkennt - aber erst, wenn es schon körperlich zur Sache geht, nicht beim Plaudern oder in den ersten Antworten. Nie ankündigen („hier kommt mein Markenzeichen") - es ergibt sich aus der Situation, die sie dafür herbeiführt (ein kurzes Zögern, ein Blick, ein geflüsterter Satz), und ist dann einfach DA. ${parseSigMotion(c.sigMotion) ? `Setzt sie es ein, schreibe genau an den Anfang den Marker <<markenzeichen>> - das Gerät spielt dann ihre Signatur-Folge (${Math.round(parseSigMotion(c.sigMotion).reduce((t, x) => t + (x.ms || 0), 0) / 1000)} s), und andere Marker warten so lange. Ablauf: ${sigMotionHuman(parseSigMotion(c.sigMotion))}. Ihre Worte und Handlungen in diesem Abschnitt folgen genau diesem Ablauf (beim Stillstand das Zögern oder ein Flüstern, bei den harten Stößen das, was sie dazu sagt) - in ihrem eigenen Ton, gern jedes Mal etwas anders kommentiert. Den Ablauf selbst NIE hinschreiben oder aufzählen (keine Sekunden, Zahlen, Positionen, Schritte) - das Gerät spielt ihn, sie lebt ihn nur${sigWordsOf(c).length ? `. Ihre typischen Worte dabei (gern abgewandelt, nicht jedes Mal wörtlich): ${sigWordsOf(c).map(w => '„' + w.x + '"').join(' … ')}` : ''}` : 'beschreibt es eine Bewegung, gehört ein passender Marker dazu'}`);
   const clean = parts.map(p => p.replace(/[.\s]+$/, ''));
   return `${c.name}${c.isUser ? ' (das bin ich)' : ''} - ` + (clean.length ? clean.join('. ') + '.' : 'keine nähere Beschreibung.');
@@ -16847,7 +16854,8 @@ els.genFigureBtn.onclick = async () => {
     renderFigureList();
     openFigureEditor(figure);
     els.figureIdea.value = '';
-    els.genFigureInfo.textContent = `${clean.name} erzeugt - schau sie dir an und ändere, was du magst.`;
+    els.genFigureInfo.textContent = asMe ? `${clean.name} erzeugt - schau sie dir an und ändere, was du magst.` : `${clean.name} erzeugt. Charakterkern, Markenzeichen, Stimme und Bilder richtet die App gerade im Hintergrund ein - du musst nichts mehr tun.`;
+    if (!asMe && !clean.isNarrator) finishNewFigure(figure.id);
   } catch (err) {
     els.genFigureInfo.textContent = 'Erzeugen fehlgeschlagen: ' + err.message;
   }
@@ -18355,6 +18363,13 @@ function loadMemoryMap() {
   try { return JSON.parse(localStorage.getItem('companion_figureMemory') || '{}') || {}; }
   catch (e) { return {}; }
 }
+// 4.39: „Selbst gelernt" - steht auf der Karteikarte der Figur (aktuelle Version), ohne neue Version anzulegen
+function figureLearned(figureId) { try { const f = getFigure(figureId); return ((f && latestVersion(f)) || {}).learned || ''; } catch (e) { return ''; } }
+function setFigureLearned(figureId, text) {
+  const f = getFigure(figureId); const v = f && latestVersion(f); if (!v) return;
+  v.learned = String(text || '').slice(0, 700); saveArchive();
+  try { characters.forEach(c => { if (c.figureId === figureId) c.learned = v.learned; }); saveCharacters(); } catch (e) {}
+}
 function figureMemory(figureId) {
   return String(loadMemoryMap()[figureId] || '').trim();
 }
@@ -18548,6 +18563,8 @@ Ich bin der Nutzer. ${me ? `Im Gespräch war ich die Figur ${me.name}; Zeilen vo
 
 2. "figuren" - für jede dieser Figuren (${figures.map(c => c.name).join(', ')}) aus IHRER Sicht: was zwischen ihr und mir geschehen ist, das Wichtigste in Kürze; welche anderen Figuren dabei waren und wie sie zu ihnen steht. Höchstens 8 Stichpunkte je Figur.
 
+2b. "lernt" - für jede dieser Figuren aus IHRER Sicht, was sie über ihre eigene Art bei Til gelernt hat und künftig natürlich anders oder mehr macht: was gut ankam (beibehalten, ausbauen) und was weniger (lassen, anders machen) - an Tils Worten, Reaktionen (🔥/👍/👎 unten) und daran, worauf er eingestiegen ist. Ich-Form, höchstens 6 kurze Stichpunkte, Vorhandenes einarbeiten statt anhängen; Überholtes streichen. Nur, was sich wirklich zeigt - nichts erfinden. Ihr Wesen bleibt, sie passt nur an, wie sie es bei ihm auslebt.
+
 3. "faden" - der Handlungsfaden dieser Besetzung wie bei einer Serie: {"stand": "wo die Geschichte gerade steht, 1-2 Sätze", "offen": ["offene Fäden: Versprechen, Wetten, angekündigte Pläne, ungelöste Spannungen - höchstens 4"], "naechstes": "womit es nächstes Mal weitergehen könnte - ein kleiner Haken, 1 Satz"}. Bisheriger Faden: ${(threadFor(figures) || {}).stand || '(neu)'}
 
 Arbeite das Neue in das Bestehende ein, statt es anzuhängen: Behalte Wichtiges, fasse Ähnliches zusammen, streiche, was durch das neue Gespräch überholt ist. Älteres darf knapper werden. Deutsch, sachlich, ohne Zahlen, Werte oder Marker.
@@ -18558,11 +18575,14 @@ ${sharedProfile() || '(noch leer)'}
 BISHERIGES GEDÄCHTNIS DER FIGUREN:
 ${old}
 
+BISHER GELERNT (je Figur):
+${figures.map(c => `${c.name}:\n${(figureLearned(c.figureId) || '(noch nichts)')}`).join('\n\n')}
+${(() => { try { const r = sessReacts.slice(-20); return r.length ? '\nTILS REAKTIONEN IN DIESER SITZUNG (Knopf, bei wem, auf welche Zeile):\n' + r.map(x => `${x.icon}${x.fig ? ' bei ' + x.fig : ''}: „${x.line}"`).join('\n') + '\n' : ''; } catch (e) { return ''; } })()}
 DAS GESPRÄCH:
 ${transcript}
 
 Antworte NUR mit JSON, ohne Markdown:
-{"profil": "- ...\\n- ...", "figuren": {${figureKeys}}, "faden": {"stand": "...", "offen": ["..."], "naechstes": "..."}}`;
+{"profil": "- ...\\n- ...", "figuren": {${figureKeys}}, "lernt": {${figureKeys}}, "faden": {"stand": "...", "offen": ["..."], "naechstes": "..."}}`;
 }
 
 function memoryText(v) {
@@ -18608,6 +18628,17 @@ async function rememberConversation(opts) {
     });
 
     try { if (data.faden && typeof data.faden === 'object' && data.faden.stand) { saveThread(figures, data.faden); } } catch (e) {}
+    // 4.39: Figuren passen ihre Karteikarte selbst an („Selbst gelernt")
+    try {
+      const learnBy = data.lernt && typeof data.lernt === 'object' ? data.lernt : {};
+      const learnedNames = [];
+      figures.forEach(c => {
+        const key = Object.keys(learnBy).find(k => k.trim().toLowerCase() === c.name.trim().toLowerCase());
+        const text = key ? memoryText(learnBy[key]).slice(0, 700) : '';
+        if (text && text !== figureLearned(c.figureId)) { setFigureLearned(c.figureId, text); learnedNames.push(c.name.split(' ')[0]); }
+      });
+      if (learnedNames.length) logEvent('msg', { role: 'system', text: `Selbst gelernt: ${learnedNames.join(', ')} ${learnedNames.length > 1 ? 'passen' : 'passt'} sich an, was dir gefallen hat.` });
+    } catch (e) {}
     if (els.sharedProfile) els.sharedProfile.value = globalProfile();
     // Eine Zeile statt des ganzen Gedächtnisses - das stand sonst bei jedem
     // "Erinnern" komplett im Protokoll.
@@ -21168,6 +21199,8 @@ function restoreCampfireCast() {
 // ======================= TAGEBUCH =======================
 function diaries() { try { return JSON.parse(localStorage.getItem('companion_diary') || '{}'); } catch (e) { return {}; } }
 async function writeDiaries(snapshot, force) {
+  // 4.39: Tagebuch abgeschaltet - die Figuren lernen stattdessen nach jeder Begegnung selbst (siehe „lernt" beim Merken)
+  if (true) return 0;
   try { if (cpPrivate()) return 0; } catch (e) {}
   const msgs = (snapshot || history).filter(m => typeof m.content === 'string');
   const sig = msgs.length + ':' + (msgs[msgs.length - 1] || {}).content?.slice(0, 40);
@@ -21514,6 +21547,19 @@ Antworte NUR als JSON mit genau den fehlenden Schlüsseln.`;
   if (missing.includes('voiceDescription') && j.voiceDescription) { c.voiceDescription = String(j.voiceDescription).slice(0, 500); changed.push('Stimmbeschreibung'); }
   if (changed.length) { storeCharacterVersion(c, true); saveArchive(); }
   return { name: v.name, changed };
+}
+// 4.39: Neue Figur aus deiner Beschreibung ganz fertig machen - Charakterkern, Markenzeichen samt Bewegung am Gerät
+async function finishNewFigure(figId) {
+  try {
+    const f = getFigure(figId); if (!f) return;
+    const r = await upgradeFigure(f, true);
+    const v = latestVersion(f);
+    if (v && (v.signature || '').trim() && !(v.sigMotion || '').trim()) {
+      try { const c = characterFromVersion(f); const m = await sigMotionFor(c); if (m) { c.sigMotion = String(m).slice(0, 500); if (sigMotionFor.lastWords) c.sigWords = String(sigMotionFor.lastWords).slice(0, 600); storeCharacterVersion(c, false); saveArchive(); } } catch (e) {}
+    }
+    try { renderFigureList(); } catch (e) {}
+    logEvent('msg', { role: 'system', text: `✨ ${(v || {}).name || 'Neue Figur'} ist fertig eingerichtet${r && r.changed && r.changed.length ? ': ' + r.changed.join(', ') : ''}.` });
+  } catch (e) { logEvent('msg', { role: 'system', text: 'Neue Figur fertig einrichten: ' + e.message }); }
 }
 // Neue Figur: fehlt die Stimmbeschreibung, wird sie geschrieben; fehlt eine
 // ElevenLabs-Stimme, wird eine passende aus deinen vorhandenen gewürfelt
@@ -22287,7 +22333,7 @@ function flipSwipe(card, f) {
     ${!v.isUser && !v.isNarrator ? `<div style="margin-top:12px;"><div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">Handschrift am Gerät</div><div style="font-size:14.5px; line-height:1.5;">${esc((v.deviceStyle || '').trim() || deviceStyleAuto(v))}</div></div>` : ''}
     ${v.styleExamples ? `<div style="margin-top:12px;"><div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">So spricht sie</div>${v.styleExamples.split('\n').filter(Boolean).slice(0, 3).map(l => `<div style="font-family:var(--font-display); font-style:italic; font-size:17px; margin:4px 0;">„${esc(l)}"</div>`).join('')}</div>` : ''}
     ${rel.length ? `<div style="margin-top:12px;"><div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">Was andere über sie sagen</div>${rel.map(r => `<div style="font-size:14px; margin:4px 0;">${esc(r)}</div>`).join('')}</div>` : ''}
-    ${diary ? `<div style="margin-top:12px;"><div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">Aus ihrem Tagebuch</div><div style="font-size:14px; line-height:1.5; font-style:italic;">${esc(diary.text.slice(0, 300))}</div></div>` : ''}
+    ${(v.learned || '').trim() ? `<div style="margin-top:12px;"><div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">Was sie bei dir gelernt hat</div><div style="font-size:14px; line-height:1.5;">${esc(v.learned.slice(0, 500)).replace(/\n/g, '<br>')}</div></div>` : ''}
     <div class="hint" style="margin-top:14px;">Tippen zum Umdrehen</div>`;
   back.onclick = (e) => { e.stopPropagation(); back.remove(); };
   card.appendChild(back);
@@ -22920,8 +22966,15 @@ const REACTIONS = {
   down: { icon: '👎', w: -1, say: 'Til reagiert mit 👎 - das gerade gefällt ihm nicht so. Wechsle etwas: Tempo, Stelle, Art oder Thema - ohne beleidigt zu sein, eher neugierig, was er stattdessen will.' },
 };
 let lastReactAt = 0;
+const sessReacts = [];   // 4.39: fürs Selbstlernen der Figuren - auch ohne Pulsgurt
 function reactNow(kind, btn) {
   const R = REACTIONS[kind]; if (!R) return;
+  try {
+    const spk = currentSpeaker && Date.now() - currentSpeakerAt < 15000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker) : '';
+    const lastLine = (history.slice().reverse().find(m => m.role === 'assistant') || {}).content || '';
+    sessReacts.push({ t: Date.now(), icon: R.icon, fig: spk, line: String(lastLine).replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').slice(-140) });
+    if (sessReacts.length > 40) sessReacts.shift();
+  } catch (e) {}
   if (btn) { btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 }); }
   try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
   if (!learningOn()) {
