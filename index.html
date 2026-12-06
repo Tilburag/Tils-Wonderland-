@@ -1434,6 +1434,10 @@
         <span style="font-size:13.5px; color:var(--text);">📞 Im Anruf geht der Bildschirm nicht aus, sondern wird nach 90 s schwarz (wie beim Telefonieren) - so hören sie dich weiter</span>
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
+        <input type="checkbox" id="liveAppAwake" style="width:auto;">
+        <span style="font-size:13.5px; color:var(--text);">☀️ Bildschirm bleibt an, solange die App offen ist (wie bei YouTube)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:8px 0 0 18px;">
         <input type="checkbox" id="liveDuelOffer" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">⚔ Figuren schlagen manchmal selbst ein Duell vor (du sagst einfach ja oder nein)</span>
       </label>
@@ -3700,8 +3704,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.47';
+const APP_VERSION = '4.48';
 const CHANGELOG = [
+  { v: '4.48', date: '2026-12-06', items: [
+    '☀️ Der Bildschirm geht nicht mehr von selbst aus, solange die App offen und vorn ist - wie bei YouTube. Praktisch z. B. beim FapTap-Spiel, wenn das Handy nur zuhört. Abschalten kannst du das in den Einstellungen unter „☀️ Bildschirm bleibt an". Die Seitentaste schaltet ihn natürlich weiterhin aus.',
+  ] },
   { v: '4.47', date: '2026-12-06', items: [
     '📺 FapTap ist jetzt ein eigenes Spiel zum Mitwerten: oben die großen Knöpfe 🔥/👍, darunter „🎤 Stimme auswerten" - dann reicht es zu sagen „das hat mir gefallen", „genau so" oder „merken", ganz ohne Antippen. „Nicht gut" oder „zu schnell" wird nicht gemerkt.',
     '❤️ Ist der Pulsgurt verbunden, zählt er mit: Steigt dein Puls deutlich, während FapTap läuft, merkt sich die App den Moment von selbst. Sagst oder tippst du kurz danach noch „gut", wird derselbe Moment aufgewertet statt doppelt gespeichert. Oben steht, ob Puls und Mikrofon gerade mitwerten.',
@@ -7307,6 +7314,7 @@ function micTick() {
 // Berührung schwarz; antippen weckt ihn. Drückst du die Seitentaste, läuft es über den Hintergrund-Ton weiter.
 const callAwake = { lock: null, lastTouch: Date.now(), black: null };
 function callAwakeOn() { return localStorage.getItem('companion_callAwake') !== '0'; }
+function appAwakeOn() { return localStorage.getItem('companion_appAwake') !== '0'; }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { callAwake.lastTouch = Date.now(); }, { passive: true, capture: true }));
 function callBlack(on) {
   if (on && !callAwake.black) {
@@ -7320,10 +7328,12 @@ function callBlack(on) {
 setInterval(async () => {
   try {
     const want = callAwakeOn() && typeof callActive !== 'undefined' && callActive && !document.hidden;
-    if (want && !callAwake.lock && navigator.wakeLock) {
+    // 4.48: Wie bei YouTube - solange die App offen und vorn ist, geht der Bildschirm nicht von selbst aus
+    const keep = want || (appAwakeOn() && !document.hidden);
+    if (keep && !callAwake.lock && navigator.wakeLock) {
       callAwake.lock = 'pending';
       try { callAwake.lock = await navigator.wakeLock.request('screen'); callAwake.lock.addEventListener('release', () => { callAwake.lock = null; }); } catch (e) { callAwake.lock = null; }
-    } else if (!want && callAwake.lock && callAwake.lock !== 'pending') { try { callAwake.lock.release(); } catch (e) {} callAwake.lock = null; }
+    } else if (!keep && callAwake.lock && callAwake.lock !== 'pending') { try { callAwake.lock.release(); } catch (e) {} callAwake.lock = null; }
     const padOpen = els.padOverlay && els.padOverlay.style.display !== 'none';
     if (want && !padOpen && !callAwake.black && Date.now() - callAwake.lastTouch > 90000) callBlack(true);
     if ((!want || padOpen) && callAwake.black) callBlack(false);
@@ -26041,6 +26051,7 @@ document.body.classList.toggle('hide-tracks', !els.showTracks.checked);
 els.showTracks.onchange = () => { safeSet('companion_showTracks', els.showTracks.checked ? 'true' : 'false'); document.body.classList.toggle('hide-tracks', !els.showTracks.checked); };
 els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
 { const g = document.getElementById('liveCallAwake'); if (g) { g.checked = callAwakeOn(); g.onchange = () => safeSet('companion_callAwake', g.checked ? '1' : '0'); } }
+{ const g = document.getElementById('liveAppAwake'); if (g) { g.checked = appAwakeOn(); g.onchange = () => safeSet('companion_appAwake', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveDuelOffer'); if (g) { g.checked = duelOfferOn(); g.onchange = () => safeSet('companion_duelOffer', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveTurnImages'); if (g) { g.checked = turnImagesOn(); g.onchange = () => safeSet('companion_turnImages', g.checked ? '1' : '0'); } }
 { const g = document.getElementById('liveBodyReact'); if (g) { g.checked = bodyReactOn(); g.onchange = () => safeSet('companion_bodyReact', g.checked ? '1' : '0'); } }
