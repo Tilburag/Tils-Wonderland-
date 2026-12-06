@@ -3709,8 +3709,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.57';
+const APP_VERSION = '4.58';
 const CHANGELOG = [
+  { v: '4.58', date: '2026-12-06', items: [
+    '✨ Sylvara in 3D: Claude hat sie in Blender gebaut (Elfe, lange blonde Haare, Elfenohren, grüne Augen, smaragdgrünes Seidenkleid). Öffnest du bei Sylvara die 3D-Ansicht, wird sie beim ersten Mal automatisch geladen (später wieder unter 🧍 3D-Modelle → „✨ Sylvara (von Claude) laden") - sie wird geladen und Sylvara zugeordnet. Sie blinzelt, bewegt beim Sprechen die Lippen und ihre Hand folgt dem Gerät. Sie bleibt immer angezogen und erscheint nur in der normalen 3D-Ansicht, nicht im Zimmer mit Stellungen.',
+  ] },
   { v: '4.57', date: '2026-12-06', items: [
     '✨ Figuren überarbeiten: Jede Figur wird sofort gespeichert, sobald sie ihr ✓ hat. Am Ende wird der Knopf zu „Fertig ✓ - Schließen" und schließt das Fenster mit einem Tipp. Neu geprüft wird beim nächsten Öffnen.',
   ] },
@@ -31911,6 +31914,30 @@ function avReadMeta(buf) {
     return { title: '', author: '', sexual: null, v: -1 };
   } catch (e) { return null; }
 }
+// 4.58: von Claude in Blender gebaute Figuren - liegen im Projekt, bleiben angezogen (Lizenz im Modell)
+const CLAUDE_3D = [{ key: 'claude_sylvara', name: 'Sylvara (von Claude)', url: 'figuren3d/sylvara.vrm', re: /sylvara/i, ver: 1 }];
+async function avLoadClaude3d(it, onProgress) {
+  const old = await avGet(it.key).catch(() => null);
+  if (!old || !old.blob || (old.claudeVer || 0) < it.ver) {
+    const r = await fetch(it.url, { cache: 'no-cache' }); if (!r.ok) throw new Error('Download fehlgeschlagen (' + r.status + ')');
+    const buf = await r.arrayBuffer(); const meta = avReadMeta(buf);
+    if (!meta || meta.v < 0) throw new Error('Datei beschädigt');
+    await avPut(it.key, { name: it.name, blob: new Blob([buf]), meta, added: Date.now(), claudeVer: it.ver, thumb: old && old.thumb });
+  }
+  // der passenden Figur zuordnen (falls es sie gibt)
+  const f = figureArchive.find(x => { const v = latestVersion(x); return v && !v.isUser && it.re.test(v.name || ''); });
+  if (f) avSetMap(f.id, it.key);
+  return f ? f.id : null;
+}
+// beim ersten Öffnen einer passenden Figur einmal automatisch laden und zuordnen (danach entscheidet Til selbst)
+async function avClaudeAuto(figId) {
+  if (avMap()[figId]) return;
+  const fv0 = latestVersion(getFigure(figId) || { versions: [] }) || {}, it = CLAUDE_3D.find(x => x.re.test(fv0.name || ''));
+  if (!it) return;
+  const flag = 'companion_claude3d_' + it.key + '_' + figId; if (localStorage.getItem(flag)) return;
+  avMsg(`<span style="color:rgba(255,255,255,0.8);">✨ ${esc(it.name)} wird geladen …</span>`);
+  try { await avLoadClaude3d(it); avSetMap(figId, it.key); safeSet(flag, '1'); } catch (e) { console.warn('Claude-Modell', e); }
+}
 const AV_TEST_URL = 'https://cdn.jsdelivr.net/gh/pixiv/three-vrm@v3.5.5/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm';
 
 async function avImport(file) {
@@ -32011,9 +32038,12 @@ async function avInit() {
 function avModelKeyFor(figId) { return avMap()[figId] || avDefault() || ''; }
 async function avShowFigure(figId) {
   AV.figId = figId;
+  await avClaudeAuto(figId);
   const key = avModelKeyFor(figId);
-  if (!key) { avUnload(); avMsg(`Noch kein 3D-Modell für diese Figur.<br><span style="font-size:13px; color:rgba(255,255,255,0.75);">Lade eine VRM-Datei einer erwachsenen Figur.</span><div style="display:flex; flex-direction:column; gap:8px; margin-top:16px;"><button type="button" class="btn-secondary" id="avFileBtn">📂 VRM-Datei laden</button></div>`);
+  if (!key) { avUnload(); avMsg(`Noch kein 3D-Modell für diese Figur.<br><span style="font-size:13px; color:rgba(255,255,255,0.75);">Lade eine VRM-Datei einer erwachsenen Figur.</span><div style="display:flex; flex-direction:column; gap:8px; margin-top:16px;"><button type="button" class="btn-secondary" id="avFileBtn">📂 VRM-Datei laden</button>${(() => { const fv0 = latestVersion(getFigure(figId) || { versions: [] }) || {}; const it = CLAUDE_3D.find(x => x.re.test(fv0.name || '')); return it ? `<button type="button" class="btn-primary" id="avClaudeBtn">✨ ${esc(it.name)} laden</button>` : ''; })()}</div>`);
     document.getElementById('avFileBtn').onclick = () => avPickFile(k => { if (!avMap()[figId]) avSetMap(figId, k); avShowFigure(figId); });
+    { const cb = document.getElementById('avClaudeBtn'); if (cb) cb.onclick = async () => { const fv0 = latestVersion(getFigure(figId) || { versions: [] }) || {}; const it = CLAUDE_3D.find(x => x.re.test(fv0.name || '')); cb.disabled = true; cb.textContent = '⏳ lädt …';
+      try { await avLoadClaude3d(it); avSetMap(figId, it.key); AV.key = null; await avShowFigure(figId); } catch (e) { cb.disabled = false; cb.textContent = '✨ ' + it.name + ' laden'; alert('Ging nicht: ' + e.message); } }; }
     return;
   }
   if (AV.key === key && AV.vrm) { avMsg(''); return; }
@@ -32253,6 +32283,7 @@ async function avSheet() {
           </div></div></div>`).join('') : '<p class="hint" style="grid-column:1 / -1;">Noch keine Modelle gespeichert.</p>'}</div>
     <p class="hint" style="margin-top:6px;">Bild antippen = für ${fv ? esc(fv.name.split(' ')[0]) : 'die Figur'} nehmen.</p>
     <div class="btn-row" style="margin-top:10px;"><button type="button" class="btn-secondary" id="avsFile">📂 VRM-Datei laden</button></div>
+    ${CLAUDE_3D.map((it, i) => `<button type="button" class="btn-secondary" data-claude3d="${i}" style="margin-top:8px;">✨ ${esc(it.name)} laden</button>`).join('')}
     ${mine ? `<button type="button" class="btn-secondary" id="avsUnset" style="margin-top:8px;">${esc(fv.name.split(' ')[0])}: wieder Standardmodell nehmen</button>` : ''}
     <h3 style="font-size:15px; margin:18px 0 6px;">Gleichlauf mit dem Gerät</h3>
     <label for="avsDelay">Verzögerung des Bildes: <span id="avsDelayVal">${cfg.delay}</span> ms</label>
@@ -32262,6 +32293,16 @@ async function avSheet() {
     <label style="display:flex; gap:10px; align-items:center; margin-top:8px;"><input type="checkbox" id="avsSleeve" ${cfg.sleeve ? 'checked' : ''}> Gerät in ihrer Hand zeigen</label>
     <p class="hint" style="margin-top:12px;">Wischen über das Bild dreht die Kamera um sie herum, 🎥 wechselt die Perspektive, ▶ lässt sie zur Probe bewegen, ohne das Gerät.</p>`;
   const re = () => avSheet();
+  body.querySelectorAll('button[data-claude3d]').forEach(b => {
+    b.onclick = async () => {
+      const it = CLAUDE_3D[+b.dataset.claude3d]; b.disabled = true; b.textContent = '⏳ lädt …';
+      try {
+        const figId = await avLoadClaude3d(it);
+        if (figId) { closeSheet('av3dSheet'); AV.key = null; await avShowFigure(figId); showToast('✨ ' + it.name.split(' ')[0] + ' ist da'); }
+        else { re(); alert('Geladen. Es gibt noch keine Figur namens ' + it.name.split(' ')[0] + ' - tipp das Bild an, um sie einer Figur zu geben.'); }
+      } catch (e) { b.disabled = false; b.textContent = '✨ ' + it.name + ' laden'; alert('Ging nicht: ' + e.message); }
+    };
+  });
   body.querySelectorAll('button[data-act]').forEach(b => {
     b.onclick = async () => {
       const k = b.dataset.k;
@@ -35967,6 +36008,8 @@ function avkVrmRig(vrm, cal) {
 }
 async function avkVrmShow(figId) {
   const vrm = AV.vrm; if (!vrm) return;
+  // 4.58: von Claude gebaute Figuren bleiben in der normalen 3D-Ansicht (angezogen, keine Stellungen - so steht es in ihrer Lizenz)
+  if (/^claude_/.test(AV.key || '')) return;
   const my = ++AVK.build, T = AV.T;
   const rec = AV.key ? await avGet(AV.key).catch(() => null) : null;
   const meta = (rec && rec.meta) || {};
@@ -36015,6 +36058,7 @@ async function avkVrmShow(figId) {
   const oShow = avShowFigure;
   avShowFigure = async function (figId) {
     AV.figId = figId;
+    await avClaudeAuto(figId);
     if (avMap()[figId]) { avkUnload(); AV.key = null; const r = await oShow.call(this, figId); if (AV.vrm && localStorage.getItem('companion_vrmRoom') !== 'false') { try { await avkVrmShow(figId); } catch (e) { avkLog('VRM-Zimmer: ' + (e && e.message)); avkUnload(); } } return r; }
     return avkShow(figId);
   };
