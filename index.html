@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.41';
+const APP_VERSION = '4.42';
 const CHANGELOG = [
+  { v: '4.42', date: '2026-12-06', items: [
+    '📹 Zufallsbegegnung als schneller Dialog: Die Figuren sprechen dort jetzt in kurzen Happen (höchstens 3 kurze Zeilen) statt in langen Blöcken - das lädt schneller, und deine Antwort kommt viel öfter dazwischen. Sagst du nichts, reden sie in kurzen Stücken weiter.',
+    '💖 Deine Likes lernen mit: Wischst du in der Zufallsbegegnung nach rechts („gefiel mir") oder links („nicht meins"), und deine 🔥 👍 👎 auf Bild oder Video, merkt sich die Figur das auf ihrer Karteikarte und passt sich an.',
+  ] },
   { v: '4.41', date: '2026-12-06', items: [
     '🔥 Lagerfeuer verständlicher: Bisher waren alle Figuren angehakt - im Protokoll saßen 31 am Feuer, und es wurde Wortsalat. Jetzt sind 4 zufällige vorausgewählt, höchstens 6 dürfen ans Feuer. Die Figuren müssen aufeinander eingehen und beim Thema bleiben, mit etwas ruhigerer Kreativität.',
     'Das Lagerfeuer-Gespräch steht jetzt im Protokoll (Zeilen mit 🔥) - so kannst du es mir schicken.',
@@ -9817,6 +9821,7 @@ const BRISK_AUTO = { words: 60, desc: 'Ein schneller Hörspiel-Dialog in kurzen 
 function briskAuto() {
   try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined) return true; } catch (e) {}
   try { if (typeof hostActive === 'function' && hostActive()) return true; } catch (e) {}
+  try { if (typeof rl !== 'undefined' && rl.active) return true; } catch (e) {}   // 4.42: Zufallsbegegnung
   return false;
 }
 function liveShape() { return LIVE_SHAPE[replyLengthKey()] || LIVE_SHAPE.mittel; }
@@ -22662,6 +22667,8 @@ function rlBindSwipe(v) {
       }));
       busy = false;
       logEvent('msg', { role: 'system', text: `Zufallsbegegnung weggewischt (${d === 'right' ? 'gefiel mir' : d === 'left' ? 'nicht meins' : 'neutral'}).` });
+      // 4.42: Wisch-Urteil geht ins Selbstlernen der Figur (vor dem Wechsel, damit es beim Merken dabei ist)
+      try { if (rl.fig && d !== 'up') { const nm = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & '); const secs = Math.round((Date.now() - (rl.start || Date.now())) / 1000); sessReacts.push({ t: Date.now(), icon: d === 'right' ? '💖 gefiel ihm' : '✖ nicht seins', fig: nm, line: `Zufallsbegegnung, nach ${secs} s weitergewischt` }); } } catch (e) {}
       rlNextFigure();
     }, 320);
   };
@@ -22686,10 +22693,10 @@ async function rlNextFigure() {
   const v = latestVersion(f);
   const my = rl.token;
   const meFig = archiveMeFigure();
+  memFlush();   // 4.42: VOR dem Besetzungswechsel - vorher wurde das alte Gespräch unter der neuen Figur gemerkt
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f), rl.fig2 ? characterFromVersion(rl.fig2) : null].filter(Boolean);
   rl.hrPeak = 0; rl.hrStart = 0;
   try { if (hr.connected && hr.bpm) { rl.hrStart = hrMean(Date.now() - 20000, Date.now()) || hr.bpm; rl.hrPeak = rl.hrStart; } } catch (e) {}
-  memFlush();
   history = [];
   sceneStep = INTRO_STEPS + 1;   // kein Kennenlern-Stillstand - sie darf sofort
   readyGate = 'ready';
@@ -23001,7 +23008,8 @@ const sessReacts = [];   // 4.39: fürs Selbstlernen der Figuren - auch ohne Pul
 function reactNow(kind, btn) {
   const R = REACTIONS[kind]; if (!R) return;
   try {
-    const spk = currentSpeaker && Date.now() - currentSpeakerAt < 15000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker) : '';
+    let spk = currentSpeaker && Date.now() - currentSpeakerAt < 15000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker) : '';
+    try { if (typeof rl !== 'undefined' && rl.active && rl.fig) spk = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & ') + ' (auf ihr Bild/Video im Videochat)'; } catch (e) {}
     const lastLine = (history.slice().reverse().find(m => m.role === 'assistant') || {}).content || '';
     sessReacts.push({ t: Date.now(), icon: R.icon, fig: spk, line: String(lastLine).replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').slice(-140) });
     if (sessReacts.length > 40) sessReacts.shift();
