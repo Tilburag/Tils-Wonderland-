@@ -3716,8 +3716,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.62';
+const APP_VERSION = '4.63';
 const CHANGELOG = [
+  { v: '4.63', date: '2026-12-06', items: [
+    '🐞 FapTap war unter „Spielen" verschwunden (beim Umbau der Spiele-Seite rausgefallen). Die Kachel 📺 FapTap steht jetzt wieder ganz vorn unter „Mit Gerät" - mit der Zahl der gemerkten Bewegungen.',
+  ] },
   { v: '4.62', date: '2026-12-06', items: [
     '🎙 Freihändig: Im Anruf wirken kurze Sprachbefehle sofort, ohne auf die KI zu warten. „Pause" hält Stimmen, Selbstlauf und Gerät an, „weiter" macht dort weiter. „Mehr davon" / „genau so weiter" hält das Gerät 90 Sekunden bei dem, was gerade läuft, und merkt sich den Moment als Lieblingsbewegung.',
     '👥 „Wer ist noch da?" / „Wo seid ihr?": Du siehst, wer dabei ist und wo (links neben dir, vorne rechts, hinter dir, ganz nah …), und jede gibt nacheinander einen kurzen Laut von ihrem Platz aus - so hörst du, wo sie ist.',
@@ -27125,6 +27128,7 @@ function gameSub(key) {
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'foyer') return 'sag, worauf du Lust hast';
     if (key === 'breath') return 'das Gerät atmet mit dir';
+    if (key === 'faptap') { const n = (() => { try { return lmLoad().length; } catch (e) { return 0; } })(); return n ? `${n} Bewegungen gemerkt` : 'Videos aufs Gerät, mitwerten'; }
     if (key === 'speed') return `${localStorage.getItem('companion_sdCount') || 5} Figuren, je ${localStorage.getItem('companion_sdMinutes') || 3} Min`;
     if (key === 'swipe') return 'Besetzung wählen';
     if (key === 'hoerspiel') return 'mitten in einer Geschichte';
@@ -27616,7 +27620,7 @@ function brStop() {
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Arcade', ['arcade', 'rhythm']],
-  ['Mit Gerät', ['breath', 'deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
+  ['Mit Gerät', ['faptap', 'breath', 'deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['foyer', 'salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
