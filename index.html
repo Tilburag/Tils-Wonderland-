@@ -3700,8 +3700,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.46';
+const APP_VERSION = '4.47';
 const CHANGELOG = [
+  { v: '4.47', date: '2026-12-06', items: [
+    '📺 FapTap ist jetzt ein eigenes Spiel zum Mitwerten: oben die großen Knöpfe 🔥/👍, darunter „🎤 Stimme auswerten" - dann reicht es zu sagen „das hat mir gefallen", „genau so" oder „merken", ganz ohne Antippen. „Nicht gut" oder „zu schnell" wird nicht gemerkt.',
+    '❤️ Ist der Pulsgurt verbunden, zählt er mit: Steigt dein Puls deutlich, während FapTap läuft, merkt sich die App den Moment von selbst. Sagst oder tippst du kurz danach noch „gut", wird derselbe Moment aufgewertet statt doppelt gespeichert. Oben steht, ob Puls und Mikrofon gerade mitwerten.',
+    '📖 Die Anleitung zum Verbinden mit Intiface ist jetzt einklappbar - beim ersten Mal offen, danach zugeklappt.',
+  ] },
   { v: '4.46', date: '2026-12-06', items: [
     '📺 Bewegungsgefühl von FapTap lernen: Läuft FapTap über die Brücke und fühlt es sich gut an, tippst du im FapTap-Fenster „🔥 Merken" oder „👍 Gut". Die App merkt sich die letzten Sekunden - Rhythmus, wechselnde Hublängen, wie schnell es hoch und runter geht - und die Figuren können das später selbst als Bewegung „gelernt" einsetzen. Abgespielt wird jeder Zug als weiche Kurve (anfahren, Schwung, abbremsen), nicht als Zickzack. 🔥 kommt doppelt so oft dran wie 👍.',
   ] },
@@ -6696,7 +6701,7 @@ function ftbHandle(txt) {
     const ms = m[2] ? Math.max(1, Math.min(20000, parseInt(m[2], 10))) : 60;
     if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus('FapTap sendet - aber Gerät 1 ist nicht verbunden'); } continue; }
     if (Date.now() - ftb.lastAt > 3000) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
-    ftb.lastAt = Date.now(); ftb.n++;
+    ftb.lastAt = Date.now(); ftb.n++; if (ftb.n === 1) safeSet('companion_ftbSeen', '1');
     ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
     const L = device1.limits();
     device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
@@ -6733,19 +6738,104 @@ function lmStats(strokes) {
   const full = avg(up) + avg(down);
   return { strokes: strokes.length, len: Math.round(avg(lens)), bpm: full ? Math.round(60000 / full) : 0, lo: Math.min(...strokes.map(s => s[0])), hi: Math.max(...strokes.map(s => s[0])), asym: avg(down) ? +(avg(up) / avg(down)).toFixed(2) : 1 };
 }
-function lmCapture(kind) {
-  const strokes = lmStrokes(14000);
-  if (strokes.length < 4) { showToast('Noch zu wenig Bewegung von FapTap - kurz laufen lassen und dann noch einmal', true); return; }
-  const st = lmStats(strokes);
-  const L = lmLoad(); L.push({ t: Date.now(), kind, strokes: strokes.slice(-40), stats: st }); lmSave(L);
-  logEvent('msg', { role: 'system', text: `📺 Bewegung gemerkt (${kind === 'fire' ? '🔥' : '👍'}): ${st.strokes} Züge, Hub ${st.len}, etwa ${st.bpm}/min, Bereich ${st.lo}-${st.hi}${st.asym !== 1 ? `, hoch ${st.asym > 1 ? 'langsamer' : 'schneller'} als runter` : ''}.` });
-  showToast(`Gemerkt ${kind === 'fire' ? '🔥' : '👍'} - die Figuren können das jetzt als „gelernt" einsetzen (${L.length} gesammelt)`);
-  document.querySelectorAll('.ftb-lmCount').forEach(el => { el.textContent = String(lmLoad().length); });
+// 4.47: Puls-Anstieg in den letzten Sekunden (Mittel der letzten 8 s gegen 20-35 s davor)
+function lmHrRise() {
+  if (typeof hr === 'undefined' || !hr.connected || hr.history.length < 10) return null;
+  const now = Date.now(); const m = (a, b) => hrMean(now - a, now - b);
+  const recent = m(8000, 0), before = m(35000, 20000);
+  return recent == null || before == null ? null : Math.round(recent - before);
 }
-// Als Muster: eine gemerkte Bewegung (🔥 doppelt so oft wie 👍), zweimal durchlaufen, dann im gleichen Gefühl weiter
+const LM_KIND = { fire: '🔥', up: '👍', puls: '❤️' };
+// kind: fire / up / puls - src: tap / voice / puls
+function lmCapture(kind, src) {
+  src = src || 'tap';
+  const L = lmLoad(); const last = L[L.length - 1];
+  const rise = lmHrRise();
+  // Kurz hintereinander (z. B. Puls steigt, dann „das war gut"): denselben Moment aufwerten statt doppelt speichern
+  if (last && Date.now() - last.t < 8000) {
+    const rank = { puls: 1, up: 2, fire: 3 };
+    if (rank[kind] > rank[last.kind]) last.kind = kind;
+    last.src = Array.from(new Set(String(last.src || 'tap').split('+').concat(src))).join('+');
+    last.weight = lmWeight(last, rise); lmSave(L);
+    logEvent('msg', { role: 'system', text: `📺 Derselbe Moment bestätigt (${src === 'voice' ? 'Stimme' : src === 'puls' ? 'Puls' : 'Knopf'}) - jetzt ${LM_KIND[last.kind]}, Gewicht ${last.weight}.` });
+    if (src !== 'puls') showToast(`Bestätigt ${LM_KIND[last.kind]}`);
+    return true;
+  }
+  const strokes = lmStrokes(14000);
+  if (strokes.length < 4) { if (src !== 'puls') showToast('Noch zu wenig Bewegung von FapTap - kurz laufen lassen und dann noch einmal', true); return false; }
+  const st = lmStats(strokes);
+  const item = { t: Date.now(), kind, src, strokes: strokes.slice(-40), stats: st };
+  if (typeof hr !== 'undefined' && hr.connected && hr.bpm) { item.hr = hr.bpm; if (rise != null) item.hrRise = rise; }
+  item.weight = lmWeight(item, rise);
+  L.push(item); lmSave(L);
+  const how = src === 'voice' ? ' per Stimme' : src === 'puls' ? ' - der Puls ist gestiegen' : '';
+  logEvent('msg', { role: 'system', text: `📺 Bewegung gemerkt (${LM_KIND[kind]}${how}): ${st.strokes} Züge, Hub ${st.len}, etwa ${st.bpm}/min, Bereich ${st.lo}-${st.hi}${st.asym !== 1 ? `, hoch ${st.asym > 1 ? 'langsamer' : 'schneller'} als runter` : ''}${item.hr ? `, Puls ${item.hr}${rise != null ? ` (${rise >= 0 ? '+' : ''}${rise})` : ''}` : ''}, Gewicht ${item.weight}.` });
+  showToast(`Gemerkt ${LM_KIND[kind]}${how} - die Figuren können das jetzt als „gelernt" einsetzen (${L.length} gesammelt)`);
+  document.querySelectorAll('.ftb-lmCount').forEach(el => { el.textContent = String(lmLoad().length); });
+  return true;
+}
+// Wie oft eine Bewegung später drankommt: 🔥 2, 👍 1, nur Puls 1 - und +1, wenn der Puls dabei deutlich gestiegen ist
+function lmWeight(x, rise) { return ({ fire: 2, up: 1, puls: 1 }[x.kind] || 1) + (x.kind !== 'puls' && ((rise != null && rise >= 6) || /puls/.test(x.src || '')) ? 1 : 0); }
+
+// ---------- 4.47: Stimme und Puls werten mit aus ----------
+// Mikrofon: eigene, dauerhafte Spracherkennung nur für dieses Spiel. Sätze wie „das hat mir gefallen", „genau so",
+// „geil", „merken" speichern die letzten Sekunden - ohne dass du etwas antippen musst.
+const ftbMic = { on: false, rec: null, heard: '', heardAt: 0 };
+const LM_VOICE_FIRE = /(geil|wahnsinn|perfekt|genau so|genauso|richtig gut|mega|unglaublich|oh ja|ja genau|hammer|merken)/i;
+const LM_VOICE_UP = /(gefallen|gefällt|gut so|schön|nicht schlecht|weiter so|das war gut|das ist gut|super|toll|\bja\b)/i;
+const LM_VOICE_NO = /(nicht gut|gefällt mir nicht|hat mir nicht|mag ich nicht|zu schnell|zu langsam|nein)/i;
+function ftbVoice(text) {
+  const t = String(text || '').trim(); if (!t) return;
+  ftbMic.heard = t; ftbMic.heardAt = Date.now(); ftbUiTick();
+  if (LM_VOICE_NO.test(t)) { logEvent('msg', { role: 'system', text: `📺 Gehört: „${t}" - nicht gemerkt.` }); return; }
+  if (LM_VOICE_FIRE.test(t)) lmCapture('fire', 'voice');
+  else if (LM_VOICE_UP.test(t)) lmCapture('up', 'voice');
+  else logEvent('msg', { role: 'system', text: `📺 Gehört: „${t}" - kein Merk-Wort erkannt.` });
+}
+function ftbMicStart() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showToast('Dieser Browser kann keine Sprache erkennen - bitte Chrome nutzen', true); return; }
+  if (typeof callActive !== 'undefined' && callActive) { showToast('Erst den Anruf beenden - das Mikrofon wird dort schon benutzt', true); return; }
+  if (!ftbMic.rec) {
+    const r = new SR(); r.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE';
+    r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = (ev) => { for (let i = ev.resultIndex || 0; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal !== false && x[0]) ftbVoice(x[0].transcript); } };
+    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { if (!document.hidden) { ftbMic.on = false; showToast('Mikrofon nicht erlaubt', true); ftbUiTick(); } } };
+    // Die Erkennung beendet sich nach jeder Pause von selbst - solange es an ist, gleich wieder zuhören
+    r.onend = () => { if (ftbMic.on && !document.hidden) setTimeout(() => { if (ftbMic.on) { try { r.start(); } catch (e) {} } }, 250); };
+    ftbMic.rec = r;
+  }
+  ftbMic.on = true; try { ftbMic.rec.start(); } catch (e) {}
+  logEvent('msg', { role: 'system', text: '📺 Mikrofon wertet mit aus („das hat mir gefallen", „genau so", „merken" …)' });
+  ftbUiTick();
+}
+function ftbMicStop() { ftbMic.on = false; try { ftbMic.rec && ftbMic.rec.stop(); } catch (e) {} ftbUiTick(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ftbMic.on && ftbMic.rec) { try { ftbMic.rec.start(); } catch (e) {} } });
+// Puls: steigt er deutlich, während FapTap läuft, merkt sich die App den Moment selbst (höchstens alle 45 s)
+const ftbHr = { lastAt: 0 };
+function ftbHrCheck() {
+  if (!ftb.on || Date.now() - ftb.lastAt > 3000) return;
+  const rise = lmHrRise();
+  if (rise != null && rise >= 8 && Date.now() - ftbHr.lastAt > 45000) { ftbHr.lastAt = Date.now(); lmCapture('puls', 'puls'); }
+}
+function ftbUiTick() {
+  const m = document.getElementById('ftbSheet'); if (!m) return;
+  const mb = m.querySelector('.ftb-mic'); if (mb) { mb.textContent = ftbMic.on ? '🎤 Stimme wertet aus - an' : '🎤 Stimme auswerten'; mb.style.borderColor = ftbMic.on ? 'var(--gold)' : ''; }
+  const hd = m.querySelector('.ftb-heard'); if (hd) hd.textContent = ftbMic.on ? (ftbMic.heard && Date.now() - ftbMic.heardAt < 20000 ? `Gehört: „${ftbMic.heard}"` : 'Sag z. B. „das hat mir gefallen" oder „genau so"') : '';
+  const hp = m.querySelector('.ftb-hr');
+  if (hp) {
+    const on = typeof hr !== 'undefined' && hr.connected && hr.bpm;
+    const rise = on ? lmHrRise() : null;
+    hp.textContent = on ? `❤️ ${hr.bpm} · Pulsgurt wertet mit aus${rise != null ? ` (${rise >= 0 ? '+' : ''}${rise})` : ''}` : '❤️ Pulsgurt nicht verbunden - wertet nicht mit aus';
+    hp.style.opacity = on ? '1' : '0.55';
+  }
+  const lc = m.querySelector('.ftb-live'); if (lc) lc.textContent = ftb.on && Date.now() - ftb.lastAt < 3000 ? '● Bewegung kommt an' : ftb.on ? '○ wartet auf FapTap' : '○ Brücke aus';
+}
+setInterval(() => { try { ftbHrCheck(); const m = document.getElementById('ftbSheet'); if (m && m.style.display !== 'none') ftbUiTick(); } catch (e) {} }, 2000);
+// Als Muster: eine gemerkte Bewegung (nach Gewicht: 🔥 öfter als 👍, Puls-Bestätigung zählt mit), zweimal durchlaufen, dann im gleichen Gefühl weiter
 function lmPatternSteps(tempoIdx) {
   const L = lmLoad(); if (!L.length) return null;
-  const bag = []; L.forEach(x => { bag.push(x); if (x.kind === 'fire') bag.push(x); });
+  const bag = []; L.forEach(x => { const w = x.weight || (x.kind === 'fire' ? 2 : 1); for (let i = 0; i < w; i++) bag.push(x); });
   const pick = bag[Math.floor(Math.random() * bag.length)];
   const f = [1.3, 1, 0.8][tempoIdx == null ? 1 : tempoIdx];
   const steps = [];
@@ -6762,30 +6852,38 @@ function openFapTapBridge() {
     m.style.cssText = 'position:fixed; inset:0; z-index:3000; background:rgba(0,0,0,0.75); display:flex; align-items:flex-end; justify-content:center;';
     m.innerHTML = `<div style="background:var(--bg-panel); border:1px solid var(--gold); border-radius:20px 20px 0 0; padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px); width:100%; max-width:560px; max-height:88vh; overflow:auto;">
       <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:18px;">📺 FapTap auf deinem Gerät</b><button type="button" class="btn-secondary ftb-close" style="width:auto; height:36px; padding:0 12px;">✕</button></div>
+      <div class="ftb-status" style="margin:10px 0 6px; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
+      <div style="display:flex; justify-content:space-between; font-size:13px; opacity:0.85;"><span class="ftb-live"></span><span class="ftb-hr"></span></div>
+      <div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
+      <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen oder einfach sagen - die App merkt sich die letzten Sekunden, und die Figuren setzen es später selbst ein.</div>
+      <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:64px; font-size:22px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:64px; font-size:22px;">👍 Gut</button></div>
+      <button type="button" class="btn-secondary ftb-mic" style="width:100%; margin-top:8px; height:48px;"></button>
+      <div class="hint ftb-heard" style="margin-top:4px; min-height:1em;"></div>
+      <div class="hint" style="margin-top:6px;">Gesammelt: <span class="ftb-lmCount">0</span> · <a href="#" class="ftb-lmClear" style="color:inherit;">alle löschen</a></div>
+      <details class="ftb-guide" style="margin-top:14px; border-top:1px solid rgba(255,255,255,0.12); padding-top:10px;"><summary style="cursor:pointer; font-weight:bold;">📖 Anleitung & Verbindung</summary>
       <p class="hint" style="margin:10px 0;">FapTap schickt die Bewegungen an <b>Intiface Central</b>, diese App reicht sie per WLAN an dein Gerät 1 weiter - mit deinen Grenzen und deinem Tempolimit. Kein Kabel, kein Download.</p>
       <div style="font-size:14px; line-height:1.55;"><b>Einmal einrichten:</b><br>
         1. <b>Intiface Central</b> aus dem Play Store installieren und öffnen.<br>
         2. Dort unter <b>Settings</b> den <b>Device Websocket Server</b> einschalten (Port 54817).<br>
         3. Unter <b>Devices</b> → Websocket-Geräte ein Gerät hinzufügen: Protokoll <b>TCode v0.3</b>, Name <b class="ftb-name"></b>.<br>
         4. In Intiface oben <b>Start Server</b> drücken.<br>
-        <b>Jedes Mal:</b> Gerät 1 hier verbinden → unten „Brücke an" → FapTap öffnen → dort oben rechts <b>Intiface</b> verbinden → Video starten. Diese App dabei offen lassen (z. B. geteilter Bildschirm).</div>
+        <b>Jedes Mal:</b> Gerät 1 hier verbinden → oben „Brücke an" → FapTap öffnen → dort oben rechts <b>Intiface</b> verbinden → Video starten. Diese App dabei offen lassen.<br>
+        <b>Pulsgurt:</b> vorher im Menü unter Pulsgurt verbinden - dann zählt ein deutlicher Pulsanstieg automatisch mit.</div>
       <label style="margin-top:12px;">Gerätename für Intiface</label>
       <input type="text" class="ftb-nameIn" style="width:100%;">
       <label style="margin-top:10px;">Wo läuft Intiface?</label>
       <input type="text" class="ftb-hostIn" placeholder="127.0.0.1 = auf diesem Gerät" style="width:100%;">
       <p class="hint" style="margin:4px 0 0;"><b>Zwei Geräte</b> (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy): hier die WLAN-Adresse des Tablets eintragen, etwa 192.168.178.40 - und in Intiface unter Settings einschalten, dass es auf allen Netzwerk-Schnittstellen lauscht (sonst nimmt es nur Verbindungen vom eigenen Gerät an). Leer lassen, wenn alles auf einem Gerät läuft.</p>
-      <div class="ftb-status" style="margin:12px 0; font-size:13.5px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.06);"></div>
-      <div style="display:flex; gap:8px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
-      <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen - die App merkt sich die letzten Sekunden als Bewegungsgefühl, und die Figuren setzen es später selbst ein.</div>
-      <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:52px; font-size:20px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:52px; font-size:20px;">👍 Gut</button></div>
-      <div class="hint" style="margin-top:6px;">Gesammelt: <span class="ftb-lmCount">0</span> · <a href="#" class="ftb-lmClear" style="color:inherit;">alle löschen</a></div>
+      </details>
     </div>`;
     document.body.appendChild(m);
-    m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; };
-    m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
+    // Beim Schließen hört auch das Mikrofon auf - die Brücke selbst läuft weiter
+    m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; ftbMicStop(); };
+    m.addEventListener('click', e => { if (e.target === m) { m.style.display = 'none'; ftbMicStop(); } });
     m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
-    m.querySelector('.ftb-fire').onclick = () => lmCapture('fire');
-    m.querySelector('.ftb-up').onclick = () => lmCapture('up');
+    m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
+    m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
+    m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
     m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
     m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
     m.querySelector('.ftb-toggle').onclick = () => { if (ftb.on) ftbStop(); else ftbStart(); m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an'; };
@@ -6795,6 +6893,8 @@ function openFapTapBridge() {
   m.querySelector('.ftb-nameIn').value = ftbName(); m.querySelector('.ftb-name').textContent = ftbName();
   m.querySelector('.ftb-hostIn').value = localStorage.getItem('companion_ftbHost') || '';
   m.querySelector('.ftb-lmCount').textContent = String(lmLoad().length);
+  m.querySelector('.ftb-guide').open = localStorage.getItem('companion_ftbSeen') !== '1';
+  ftbUiTick();
   m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
   ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
 }
