@@ -3709,8 +3709,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.58';
+const APP_VERSION = '4.59';
 const CHANGELOG = [
+  { v: '4.59', date: '2026-12-06', items: [
+    '↩ Sylvaras 3D-Modell von Claude ist wieder raus: Die 3D-Ansicht läuft wie vor 4.58. Falls es schon geladen war, wird es entfernt und Sylvara bekommt wieder ihre bisherige Darstellung.',
+  ] },
   { v: '4.58', date: '2026-12-06', items: [
     '✨ Sylvara in 3D: Claude hat sie in Blender gebaut (Elfe, lange blonde Haare, Elfenohren, grüne Augen, smaragdgrünes Seidenkleid). Öffnest du bei Sylvara die 3D-Ansicht, wird sie beim ersten Mal automatisch geladen (später wieder unter 🧍 3D-Modelle → „✨ Sylvara (von Claude) laden") - sie wird geladen und Sylvara zugeordnet. Sie blinzelt, bewegt beim Sprechen die Lippen und ihre Hand folgt dem Gerät. Sie bleibt immer angezogen und erscheint nur in der normalen 3D-Ansicht, nicht im Zimmer mit Stellungen.',
   ] },
@@ -31915,7 +31918,14 @@ function avReadMeta(buf) {
   } catch (e) { return null; }
 }
 // 4.58: von Claude in Blender gebaute Figuren - liegen im Projekt, bleiben angezogen (Lizenz im Modell)
-const CLAUDE_3D = [{ key: 'claude_sylvara', name: 'Sylvara (von Claude)', url: 'figuren3d/sylvara.vrm', re: /sylvara/i, ver: 1 }];
+const CLAUDE_3D = [];   // 4.59: wieder leer - Til konzentriert sich auf den Sprachmodus
+// 4.59: ein schon geladenes Claude-Modell wieder entfernen
+(async () => { try {
+  const m = avMap(); let ch = false; Object.keys(m).forEach(id => { if (/^claude_/.test(m[id])) { delete m[id]; ch = true; } });
+  if (ch) safeSet('companion_av3dMap', JSON.stringify(m));
+  if (/^claude_/.test(avDefault())) localStorage.removeItem('companion_av3dDefault');
+  if (await avGet('claude_sylvara').catch(() => null)) await avDel('claude_sylvara');
+} catch (e) {} })();
 async function avLoadClaude3d(it, onProgress) {
   const old = await avGet(it.key).catch(() => null);
   if (!old || !old.blob || (old.claudeVer || 0) < it.ver) {
