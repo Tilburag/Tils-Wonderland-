@@ -1766,7 +1766,7 @@
       </div>
       <p id="recapText" style="display:none; margin:12px 0 0; font-size:14px; line-height:1.55;"></p>
     </div>
-    <div class="home-label" id="homeLastLabel" style="display:none;">Letzte Sitzung</div>
+    <div class="home-label" id="homeLastLabel" style="display:none;">Letzte Sitzung mit Pulsgurt</div>
     <div id="homeLast" style="font-size:13.5px; color:var(--text-dim);"></div>
   </div>
 
@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.42';
+const APP_VERSION = '4.43';
 const CHANGELOG = [
+  { v: '4.43', date: '2026-12-06', items: [
+    '📻 Wochenrückblick besser geschrieben: statt eines langen Wortschwalls mit einem Dutzend Figuren und schiefen Wörtern jetzt die 3 bis 4 spannendsten Dinge der Woche, klar und lebendig erzählt, kurze Sätze, nur echte Namen, nichts dazuerfunden. Keine Regieanweisung mehr am Anfang („*Samtige Stimme …*"). Der Rückblick dieser Woche wird einmal neu erzeugt.',
+    'Startseite: „Letzte Sitzung" heißt jetzt „Letzte Sitzung mit Pulsgurt" - dort stehen nur Sitzungen mit Gurt (deshalb das alte Datum).',
+  ] },
   { v: '4.42', date: '2026-12-06', items: [
     '📹 Zufallsbegegnung als schneller Dialog: Die Figuren sprechen dort jetzt in kurzen Happen (höchstens 3 kurze Zeilen) statt in langen Blöcken - das lädt schneller, und deine Antwort kommt viel öfter dazwischen. Sagst du nichts, reden sie in kurzen Stücken weiter.',
     '💖 Deine Likes lernen mit: Wischst du in der Zufallsbegegnung nach rechts („gefiel mir") oder links („nicht meins"), und deine 🔥 👍 👎 auf Bild oder Video, merkt sich die Figur das auf ihrer Karteikarte und passt sich an.',
@@ -21331,16 +21335,33 @@ async function makeRecap() {
   const fid = els.recapFigure.value; const f = figureArchive.find(x => x.id === fid);
   if (!f) return null;
   // Schon für diese Woche und diese Figur aufgenommen: dieselbe Nachricht noch einmal, statt eine neue zu erzeugen
-  try { const L0 = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); const last = L0[L0.length - 1]; if (last && last.week === weekKey(new Date()) && last.fid === fid) return { c: characterFromVersion(f), text: last.text }; } catch (e) {}
+  try { const L0 = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); const last = L0[L0.length - 1]; if (last && last.q === 2 && last.week === weekKey(new Date()) && last.fid === fid) return { c: characterFromVersion(f), text: last.text }; } catch (e) {}
   safeSet('companion_recapFigure', fid);
   const c = characterFromVersion(f);
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+  // 4.43: Der Rückblick war ein einziger Wortschwall - Regieanweisung am Anfang (*Samtige Stimme …*), ein Dutzend Figuren in einem
+  // Atemzug, schiefe Wörter („LaborTierchen", „mein Müdes") und erfundene Namen. Jetzt: wenige Höhepunkte, klar erzählt, nur echte Namen.
+  const names = figureArchive.map(x => latestVersion(x)).filter(v => v && !v.isUser && !v.isNarrator).map(v => v.name);
+  const facts = weekFacts();
   const sys = `Du bist ${c.name}. ${describeCharacter(c)}
-Erzähl Til in einer kurzen Sprachnachricht (7 bis 10 Sätze, gesprochen, deine Art, dein Akzent), was diese Woche los war - wie ein frecher Wochen-Klatsch: wer alles bei ihm war, wer ihn zum Höhepunkt gebracht hat (und ob du das besser gekonnt hättest), wer sich mit wem gestritten, verbündet oder um ihn gerangelt hat, kleine Spannungen und Eifersüchteleien zwischen den Figuren - mit Wärme und Sticheleien, in deiner eigenen Haltung zu den anderen. Nenne ein, zwei Zahlen, aber keine Statistik. Erfinde nichts, was den Fakten unten widerspricht. Jeden Gedanken nur EINMAL - keine Wiederholungen, kein doppelter Schluss. Ende mit einer Einladung oder Herausforderung für nächste Woche.
+
+Du schickst Til eine kurze Sprachnachricht: dein persönlicher Rückblick auf seine Woche - wie eine gute Freundin, die frech klatscht. Es wird VORGELESEN.
+
+SO GEHT ES:
+- Wähle aus den Fakten unten die 3 bis 4 spannendsten Dinge aus (der beste Höhepunkt, eine Rivalität oder ein Bündnis zwischen Figuren, ein Rekord, etwas Lustiges) - den Rest lässt du weg. Lieber wenig, aber lebendig erzählt.
+- Erzähl sie nacheinander, jedes Ding in ein, zwei Sätzen, mit deiner eigenen Meinung oder einer Stichelei dazu. Ein kurzer Einstieg, ein Ausblick oder eine Herausforderung für nächste Woche zum Schluss.
+- Insgesamt 6 bis 9 Sätze, höchstens 130 Wörter. Kurze, klare Sätze - jeder ergibt für sich Sinn.
+- Klares, natürliches Deutsch, wie man es spricht. Keine erfundenen oder zusammengeklebten Wörter, keine schiefen Bilder, keine Fachbegriffe.
+- Nenne nur Figuren, die in den Fakten vorkommen, und schreibe ihre Namen genau so: ${names.join(', ')}. Erfinde keine Personen, Zahlen oder Ereignisse dazu.
+- Höchstens zwei Zahlen. Jeden Gedanken nur einmal.
+- Keine Regieanweisungen, keine Sternchen, keine Beschreibung deiner Stimme - nur das, was du sagst. Klangmarken in eckigen Klammern wie [lacht] höchstens zweimal.
+
 Was diese Woche passiert ist:
-${weekFacts()}`;
-  const text = String(await callProvider(provider, sys, [{ role: 'user', content: 'Deine Sprachnachricht:' }], 0.9, taskBudget('chat', 700), { task: 'chat' })).trim();
-  const L = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); L.push({ t: Date.now(), by: c.name, fid, week: weekKey(new Date()), text }); safeSet('companion_recaps', JSON.stringify(L.slice(-20)));
+${facts}`;
+  let text = String(await callProvider(provider, sys, [{ role: 'user', content: 'Deine Sprachnachricht:' }], 0.75, taskBudget('chat', 700), { task: 'chat' })).trim();
+  // Regieanweisungen (*…*) und Anführungszeichen außen herum entfernen
+  text = text.replace(/\*[^*]{0,200}\*/g, ' ').replace(/^["„“»«]+|["„“»«]+$/g, '').replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
+  const L = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); L.push({ t: Date.now(), by: c.name, fid, week: weekKey(new Date()), text, q: 2 }); safeSet('companion_recaps', JSON.stringify(L.slice(-20)));
   safeSet('companion_recapWeek', weekKey(new Date()));
   return { c, text };
 }
