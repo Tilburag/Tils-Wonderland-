@@ -1945,6 +1945,7 @@
         <div style="padding-top:10px;">
       <div style="display:flex; gap:8px; margin:0 0 10px;">
         <button class="btn-secondary" id="upgradeAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">⟳ Alle auf aktuellen Stand</button>
+        <button class="btn-secondary" id="reviseAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="openReviseFigures()">✨ Figuren überarbeiten</button>
       </div>
       <div style="display:flex; gap:8px; margin:0 0 10px;">
         <button class="btn-secondary" id="deriveAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🖼️ Aussehen aus Bildern</button>
@@ -3708,8 +3709,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.55';
+const APP_VERSION = '4.56';
 const CHANGELOG = [
+  { v: '4.56', date: '2026-12-06', items: [
+    '✨ Neuer Knopf „Figuren überarbeiten" (Figuren → Werkzeuge für alle Figuren): prüft alle Figuren nach neun Regeln - eigener Name, in den Notizen nur der eigene Name, kein doppeltes Aussehen in den Notizen, kurze Notizen, unverwechselbar, richtige Art (z. B. Fae statt Mensch), Charakterkern, eigene Stimme, lebendiges Markenzeichen am Gerät. Er zeigt erst, was bei welcher Figur nicht passt; überarbeitet wird nur, was du abhakst. Wesen und Vorlieben bleiben.',
+    'Dieselben neun Regeln gelten ab jetzt für jede neu erzeugte Figur - sie kennt die vorhandenen Figuren und hebt sich von ihnen ab. Markenzeichen am Gerät bestehen nicht mehr nur aus Fahren und Halten.',
+    '🛎️ Die Empfangsdame heißt jetzt Odette - Liora gibt es schon als deine Figur.',
+  ] },
   { v: '4.55', date: '2026-12-06', items: [
     '📄 Der Figuren-Export speichert jetzt eine Datei (figuren-DATUM.txt unter Downloads) statt zu kopieren - beim Einfügen in den Chat wurde der lange Text abgeschnitten, die Datei kommt vollständig an. Einfach bei Claude als Datei anhängen. Das Alter steht jetzt auch bei „wirkt wie 25" mit drin.',
   ] },
@@ -3726,8 +3732,8 @@ const CHANGELOG = [
     'Das Gerät verwandelt sich mit: Jede Gestalt hat ihre eigene übernatürliche Bewegung (Wasser fließt in Wellen abwärts, Schatten greift mit Gegenhüben von überall, Licht flirrt an der Spitze …). Dazu ein kurzer farbiger Schleier auf dem Bildschirm und eine Zeile im Protokoll.',
   ] },
   { v: '4.51', date: '2026-12-06', items: [
-    '🛎️ Neu: der Empfang. Auf der Startseite und unter Spielen → Geführt wartet Liora, die Empfangsdame. Sie fragt dich wie am Telefon, worauf du heute Lust hast, wie viel Zeit du hast und mit wem - macht dir kurze Vorschläge aus deinen Figuren und stellt dann Szene und Besetzung zusammen. Sagst du eine Zeit („in zehn Minuten"), läuft es als „Auf die Minute": die Figuren kennen das Ziel und führen dich genau dorthin.',
-    'Liora spielt selbst nicht mit und hat eine eigene Stimme: automatisch eine, die keine deiner Figuren benutzt (am liebsten ruhig und klar statt hauchig). Unter „Ihre Stimme" kannst du sie auch selbst wählen. Sprechen geht übers Mikrofon, Schreiben geht auch.',
+    '🛎️ Neu: der Empfang. Auf der Startseite und unter Spielen → Geführt wartet die Empfangsdame (seit 4.56: Odette). Sie fragt dich wie am Telefon, worauf du heute Lust hast, wie viel Zeit du hast und mit wem - macht dir kurze Vorschläge aus deinen Figuren und stellt dann Szene und Besetzung zusammen. Sagst du eine Zeit („in zehn Minuten"), läuft es als „Auf die Minute": die Figuren kennen das Ziel und führen dich genau dorthin.',
+    'Sie spielt selbst nicht mit und hat eine eigene Stimme: automatisch eine, die keine deiner Figuren benutzt (am liebsten ruhig und klar statt hauchig). Unter „Ihre Stimme" kannst du sie auch selbst wählen. Sprechen geht übers Mikrofon, Schreiben geht auch.',
   ] },
   { v: '4.50', date: '2026-12-06', items: [
     '🔮 Magische Wesen: Bei den Figuren gibt es den Knopf „🔮 Magisches Wesen" - ein Tipp auf z. B. Nebelnymphe, Sternenwesen, Seegeist, Waldfaunin, Traumweberin, Schattenwesen, Glutsalamanderin, Kristallsängerin, Mondmotte, Gestaltwandlerin oder „🎲 Überrasch mich", und die Figur entsteht samt Stimme, Markenzeichen und Bildern von selbst. Ihr Markenzeichen am Gerät nutzt die neuen übernatürlichen Bewegungen (Welle auf der Welle).',
@@ -14264,7 +14270,7 @@ function deviceStyleAuto(c) {
   };
   return S[top] + (second ? '; dazu ein wenig ' + S[second].split(':')[0] : '');
 }
-const MAGIC_RE = /magisch|übernatürlich|nymphe|geist\b|fee\b|elf|elfe|dämon|faun|kristall|nebel|schatten|sternen|salamander|motte|gestaltwandl|dryade|sirene|succub|wesen aus/i;
+const MAGIC_RE = /magisch|übernatürlich|nymphe|geist\b|fee\b|\bfae\b|zauberin|elf|elfe|dämon|faun|kristall|nebel|schatten|sternen|salamander|motte|gestaltwandl|dryade|sirene|succub|wesen aus/i;
 function isMagicalFigure(c) {
   try { if (speciesInfo(c.appearance).nonHuman) return true; } catch (e) {}
   return MAGIC_RE.test(String(c.appearance || '') + ' ' + String(c.notes || '').slice(0, 400));
@@ -17181,6 +17187,7 @@ ${VOICE_SCHEMA}
 "emotional" ist true, wenn die Figur hörbar lacht, seufzt und atmet, sonst false.
 "pitch" und "rate" sind Zahlen zwischen 0.8 und 1.2.
 ${voices ? `\nWähle eine Stimme, die zu Geschlecht, Alter und Wesen der Figur passt, und gib ihren Namen exakt so in "voiceName" an. Bevorzuge Stimmen, die noch nicht vergeben sind - jede Figur soll unverwechselbar klingen:\n${voices}\n` : ''}
+${figureFilterNarrators ? '' : '\n' + FIGURE_RULES + '\nVorhandene Figuren (Name und grobe Art - die neue soll sich deutlich davon abheben): ' + rvOthersBrief('') + '\n'}
 Antworte AUSSCHLIESSLICH mit diesem JSON, ohne Markdown:
 {"name": "...", "gender": "...", "appearance": "...", "voiceDescription": "...", "traits": ["..."], "notes": "...", "styleExamples": "...", "replyLength": "mittel", "temperature": 0.8, "emotional": true, "pitch": 1.0, "rate": 1.0, "voiceName": "..."}`;
 }
@@ -17316,6 +17323,130 @@ setInterval(() => {
     fmHr.lastAt = Date.now(); fmNote('Puls +' + rise, 1);
   } catch (e) {}
 }, 3000);
+
+
+// ======================= 4.56: FIGUREN ÜBERARBEITEN =======================
+// Neun Regeln, die für jede neue Figur gelten und mit denen „✨ Figuren überarbeiten" die vorhandenen prüft.
+// Erst wird ohne KI geprüft und gezeigt, was bei welcher Figur nicht passt; überarbeitet wird nur, was du abhakst.
+const FIGURE_RULES = `REGELN FÜR JEDE FIGUR:
+1. Eigener Name: kein Name, den eine andere Figur schon trägt.
+2. In den Notizen heißt sie nur bei ihrem eigenen Namen - nie mit dem Namen einer anderen Figur.
+3. Aussehen gehört nur ins Feld Aussehen. Die Notizen beschreiben Wesen, Hintergrund, Verhalten, Sprechweise und wie sie mit Til umgeht - keine Haare, Augen, Größe, Kleidung.
+4. Notizen: fünf bis acht Sätze, höchstens etwa 900 Zeichen.
+5. Unverwechselbar: deutlich anders als die vorhandenen Figuren - eigener Antrieb, eigene Sprechweise, eigenes Tempo, eigene Art zu führen oder sich führen zu lassen. Nicht schon wieder „selbstbewusst, ruhig, übernimmt die Führung".
+6. Ist sie kein Mensch (Fae, Elfe, Dämonin, Geist …), steht das auch so im Aussehen unter „Art" - nicht „Mensch".
+7. Sie hat einen Charakterkern (Motiv, Eigenheiten, Sprechweise, was sie von Til will, Vorlieben, wie sie die Geschichte lenkt, innere Spannung).
+8. Ihre Stimme ist noch nicht vergeben - jede Figur klingt anders.
+9. Ihr Markenzeichen am Gerät ist ein kurzes Motiv (4-10 Sekunden), nicht nur „zu … | halten": mindestens ein Schritt mit eigener Art (wiegen, stoßen, zittern, zitterhub oder Muster wie wellenhub, huebchen, wellen_hoch, schwebung); magische Wesen nehmen ein übernatürliches.`;
+function rvOthersBrief(skipId) {
+  return figureArchive.filter(f => f.id !== skipId).map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator)
+    .map(v => `${v.name}: ${(v.traits || []).slice(0, 4).map(id => (TRAIT_TEXT[id] || id).split(',')[0]).join(', ')}`).join('; ');
+}
+const RV_LOOKS = /(^|[.;]\s*)(Aussehen:|Haare:|Augen:|Statur:)|Geschlecht: weiblich\.?\s*Aussehen/i;
+const RV_NONHUMAN = /\b(fae|fee|elfe|elfin|elfenwesen|dämonin|teufelin|nymphe|geisterwesen|dryade|sirene)\b/i;
+function rvSigInfo(text) {
+  const st = parseSigMotion(text); if (!st) return { ok: false, sec: 0, plain: true };
+  const sec = st.reduce((t, x) => t + (x.ms || 0), 0) / 1000;
+  const parts = String(text).split('|').map(x => x.trim().toLowerCase());
+  const plain = parts.every(p => /^(zu|halten|holding|tief_langsam|halbweg_anhalten)\b/.test(p));
+  return { ok: true, sec, plain };
+}
+function rvCheck() {
+  const L = figureArchive.map(f => ({ f, v: latestVersion(f) })).filter(x => x.v && !x.v.isUser);
+  const firstName = n => String(n || '').split(' ')[0];
+  const names = L.map(x => firstName(x.v.name)).filter(n => n.length > 2);
+  const seenName = new Map(), seenVoice = new Map(), out = [];
+  L.forEach(({ f, v }, i) => {
+    const iss = [];
+    const fn = firstName(v.name), notes = String(v.notes || '');
+    if (seenName.has(fn)) iss.push({ k: 'name', t: `Name „${fn}" gibt es schon` }); else seenName.set(fn, v.name);
+    // Erwähnt sie eine andere Figur (Beziehung), ist das gewollt - ein Fehler ist nur, wenn SIE mit fremdem Namen beschrieben wird
+    // („Carla ist eine erfahrene Lehrerin" in Lins Notizen). Beim Erzähler zählt jede feste Figur.
+    const esc2 = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const foreign = Array.from(new Set(names.filter(n => n !== fn && (v.isNarrator
+      ? new RegExp('(^|[^\\p{L}])' + esc2(n) + '($|[^\\p{L}])', 'u').test(notes)
+      : new RegExp('(^|[.;!?]\\s+|^\\S+\\s*[-–;]\\s*)' + esc2(n) + '\\s+(ist|hat|war|spricht|wirkt|liebt|agiert|kommuniziert|verführt|geht|lebt|bleibt)\\b', 'u').test(notes)))));
+    if (foreign.length) iss.push({ k: 'foreign', t: v.isNarrator ? `nennt feste Figuren (${foreign.join(', ')})` : `Notizen nennen ${foreign.join(', ')}` });
+    if (!v.isNarrator && RV_LOOKS.test(notes)) iss.push({ k: 'looks', t: 'Aussehen steht doppelt in den Notizen' });
+    if (notes.length > 1000) iss.push({ k: 'long', t: `Notizen zu lang (${notes.length} Zeichen)` });
+    if (!v.isNarrator && !(v.core || '').trim()) iss.push({ k: 'core', t: 'kein Charakterkern' });
+    const art = ((String(v.appearance || '').match(/^\s*Art\s*:\s*(.+)$/mi) || [])[1] || '').trim();
+    if (!v.isNarrator && /^mensch/i.test(art) && RV_NONHUMAN.test(notes + ' ' + (v.signature || ''))) iss.push({ k: 'art', t: 'kein Mensch, aber „Art: Mensch"' });
+    if (v.elevenVoice) { if (seenVoice.has(v.elevenVoice)) iss.push({ k: 'voice', t: `gleiche Stimme wie ${seenVoice.get(v.elevenVoice)}` }); else seenVoice.set(v.elevenVoice, v.name); }
+    if (!v.isNarrator && (v.sigMotion || '').trim()) { const s = rvSigInfo(v.sigMotion); if (!s.ok) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät ungültig' }); else if (s.sec > 12) iss.push({ k: 'sig', t: `Markenzeichen am Gerät zu lang (${Math.round(s.sec)} s)` }); else if (s.plain) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät nur Fahren und Halten' }); }
+    if (!v.isNarrator) {
+      const A = new Set(v.traits || []);
+      const twin = L.slice(0, i).find(o => { if (o.v.isNarrator) return false; const B = new Set(o.v.traits || []); const inter = [...A].filter(x => B.has(x)).length; const uni = new Set([...A, ...B]).size; return uni >= 4 && inter / uni >= 0.7; });
+      if (twin) iss.push({ k: 'twin', t: `sehr ähnlich wie ${twin.v.name}` });
+    }
+    if (iss.length) out.push({ id: f.id, name: v.name, narrator: !!v.isNarrator, iss });
+  });
+  return out;
+}
+async function rvFix(item) {
+  const f = getFigure(item.id); if (!f) return null;
+  const v = latestVersion(f), c = characterFromVersion(f), keys = new Set(item.iss.map(x => x.k)), done = [];
+  const needText = ['name', 'foreign', 'looks', 'long', 'core', 'art', 'twin', 'voice'].some(k => keys.has(k));
+  if (needText) {
+    const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+    const want = [];
+    if (keys.has('name')) want.push('"name": ein neuer, eigener Vorname (nicht vergeben)');
+    if (keys.has('foreign') || keys.has('looks') || keys.has('long') || keys.has('twin')) want.push(`"notes": die Notizen überarbeitet - ${item.narrator ? 'allgemein für jede Besetzung, ohne bestimmte Figuren zu nennen' : 'nur ihr eigener Name, kein Aussehen, 5-8 Sätze'}${keys.has('twin') ? ', dabei deutlich unterscheidbar von den anderen Figuren schärfen (eigener Antrieb, eigene Sprechweise, eigenes Tempo)' : ''}; Inhalt, Wesen und Vorlieben bleiben`);
+    if (keys.has('core') || keys.has('twin')) want.push('"core": ihr Charakterkern als kurze Zeilen (Motiv; Eigenheiten; Sprechweise; Was sie von Til will; Vorlieben und Fetische; Wie sie die Geschichte lenkt; Innere Spannung)');
+    if (keys.has('twin')) want.push('"traits": 4-7 Eigenschafts-Kennungen, die sie von den anderen abheben');
+    if (keys.has('art')) want.push('"art": was sie ist, ein bis drei Wörter (z. B. "Fae", "Elfe")');
+    if (keys.has('voice')) { const cat = voiceCatalog(f.id); if (cat) want.push(`"voiceName": eine noch NICHT vergebene Stimme, die zu ihr passt, exakt aus dieser Liste:\n${cat}`); }
+    const sys = `Hier ist eine Figur aus einem Rollenspiel zwischen Erwachsenen (alle mindestens ${MIN_AGE}). Überarbeite NUR die genannten Felder nach den Regeln - Wesen, Inhalt und Vorlieben bleiben erhalten, nichts Widersprüchliches erfinden.
+${FIGURE_RULES}
+
+Probleme dieser Figur: ${item.iss.map(x => x.t).join('; ')}
+Die anderen Figuren (zum Abgrenzen): ${rvOthersBrief(f.id)}
+
+${describeCharacter(c)}
+Aussehen: ${v.appearance || '(keins)'}
+
+Gib zurück: ${want.join('\n')}
+Antworte NUR als JSON mit genau diesen Schlüsseln.`;
+    const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.6, taskBudget('draft', 2000), { task: 'draft' })) || {};
+    if (j.name && keys.has('name')) { const n = String(j.name).trim().slice(0, 24); if (n && !figureArchive.some(x => x.id !== f.id && String(latestVersion(x).name).split(' ')[0] === n.split(' ')[0])) { c.name = n; done.push('Name → ' + n); } }
+    if (j.notes && String(j.notes).trim().length > 80) { c.notes = String(j.notes).trim().slice(0, 1200); done.push('Notizen'); }
+    if (j.core) { c.core = (typeof j.core === 'object' ? Object.entries(j.core).map(([k, x]) => k + ': ' + (Array.isArray(x) ? x.join('; ') : x)).join('\n') : String(j.core)).slice(0, 2000); done.push('Charakterkern'); }
+    if (Array.isArray(j.traits) && j.traits.length >= 3) { const t = matchTraits(j.traits, c.name); if (t.length >= 3) { c.traits = t; done.push('Eigenschaften'); } }
+    if (j.art && keys.has('art')) { const a = String(j.art).trim().slice(0, 40); c.appearance = /^\s*Art\s*:/mi.test(c.appearance || '') ? c.appearance.replace(/^(\s*Art\s*:\s*).+$/mi, '$1' + a) : 'Art: ' + a + '\n' + (c.appearance || ''); done.push('Art → ' + a); }
+    if (j.voiceName && keys.has('voice')) { const vid = matchVoiceName(j.voiceName, c.name); if (vid && vid !== v.elevenVoice) { c.elevenVoice = vid; done.push('Stimme → ' + String(j.voiceName).split(' - ')[0]); } }
+  }
+  if (keys.has('sig') && (c.signature || '').trim()) {
+    try { const m = await sigMotionFor(c); if (m) { c.sigMotion = m; c.sigWords = sigMotionFor.lastWords || c.sigWords || ''; done.push('Markenzeichen am Gerät'); } } catch (e) {}
+  }
+  if (done.length) { storeCharacterVersion(c, true); saveArchive(); }
+  logEvent('msg', { role: 'system', text: `✨ Überarbeitet: ${v.name} - ${done.join(', ') || 'nichts geändert'}` });
+  return { name: v.name, done };
+}
+function openReviseFigures() {
+  const list = rvCheck();
+  const wrap = sheetWrap('rvSheet', '✨ Figuren überarbeiten');
+  const body = wrap.querySelector('.sheet-body') || wrap.querySelector('.sheet-panel');
+  let box = body.querySelector('.rv-box'); if (!box) { box = document.createElement('div'); box.className = 'rv-box'; body.appendChild(box); }
+  if (!list.length) { box.innerHTML = '<p>Alle Figuren erfüllen die neun Regeln - nichts zu tun. 🎉</p>'; openSheet('rvSheet'); return; }
+  box.innerHTML = `<p class="hint">Geprüft nach neun Regeln (eigener Name, nur eigener Name in den Notizen, kein doppeltes Aussehen, kurze Notizen, unverwechselbar, richtige Art, Charakterkern, eigene Stimme, lebendiges Markenzeichen am Gerät). Hak ab, was überarbeitet werden soll - Wesen und Vorlieben bleiben.</p>
+    <div class="rv-list">${list.map((x, i) => `<label style="display:flex; gap:8px; align-items:flex-start; margin:8px 0; font-weight:normal;"><input type="checkbox" data-i="${i}" checked style="width:auto; margin-top:3px;"><span><b>${esc(x.name)}</b><br><span class="hint">${esc(x.iss.map(y => y.t).join(' · '))}</span><span class="rv-res" style="display:block; color:var(--gold);"></span></span></label>`).join('')}</div>
+    <button type="button" class="btn-primary rv-go" style="width:100%; margin-top:10px;">Ausgewählte überarbeiten (${list.length})</button>`;
+  const go = box.querySelector('.rv-go');
+  box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { go.textContent = `Ausgewählte überarbeiten (${box.querySelectorAll('input:checked').length})`; });
+  go.onclick = async () => {
+    go.disabled = true;
+    const picks = [...box.querySelectorAll('input:checked')].map(cb => +cb.dataset.i);
+    let n = 0;
+    for (const i of picks) {
+      const res = box.querySelectorAll('.rv-res')[i]; res.textContent = '… wird überarbeitet';
+      go.textContent = `Überarbeite ${++n}/${picks.length} …`;
+      try { const r = await rvFix(list[i]); res.textContent = r && r.done.length ? '✓ ' + r.done.join(', ') : '– unverändert'; } catch (e) { res.textContent = '✗ ' + e.message; }
+    }
+    go.textContent = 'Fertig ✓'; renderFigureList();
+    logEvent('msg', { role: 'system', text: `✨ Figuren überarbeiten: ${picks.length} Figuren bearbeitet` });
+  };
+  openSheet('rvSheet');
+}
 
 // ---------- 4.50: Magische Wesen ----------
 // Ein Tipp genügt: die Idee wird eingetragen und die Figur sofort erzeugt (Stimme, Markenzeichen, Bilder macht die App selbst).
@@ -22297,7 +22428,8 @@ async function sigMotionFor(c) {
 Figur: ${c.name}
 Markenzeichen: ${c.signature}
 Art am Gerät: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)}
-${/magisch|übernatürlich|nymphe|geist|wesen|fee|elf|dämon|faun|kristall|nebel|schatten|stern/i.test((c.appearance || '') + ' ' + (c.notes || '') + ' ' + (c.signature || '')) ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+Nicht nur fahren und halten: mindestens ein Schritt mit eigener Art (wiegen, stoßen, zittern, zitterhub oder ein Muster wie wellenhub, huebchen, wellen_hoch, schwebung).
+${/magisch|übernatürlich|nymphe|geist|wesen|fee|\bfae\b|elf|dämon|faun|kristall|nebel|schatten|stern/i.test((c.appearance || '') + ' ' + (c.notes || '') + ' ' + (c.signature || '')) ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 Antworte NUR als JSON: {"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
   let fallback = null; sigMotionFor.lastWords = '';
@@ -26908,7 +27040,7 @@ els.homeStoryBtn.onclick = () => enterStory();
 // knappe Vorschläge und stellt dann Szene und Besetzung zusammen. Mit Zeitziel läuft es als „Auf die Minute" -
 // die Figuren kennen das Ziel und arbeiten darauf hin. Sie selbst spielt nicht mit und hat eine eigene Stimme.
 const FOYER_ROLE = '__empfang';
-const FOYER_NAME = 'Liora';
+const FOYER_NAME = 'Odette';   // 4.56: vorher Liora - die gibt es schon als Figur
 const foyer = { open: false, msgs: [], plan: null, rec: null, listening: false, busy: false, token: 0, wantMic: true };
 // Stimme: eigene Wahl, sonst automatisch eine, die keine Figur benutzt - am liebsten reif, ruhig, klar
 function foyerVoiceId() {
