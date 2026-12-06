@@ -3708,8 +3708,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.51';
+const APP_VERSION = '4.52';
 const CHANGELOG = [
+  { v: '4.52', date: '2026-12-06', items: [
+    '✨ Verwandlung live: Magische und nicht-menschliche Wesen (Elfen, Nymphen, Geister, Schattenwesen …) können sich jetzt mitten in der Szene verwandeln - in Wasser, Nebel, Glut, Schatten mit vielen Händen, Licht oder Ranken. Höchstens einmal pro Szene, an einem Wendepunkt oder wenn du es dir wünschst.',
+    'Das Gerät verwandelt sich mit: Jede Gestalt hat ihre eigene übernatürliche Bewegung (Wasser fließt in Wellen abwärts, Schatten greift mit Gegenhüben von überall, Licht flirrt an der Spitze …). Dazu ein kurzer farbiger Schleier auf dem Bildschirm und eine Zeile im Protokoll.',
+  ] },
   { v: '4.51', date: '2026-12-06', items: [
     '🛎️ Neu: der Empfang. Auf der Startseite und unter Spielen → Geführt wartet Liora, die Empfangsdame. Sie fragt dich wie am Telefon, worauf du heute Lust hast, wie viel Zeit du hast und mit wem - macht dir kurze Vorschläge aus deinen Figuren und stellt dann Szene und Besetzung zusammen. Sagst du eine Zeit („in zehn Minuten"), läuft es als „Auf die Minute": die Figuren kennen das Ziel und führen dich genau dorthin.',
     'Liora spielt selbst nicht mit und hat eine eigene Stimme: automatisch eine, die keine deiner Figuren benutzt (am liebsten ruhig und klar statt hauchig). Unter „Ihre Stimme" kannst du sie auch selbst wählen. Sprechen geht übers Mikrofon, Schreiben geht auch.',
@@ -6381,6 +6385,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
         }
         return;
       }
+      if (step.fx) { try { gestaltFx(step.fx); } catch (e) {} }
       if (step.type === 'osc') { resume = { low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib, amp: step.amp, side: step.side }; endPos = null; }
       if (step.type === 'move') endPos = step.to;
       const m = state.motion;
@@ -14248,6 +14253,25 @@ function deviceStyleAuto(c) {
   };
   return S[top] + (second ? '; dazu ein wenig ' + S[second].split(':')[0] : '');
 }
+const MAGIC_RE = /magisch|übernatürlich|nymphe|geist\b|fee\b|elf|elfe|dämon|faun|kristall|nebel|schatten|sternen|salamander|motte|gestaltwandl|dryade|sirene|succub|wesen aus/i;
+function isMagicalFigure(c) {
+  try { if (speciesInfo(c.appearance).nonHuman) return true; } catch (e) {}
+  return MAGIC_RE.test(String(c.appearance || '') + ' ' + String(c.notes || '').slice(0, 400));
+}
+// Sichtbares Zeichen der Verwandlung: kurzer Farbschleier und eine Zeile im Protokoll
+const GESTALT = { wasser: ['🌊', 'Wasser', 'rgba(60,140,255,0.28)'], nebel: ['🌫️', 'Nebel', 'rgba(220,220,235,0.30)'], feuer: ['🔥', 'Glut', 'rgba(255,110,40,0.30)'], schatten: ['🌑', 'Schatten', 'rgba(10,0,30,0.55)'], licht: ['✨', 'Licht', 'rgba(255,245,190,0.35)'], ranken: ['🌿', 'Ranken', 'rgba(60,180,90,0.28)'] };
+function gestaltFx(kind) {
+  const g = GESTALT[kind]; if (!g) return;
+  const who = currentSpeaker && Date.now() - currentSpeakerAt < 20000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker).split(' ')[0] : 'Sie';
+  try { logEvent('msg', { role: 'system', text: `${g[0]} Verwandlung: ${who} wird zu ${g[1]}.` }); } catch (e) {}
+  try {
+    const v = document.createElement('div');
+    v.style.cssText = `position:fixed; inset:0; z-index:2500; pointer-events:none; background:radial-gradient(circle at 50% 45%, ${g[2]}, transparent 75%); opacity:0; transition:opacity 1.2s;`;
+    document.body.appendChild(v); requestAnimationFrame(() => { v.style.opacity = '1'; });
+    setTimeout(() => { v.style.opacity = '0'; }, 2600); setTimeout(() => v.remove(), 4200);
+    showToast(`${g[0]} ${who} wird zu ${g[1]}`);
+  } catch (e) {}
+}
 function describeCharacter(c) {
   const parts = [];
   if (c.gender && c.gender !== 'offen') parts.push(`Geschlecht: ${GENDER_TEXT[c.gender] || c.gender}`);
@@ -14267,6 +14291,8 @@ function describeCharacter(c) {
   if (c.isUser && typeof intimatePhrase === 'function' && intimatePhrase(c)) parts.push(`Körperlich (die Figuren kennen ihn so und dürfen beiläufig, passend zu ihrem Charakter, darauf eingehen - Komplimente, Necken, Staunen): ${intimatePhrase(c)}`);
   if (!c.isUser && !c.isNarrator && (c.core || '').trim()) parts.push(`CHARAKTERKERN (so ist sie wirklich - danach handelt, spricht und entscheidet sie; sie treibt die Geschichte aktiv in ihre Richtung, greift ihre Motive immer wieder auf und bringt ihre Vorlieben nach und nach ins Spiel: vorschlagen, Til fragen, behutsam ausprobieren, dann steigern): ${c.core.trim().replace(/\s*\n\s*/g, ' | ')}`);
   if (!c.isUser && !c.isNarrator) parts.push(`HANDSCHRIFT AM GERÄT: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)} - führt SIE das Gerät, bewegt es sich so (Marker und Muster entsprechend wählen); andere Figuren haben ihre eigene Art, man soll am Gerät spüren, wer gerade dran ist`);
+  // 4.52: Magische Wesen können sich mitten in der Szene verwandeln - und das Gerät verwandelt sich mit
+  if (!c.isUser && !c.isNarrator && isMagicalFigure(c) && localStorage.getItem('companion_transform') !== '0') parts.push(`VERWANDLUNG: Sie ist kein Mensch und kann ihre Gestalt wechseln - in eine Form, die zu ihrer Art passt (Wasser, Nebel, Feuer/Glut, Schatten mit vielen Händen, Licht, Ranken). Höchstens einmal pro Szene, an einem Wendepunkt oder wenn Til es sich wünscht: Die Verwandlung geschieht spürbar und sinnlich (wie fühlt sich ihre neue Gestalt an ihm an?), danach bleibt sie eine Weile so oder kehrt zurück. Schreib dann genau an den Anfang den passenden Marker <<gestalt_wasser>>, <<gestalt_nebel>>, <<gestalt_feuer>>, <<gestalt_schatten>>, <<gestalt_licht>> oder <<gestalt_ranken>> - das Gerät bewegt sich dann übernatürlich, wie ihre neue Gestalt.`);
   if (!c.isUser && !c.isNarrator && localStorage.getItem('companion_toyPrefs') === '1' && (c.toyPref || (c.toyWish || '').trim())) parts.push(toyPrefText(c));
   if (!c.isUser && !c.isNarrator) { const L = (c.learned || (c.figureId ? figureLearned(c.figureId) : '') || '').trim(); if (L) parts.push(`SELBST GELERNT (was bei Til ankommt - so lebt sie ihr Wesen bei ihm aus; natürlich umsetzen, nie aufzählen oder erwähnen): ${L.replace(/\s*\n\s*/g, ' ')}`); }
   if (!c.isUser && (c.signature || '').trim()) parts.push(`MARKENZEICHEN: ${c.signature.trim()} - setze es immer wieder ein (etwa jede zweite oder dritte Antwort, in der sie handelt), damit man sie sofort daran erkennt - aber erst, wenn es schon körperlich zur Sache geht, nicht beim Plaudern oder in den ersten Antworten. Nie ankündigen („hier kommt mein Markenzeichen") - es ergibt sich aus der Situation, die sie dafür herbeiführt (ein kurzes Zögern, ein Blick, ein geflüsterter Satz), und ist dann einfach DA. ${parseSigMotion(c.sigMotion) ? `Setzt sie es ein, schreibe genau an den Anfang den Marker <<markenzeichen>> - das Gerät spielt dann ihre Signatur-Folge (${Math.round(parseSigMotion(c.sigMotion).reduce((t, x) => t + (x.ms || 0), 0) / 1000)} s), und andere Marker warten so lange. Ablauf: ${sigMotionHuman(parseSigMotion(c.sigMotion))}. Ihre Worte und Handlungen in diesem Abschnitt folgen genau diesem Ablauf (beim Stillstand das Zögern oder ein Flüstern, bei den harten Stößen das, was sie dazu sagt) - in ihrem eigenen Ton, gern jedes Mal etwas anders kommentiert. Den Ablauf selbst NIE hinschreiben oder aufzählen (keine Sekunden, Zahlen, Positionen, Schritte) - das Gerät spielt ihn, sie lebt ihn nur${sigWordsOf(c).length ? `. Ihre typischen Worte dabei (gern abgewandelt, nicht jedes Mal wörtlich): ${sigWordsOf(c).map(w => '„' + w.x + '"').join(' … ')}` : ''}` : 'beschreibt es eine Bewegung, gehört ein passender Marker dazu'}`);
@@ -17761,6 +17787,12 @@ const PATTERN_INFO = {
   wellen_runter: 'ÜBERNATÜRLICH: nur auf dem Weg nach unten rollen kleine Wellen mit, hoch glatt',
   schwebung: 'ÜBERNATÜRLICH: zwei Wellen überlagern sich - die Hübe schwellen langsam an und ab, mal lang, mal fast nichts',
   uebernatuerlich: 'ÜBERNATÜRLICH: wechselt durch alle Wellen-auf-der-Welle-Bewegungen - für Magisches, Fremdes, Unmögliches',
+  gestalt_wasser: 'VERWANDLUNG in Wasser: fließend, kühle Wellen, die über ihn rollen und abwärts ziehen',
+  gestalt_nebel: 'VERWANDLUNG in Nebel: zart, kaum greifbar, kleine Wellen steigen an der Spitze auf',
+  gestalt_feuer: 'VERWANDLUNG in Glut: heiß und unruhig, Gegenhübe, dann harte Stöße',
+  gestalt_schatten: 'VERWANDLUNG in Schatten mit vielen Händen: Gegenhübe von überall, Hübe schwellen an und ab',
+  gestalt_licht: 'VERWANDLUNG in Licht: flirrend, zitternd an der Spitze, dann Zittern über die ganze Länge',
+  gestalt_ranken: 'VERWANDLUNG in Ranken: umschlingen langsam von oben nach unten, ziehen sich zusammen und lassen locker',
   treppe: 'von der Spitze aus Stufe für Stufe tiefer, mit kurzen Pausen, bis zur ganzen Länge',
   locken: 'necken an der Spitze, dann plötzlich ein paar ganze Hübe, wieder necken',
   atem: 'ganz ruhige lange Hübe im Atemrhythmus',
@@ -17795,6 +17827,8 @@ function expandPattern(name, tempo) {
   // Wellenhub: Grundhub low-high in bpm, rate kleine Wellen je Minute, amp ihre Weite (0-999), side nur hoch/runter
   const wh = (low, high, bpm, rate, amp, side, ms) => ({ type: 'osc', low, high, bpm, texture: 'wellenhub', ms: ms || 0, vib: rate, amp, side: side || undefined });
   const b = pick(30, 55, 90);
+  // 4.52: Verwandlung - der erste Schritt trägt das Zeichen, beim Abspielen erscheint der Farbschleier
+  const gfx = (kind, steps) => { steps[0] = Object.assign({}, steps[0], { fx: kind }); return steps; };
   const patterns = {
     gelernt: () => lmPatternSteps(t) || [osc(280, 720, b, 'sine', 2000), osc(80, 920, b, 'sine')],   // 4.46: von FapTap gemerkt
     spitze_necken: () => [osc(760, 950, pick(90, 140, 190), 'smooth', 2500), hold(900), osc(760, 950, pick(90, 140, 190), 'smooth', 2500), hold(700), osc(760, 950, pick(90, 140, 190))],
@@ -17810,6 +17844,13 @@ function expandPattern(name, tempo) {
     hochfahren: () => [move(950, pick(4000, 2500, 1500), true), osc(700, 950, b, 'sine')],
     // neu (3.21)
     zitterhub: () => [osc(60, 960, pick(24, 40, 65), 'zitterhub', 0, pick(120, 170, 220))],
+    // 4.52: Verwandlungen - jede Gestalt fühlt sich am Gerät anders an
+    gestalt_wasser: () => gfx('wasser', [wh(60, 940, pick(12, 18, 26), pick(100, 130, 170), 70, null, 7000), wh(60, 940, pick(14, 20, 30), pick(110, 140, 180), 90, 'down')]),
+    gestalt_nebel: () => gfx('nebel', [wh(500, 960, pick(18, 26, 36), pick(140, 180, 230), 45, 'up', 6000), wh(250, 960, pick(14, 22, 32), pick(130, 170, 220), 60, null)]),
+    gestalt_feuer: () => gfx('feuer', [wh(120, 940, pick(26, 40, 60), pick(90, 130, 170), 140, null, 5000), osc(300, 950, pick(70, 110, 150), 'pulse', 3000), wh(80, 950, pick(30, 45, 65), pick(100, 140, 180), 150)]),
+    gestalt_schatten: () => gfx('schatten', [wh(80, 920, pick(12, 18, 28), pick(70, 100, 140), 190, null, 7000), wh(260, 740, pick(26, 38, 55), Math.round(pick(26, 38, 55) * 1.12), 210)]),
+    gestalt_licht: () => gfx('licht', [osc(860, 960, pick(120, 170, 220), 'tremor', 2500), wh(400, 960, pick(20, 30, 45), pick(180, 220, 280), 50, null, 5000), osc(60, 960, pick(24, 40, 60), 'zitterhub', 0, pick(140, 180, 220))]),
+    gestalt_ranken: () => gfx('ranken', [wh(60, 940, pick(10, 16, 24), pick(80, 110, 150), 100, 'down', 7000), wh(150, 850, pick(16, 24, 34), Math.round(pick(16, 24, 34) * 1.1), 200)]),
     // 4.49: Welle auf der Welle - übernatürliche Bewegungen
     wellenhub: () => [wh(60, 940, pick(14, 22, 34), pick(110, 150, 200), 60)],
     huebchen: () => [wh(80, 920, pick(12, 18, 28), pick(70, 100, 140), 150)],
