@@ -3700,8 +3700,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.36';
+const APP_VERSION = '4.37';
 const CHANGELOG = [
+  { v: '4.37', date: '2026-12-06', items: [
+    'Gerät bleibt bei deinem Wunsch: Sagst du „schneller" oder „härter", gilt das Tempo 90 Sekunden lang als Untergrenze. Im Protokoll setzte die Figur kurz danach ihre eigenen, langsameren Werte - die Stimme wurde härter, das Gerät langsamer. Jetzt dürfen Figur, Bewegungs-KI und „Lebendige Bewegung" nur noch gleich oder schneller werden. „Langsamer", „Stopp" oder ein Höhepunkt heben das wieder auf. Im Protokoll steht dann „Tempo-Boden".',
+    'Stumme Stimme: Lässt das Handy den Ton gerade nicht abspielen (z. B. Bildschirm aus oder Vorhang zu), ging der Satz bisher still verloren, und erst nach dem nächsten Tippen sprach sie wieder. Jetzt steht der Grund im Protokoll, die App versucht es erneut und zeigt „Kurz auf den Bildschirm tippen" - dann spricht sie genau diesen Satz.',
+  ] },
   { v: '4.36', date: '2026-12-05', items: [
     'Schnellere Antworten beim Reden: Sagst du kurz etwas nach („mach weiter", „schneller", „komm schon"), während die Antwort auf deinen letzten Satz noch geschrieben wird, wird sie nicht mehr verworfen und neu angefangen - das kostete im Protokoll bis zu 27 Sekunden. Sie kommt wie geplant, dein Nachsatz wird direkt danach aufgegriffen.',
     'Sprichst du dazwischen, wird die Figur gleich leiser und redet weiter. War es nur eine Kleinigkeit („geil", „ja genau"), wird sie wieder lauter und spricht zu Ende; sonst übergibt sie schneller an die neue Antwort (höchstens 1,5 s statt 3,5 s).',
@@ -6605,6 +6609,52 @@ try { const wa = document.getElementById('d1words'); if (wa) wa.checked = localS
 try { const vs = document.getElementById('d1vibe'); if (vs) vs.value = localStorage.getItem('companion_d1_vibe') || 'off'; } catch (e) {}
 const device1 = createDevice(els.connectBtn, els.bleStatus, els.motionStatus, els.motionTrackFill, 'Gerät 1', 'd1');
 const device2 = createDevice(els.connectBtn2, els.bleStatus2, els.motionStatus2, els.motionTrackFill2, 'Gerät 2', 'd2');
+
+// 4.37: Tempo-Boden. Im Protokoll sagte Til „härter" - die Sofortreaktion ging auf @195, aber 4 s später setzte
+// die Figur ihren eigenen Marker auf @121, und bei „rasende Züge, schneller und schneller" auf @141. Das Gerät wurde
+// also langsamer, während Stimme und Text härter wurden. Nach einem Wunsch „schneller"/„härter" gilt deshalb
+// 90 Sekunden lang eine Untergrenze für Tempo und Hublänge - egal ob Marker, Bewegungs-KI, Muster oder
+// „Lebendige Bewegung". Halten, Zittern und Fahrten bleiben frei. „Langsamer", „Stopp" und jeder Stopp heben sie auf.
+const tempoFloor = { bpm: 0, len: 0, until: 0, logAt: 0 };
+function tempoFloorSet(bpm, len) { tempoFloor.bpm = bpm; tempoFloor.len = len; tempoFloor.until = Date.now() + 90000; }
+function tempoFloorClear() { tempoFloor.until = 0; }
+function tempoFloorActive() { return tempoFloor.until > Date.now() && tempoFloor.bpm > 0; }
+// Damit Text und Gerät zusammenpassen: die Figur erfährt die Untergrenze vorab
+function tempoFloorHint() {
+  if (!tempoFloorActive()) return '';
+  return `\n\nTIL HAT GERADE AUSDRÜCKLICH SCHNELLER/HÄRTER VERLANGT: Das Gerät läuft schon bei etwa ${tempoFloor.bpm} Hüben pro Minute mit ${tempoFloor.len} Einheiten Hublänge. Geh in deinen Werten NICHT darunter - nur gleich oder höher, bis er etwas anderes sagt. Sagst du „schneller" oder „härter", muss der Wert auch wirklich steigen.`;
+}
+function tempoFloorReq(req) {
+  if (!req || req.muster || !tempoFloorActive()) return req;
+  const tex = req.texture || 'smooth';
+  if (tex === 'hold' || tex === 'tremor' || tex === 'stop' || !Number.isFinite(req.low) || !Number.isFinite(req.high)) return req;
+  const minBpm = Math.round(tempoFloor.bpm * 0.92), minLen = Math.round(tempoFloor.len * 0.85);
+  let { low, high } = req, bpm = req.bpm || 0, changed = false;
+  if (bpm < minBpm) { bpm = minBpm; changed = true; }
+  if (high - low < minLen) {
+    const mid = (low + high) / 2, half = minLen / 2;
+    low = Math.round(Math.max(0, Math.min(999 - minLen, mid - half))); high = Math.round(low + minLen); changed = true;
+  }
+  if (!changed) return req;
+  if (Date.now() - tempoFloor.logAt > 8000) {
+    tempoFloor.logAt = Date.now();
+    try { logEvent('msg', { role: 'system', text: `Tempo-Boden (dein Wunsch gilt noch ${Math.round((tempoFloor.until - Date.now()) / 1000)} s): ${req.low}-${req.high}@${req.bpm || 0} → ${low}-${high}@${bpm}` }); } catch (e) {}
+  }
+  return Object.assign({}, req, { low, high, bpm });
+}
+[device1].forEach((dev) => {   // nur Gerät 1 - die Wünsche gelten dort
+  const sm = dev.setMotion, rs = dev.runSequence;
+  dev.setMotion = function (req) {
+    if (req && req.texture === 'stop') tempoFloorClear();
+    return sm.call(this, tempoFloorReq(req));
+  };
+  dev.runSequence = function (steps) {
+    if (Array.isArray(steps) && tempoFloorActive()) {
+      steps = steps.map(st => (st && st.type === 'osc') ? Object.assign({}, st, (({ low, high, bpm }) => ({ low, high, bpm }))(tempoFloorReq({ low: st.low, high: st.high, bpm: st.bpm, texture: st.texture || 'smooth' }))) : st);
+    }
+    return rs.apply(this, arguments.length > 1 ? [steps].concat([].slice.call(arguments, 1)) : [steps]);
+  };
+});
 
 els.stopBtn.onclick = () => {
   try { clearTimeout(edgeReleaseTimer); inDanger = false; } catch (e) {}
@@ -9579,9 +9629,11 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
   return new Promise((resolve) => {
     currentElevenResolve = resolve;
     let begun = false;
-    const done = () => { URL.revokeObjectURL(objectUrl); resolve(); };
+    let settled = false;
+    const done = () => { if (settled) return; settled = true; URL.revokeObjectURL(objectUrl); resolve(); };
     audio.onended = done;
-    audio.onerror = done;
+    // 4.37: Fehler beim Abspielen standen nie im Protokoll - der Text erschien, die Stimme blieb einfach stumm
+    audio.onerror = () => { if (!begun) { try { logEvent('msg', { role: 'system', text: `Stimme: Ton ließ sich nicht abspielen (Fehler ${(audio.error && audio.error.code) || '?'}) - Abschnitt übersprungen.` }); } catch (e) {} } done(); };
     // Beim Streamen ist die Länge erst am Ende bekannt - die Wiederholungs-Prüfung läuft dann nach
     let loopChecked = false;
     const loopCheck = () => {
@@ -9609,7 +9661,30 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper) {
       const c0 = loopCheck(); if (c0) dur = c0;
       if (onStart) onStart(makeTimeline(text, dur, starts));
     };
-    audio.play().catch(() => done());
+    // 4.37: Verweigert das Handy das Abspielen (Bildschirm aus, Vorhang zu, Ton gesperrt), blieb die Stimme
+    // bis zum nächsten Tippen stumm, ohne dass es irgendwo stand. Jetzt: Grund ins Protokoll, kurz neu versuchen;
+    // braucht das Handy eine Berührung, wartet der Abschnitt bis zu 20 s darauf und spricht dann - statt still verloren zu gehen.
+    const stillMine = () => !settled && currentElevenAudio === audio;
+    const tryPlay = (attempt) => audio.play().catch((err) => {
+      if (!stillMine()) return done();
+      const why = (err && err.name) || 'Fehler', bg = document.hidden ? ', App im Hintergrund / Bildschirm aus' : '';
+      if (attempt >= 2) { try { logEvent('msg', { role: 'system', text: `Stimme: Abspielen erneut verweigert (${why}${bg}) - Abschnitt übersprungen.` }); } catch (e) {} return done(); }
+      if (why === 'NotAllowedError') {
+        try { logEvent('msg', { role: 'system', text: `Stimme: Handy lässt den Ton gerade nicht abspielen (${why}${bg}) - wartet auf eine Berührung oder bis die App wieder sichtbar ist.` }); } catch (e) {}
+        try { showToast('🔈 Kurz auf den Bildschirm tippen - dann spricht sie weiter', true); } catch (e) {}
+        const evs = ['pointerdown', 'touchstart', 'keydown'];
+        let fired = false;
+        const go = () => { if (fired) return; fired = true; clearTimeout(tm); evs.forEach(e => document.removeEventListener(e, go, true)); document.removeEventListener('visibilitychange', vis); if (stillMine()) tryPlay(attempt + 1); else done(); };
+        const vis = () => { if (!document.hidden) setTimeout(go, 150); };
+        evs.forEach(e => document.addEventListener(e, go, true));
+        document.addEventListener('visibilitychange', vis);
+        const tm = setTimeout(() => { if (fired) return; fired = true; evs.forEach(e => document.removeEventListener(e, go, true)); document.removeEventListener('visibilitychange', vis); try { logEvent('msg', { role: 'system', text: 'Stimme: 20 s ohne Berührung - Abschnitt übersprungen.' }); } catch (e) {} done(); }, 20000);
+        return;
+      }
+      try { logEvent('msg', { role: 'system', text: `Stimme startet nicht (${why}${bg}) - neuer Versuch.` }); } catch (e) {}
+      setTimeout(() => { if (stillMine()) tryPlay(attempt + 1); else done(); }, 400);
+    });
+    tryPlay(0);
   });
 }
 
@@ -18768,7 +18843,7 @@ function inlineMotionBlock() {
 
   return `
 
-${MOTION_PRIORITY}${vocabBlock('marker')}
+${MOTION_PRIORITY}${vocabBlock('marker')}${tempoFloorHint()}
 
 BEWEGUNG DES GERÄTS - das ist der zweite Teil deiner Aufgabe, genauso wichtig wie der Text. Du steuerst das Gerät mit Markern in doppelten spitzen Klammern direkt im Text. Ein Marker gilt ab der Stelle, an der er steht: Setze ihn VOR die Worte, zu denen die Bewegung gehört - gern mitten im Satz. Die App startet ihn genau in dem Moment, in dem diese Worte gesprochen werden.
 
@@ -19128,6 +19203,7 @@ function applyQuickTempo(wish) {
   devs.forEach(([num, dev]) => {
     const st = dev.getState ? dev.getState() : null;
     if (wish === 'stop') {
+      tempoFloorClear();
       dev.setMotion({ texture: 'stop' });
       logEvent('msg', { role: 'system', text: `Sofortreaktion Gerät ${num}: angehalten` });
       return;
@@ -19147,6 +19223,8 @@ function applyQuickTempo(wish) {
       low = Math.round(Math.max(lim.lo, mid - len / 2)); high = Math.round(Math.min(lim.hi, low + len));
     }
     bpm = Math.max(8, Math.min(MOTION_LIMITS.maxBpm, bpm));
+    // 4.37: „langsamer" hebt den Tempo-Boden auf, „schneller"/„härter" setzt ihn auf den neuen Wert
+    if (wish === 'slower') tempoFloorClear(); else if (num === 1) tempoFloorSet(bpm, high - low);
     dev.setMotion({ low, high, bpm, texture: st.texture });
     logEvent('msg', { role: 'system', text: `Sofortreaktion Gerät ${num}: ${{ slower: 'langsamer', faster: 'schneller', harder: 'härter' }[wish]} (${st.low}-${st.high}@${st.bpm} → ${low}-${high}@${bpm})${again ? ', ' + (again + 1) + '. Mal' : ''}` });
   });
@@ -19555,7 +19633,7 @@ async function askEnsemble(userText, options) {
       try {
         const raw = await callProvider(
           provider,
-          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock(),
+          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() : ''),
           [{ role: 'user', content: 'Gib die Bewegungsdaten für die oben angegebenen Textabschnitte zurück.' }],
           0.3,
           // Short JSON, but a reasoning model still thinks first - and an empty
