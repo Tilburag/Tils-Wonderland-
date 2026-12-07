@@ -3871,8 +3871,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.69';
+const APP_VERSION = '4.70';
 const CHANGELOG = [
+  { v: '4.70', date: '2026-12-07', items: [
+    '⏱ Antwortzeit wird gemessen: Bei jeder Antwort misst die App, wie lange es vom Ende deines Satzes bis zum ersten hörbaren Wort dauert, und in welchem Abschnitt die Zeit steckt (Sprechpause, Vorbereitung, KI, erster Satz, Stimme). Unter Auswertung → „Antwortzeit“ siehst du den typischen Wert deiner letzten 20 Antworten mit einem Tipp, wo es hakt; im Protokoll steht jede einzelne Messung.',
+    '⚡ Schneller zum ersten Wort: Die Anweisung an die KI ist umsortiert - alles, was gleich bleibt, steht jetzt vorne, alles Wechselnde hinten. Venice kann den gleichbleibenden Anfang wiederverwenden statt ihn jede Runde neu zu lesen (vorher blieb die Hälfte gleich, jetzt rund 90 %).',
+    '⚡ Sobald du im Gespräch tippst oder zu sprechen anfängst, baut die App die Verbindung zu Venice und ElevenLabs schon auf - beim Absenden fällt diese Wartezeit dann weg.',
+  ] },
   { v: '4.69', date: '2026-12-07', items: [
     '🐞 „🔥 Kurz davor“ im Gespräch wirkte nicht mehr richtig: Seit der Lovense-Edge-Einrichtung trugen zwei Knöpfe denselben inneren Namen, und die Kurz-davor-Aufgabe landete beim Knopf „Edge verbinden“ in den Einstellungen. Jetzt sagt „Kurz davor“ der Figur wieder Bescheid, und „Edge verbinden“ verbindet wieder.',
     'Im Hintergrund: Die App wird jetzt nach jeder Änderung automatisch geprüft (Start, alle Seiten, ein Gespräch, Kurz davor, Stopp, Altersprüfung, Sprachbefehle, FapTap und Sicherheitsregeln). Gefunden hat diese Prüfung gleich den Fehler oben.',
@@ -8519,6 +8524,7 @@ function voiceDuck(on) {
   voiceDuck.on = !!on;
 }
 function collectSpoken(text, conf) {
+  try { if (inSession()) warmConnections(); } catch (e) {}
   if (!speechBuffer.length) collectSpoken.firstAt = mic.speechAt && Date.now() - mic.speechAt < 20000 ? mic.speechAt : Date.now();
   if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
   if (!hasRealWord(text)) {
@@ -8560,6 +8566,7 @@ function flushSpoken() {
   const full = speechBuffer.join(' ').replace(/\s+/g, ' ').trim();
   speechBuffer = [];
   try { noteUserSpeech(full, (collectSpoken.lastAt || Date.now()) - (collectSpoken.firstAt || Date.now())); } catch (e) {}
+  lat.voiceAt = Date.now(); lat.voiceWait = Date.now() - (collectSpoken.lastAt || Date.now());   // 4.70
   if (full && callActive) handleSpokenTurn(full);
 }
 
@@ -8952,6 +8959,8 @@ els.readyBtn.onclick = () => {
   els.textInput.value = 'Bin bereit.';
   sendTypedMessage();
 };
+els.textInput.addEventListener('focus', () => { try { if (inSession()) warmConnections(); } catch (e) {} });
+els.textInput.addEventListener('input', () => { try { if (inSession()) warmConnections(); } catch (e) {} });
 els.textInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -9578,6 +9587,7 @@ function startFillers(generation) {
       fillerDone = new Promise(res => {
         a.onended = a.onerror = () => { if (fillerAudio === a) fillerAudio = null; res(); };
       });
+      a.addEventListener('playing', () => { try { latFiller(); } catch (e) {} }, { once: true });
       a.play().catch(() => { if (fillerAudio === a) fillerAudio = null; });
       await fillerDone;
       if (fillerActive) schedule(2500 + Math.random() * 2500);
@@ -9670,7 +9680,7 @@ function speakBrowser(text, role, onStart, onBoundary, level) {
   }
   return new Promise((resolve) => {
     const utter = new SpeechSynthesisUtterance(text);
-    if (onStart) utter.onstart = () => onStart();
+    utter.onstart = () => { try { latHeard(); } catch (e) {} if (onStart) onStart(); };
     if (onBoundary) utter.onboundary = (e) => onBoundary(e.charIndex || 0);
     utter.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE';
     utter.pitch = picked.pitch;
@@ -10568,6 +10578,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
     audio.onplaying = () => {
       if (begun) return;
       begun = true;
+      try { latHeard(); } catch (e) {}
       if (!isFinite(audio.duration)) { if (onStart) onStart(makeTimeline(text, estimateSpeechMs(text || '', role), starts)); return; }
       // Neuere Stimm-Modelle (v3/v4 mit Regieanweisungen) wiederholen manchmal Sätze innerhalb eines Clips -
       // im Protokoll stand die Zeile einmal, zu hören war sie zwei-, dreimal. Ist der Clip viel länger, als der
@@ -12296,9 +12307,84 @@ function isVerbatimRepeat(text) {
     });
 }
 
+// ---------- 4.70: Antwortzeit messen ----------
+// Vom Ende deines Satzes (bzw. vom Absenden) bis zum ersten hörbaren Wort der Figur.
+// Abschnitte: warten (Sprechpause, bis die App sicher ist, dass du fertig bist) · vorbereiten
+// (Szene, Dirigent, Anweisung bauen) · KI (bis der erste Text kommt) · Satz (bis der erste ganze
+// Satz steht) · Stimme (Vertonung bis Ton). Die letzten 60 Messungen liegen nur auf diesem Gerät.
+const lat = { cur: null, voiceAt: 0, voiceWait: 0 };
+function latStart() {
+  const voice = Date.now() - lat.voiceAt < 4000;
+  const wait = voice ? Math.max(0, Math.min(8000, lat.voiceWait)) : 0;
+  lat.cur = { t0: Date.now() - wait, kind: voice ? 'Sprache' : 'Text', m: { warten: wait }, chars: 0 };
+  lat.voiceAt = 0;
+}
+// Verbindungen vorwärmen: Sobald du tippst oder sprichst, baut der Browser die gesicherte Verbindung
+// zu Venice und ElevenLabs schon auf (ohne Daten zu schicken). Beim Absenden fällt der Aufbau
+// (auf dem Handy oft 0,2-0,5 s) dann weg. Höchstens alle 40 s, nur im Gespräch.
+let warmAt = 0;
+function warmConnections() {
+  if (Date.now() - warmAt < 40000) return;
+  warmAt = Date.now();
+  const hosts = ['https://api.venice.ai'];
+  try { if (apiKeyFor('companion_apiKey_elevenlabs')) hosts.push('https://api.elevenlabs.io'); } catch (e) {}
+  hosts.forEach(h => {
+    const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = 'anonymous';
+    document.head.appendChild(l); setTimeout(() => l.remove(), 30000);
+  });
+}
+function latMark(k) { const c = lat.cur; if (c && c.m[k] == null) c.m[k] = Date.now() - c.t0; }
+function latFiller() { latMark('fueller'); }
+function latHeard() {
+  const c = lat.cur;
+  if (!c || c.m.ton != null) return;
+  c.m.ton = Date.now() - c.t0;
+  lat.cur = null;
+  // nach 2 Minuten ohne Ton zählt die Messung nicht (z. B. stumm geschaltet)
+  if (c.m.ton > 120000) return;
+  const row = { at: Date.now(), kind: c.kind, chars: c.chars, ...c.m };
+  const all = latLoad(); all.push(row); safeSet('companion_latency', JSON.stringify(all.slice(-60)));
+  const f = ms => (ms / 1000).toFixed(1);
+  const parts = latParts(row).filter(x => x[1] >= 50).map(([k, v]) => `${k} ${f(v)}`);
+  logEvent('msg', { role: 'system', text: `⏱ Erstes Wort nach ${f(row.ton)} s (${c.kind}${parts.length ? ': ' + parts.join(' · ') : ''}${row.fueller != null ? ` · „Hm“ nach ${f(row.fueller)} s` : ''}${row.chars ? ` · Anweisung ${Math.round(row.chars / 1000)}k Zeichen` : ''}).` });
+}
+function latLoad() { try { const a = JSON.parse(localStorage.getItem('companion_latency') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+// Abschnitte einer Messung in Reihenfolge, jeweils als Dauer
+function latParts(r) {
+  const seq = [['warten', 'Sprechpause'], ['anfrage', 'Vorbereitung'], ['text', 'KI'], ['satz', 'erster Satz'], ['ton', 'Stimme']];
+  const out = []; let prev = 0;
+  for (const [k, label] of seq) { if (r[k] == null) continue; out.push([label, Math.max(0, r[k] - prev)]); prev = r[k]; }
+  return out;
+}
+function latMedian(a) { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; }
+function latDashHtml() {
+  const all = latLoad().slice(-20);
+  if (!all.length) return '<p class="hint">Noch keine Messung - sie entsteht bei jeder Antwort im Live-Gespräch (mit Ton).</p>';
+  const f = ms => ms == null ? '–' : (ms / 1000).toFixed(1) + ' s';
+  const labels = ['Sprechpause', 'Vorbereitung', 'KI', 'erster Satz', 'Stimme'];
+  const colors = ['#8a7a80', '#b8a070', '#e0526b', '#d08a5a', '#6ab0c8'];
+  const med = labels.map(l => latMedian(all.map(r => (latParts(r).find(x => x[0] === l) || [0, null])[1]).filter(v => v != null)) || 0);
+  const total = latMedian(all.map(r => r.ton));
+  const sum = med.reduce((a, b) => a + b, 0) || 1;
+  const bar = `<div style="display:flex; height:14px; border-radius:7px; overflow:hidden; margin:8px 0;">${med.map((v, i) => v ? `<span style="flex:${v}; background:${colors[i]};" title="${labels[i]} ${f(v)}"></span>` : '').join('')}</div>`;
+  const legend = med.map((v, i) => v ? `<span style="white-space:nowrap; margin-right:12px;"><span style="color:${colors[i]}">●</span> ${labels[i]} ${f(v)}</span>` : '').join(' ');
+  const fill = latMedian(all.map(r => r.fueller).filter(v => v != null));
+  const voice = all.filter(r => r.kind === 'Sprache'), text = all.filter(r => r.kind === 'Text');
+  const big = med.indexOf(Math.max(...med));
+  const tip = { 0: 'Den größten Teil wartet die App, ob du noch weitersprichst. Unter Einstellungen → Sprache lässt sich die Sprechpause verkürzen.', 1: 'Die Vorbereitung dauert ungewöhnlich lange - bitte Protokoll kopieren und mir schicken.', 2: 'Den größten Teil braucht die KI für den Anfang ihrer Antwort. Ein schnelleres Modell oder eine kürzere Szene hilft.', 3: 'Die KI schreibt lange, bevor der erste Satz steht - meist ein langer Erzählteil am Anfang.', 4: 'Den größten Teil braucht die Vertonung. Ein schnelleres Stimmenmodell (Flash/Turbo) hilft.' }[big];
+  return `<p style="font-size:15px; margin:0;">Erstes Wort nach <b>${f(total)}</b> <span class="hint">(Mitte der letzten ${all.length} Antworten${voice.length && text.length ? ` · gesprochen ${f(latMedian(voice.map(r => r.ton)))}, geschrieben ${f(latMedian(text.map(r => r.ton)))}` : ''})</span></p>
+    ${bar}<p style="font-size:12.5px; line-height:1.7; margin:0;">${legend}</p>
+    ${fill != null ? `<p class="hint">Ein erstes „Hm“ oder Atmen hörst du schon nach ${f(fill)}.</p>` : ''}
+    ${sum > 1500 && tip ? `<p class="hint">${tip}</p>` : ''}`;
+}
+
 async function generateWithoutRepeat(provider, buildPrompt, maxTokens, onDelta) {
   // 4.09: nur der erste Versuch wird gestreamt (Wiederholungen sind selten)
-  const first = (await callProvider(provider, buildPrompt(false), null, creativeTemperature(), maxTokens, Object.assign({ persona: true, task: 'chat' }, onDelta ? { onDelta } : {}))).trim();
+  const firstPrompt = buildPrompt(false);
+  latMark('anfrage'); if (lat.cur && !lat.cur.chars) lat.cur.chars = String(firstPrompt || '').length;
+  const od = onDelta ? (t) => { if (t) latMark('text'); return onDelta(t); } : null;
+  const first = (await callProvider(provider, firstPrompt, null, creativeTemperature(), maxTokens, Object.assign({ persona: true, task: 'chat' }, od ? { onDelta: od } : {}))).trim();
+  latMark('text');
   if (isGarbled(first)) {
     // Entgleist: noch einmal, etwas kühler - entgleiste Antworten kommen fast immer von zu viel „Temperatur".
     logEvent('msg', { role: 'system', text: 'Antwort war teilweise Kauderwelsch - wird neu geschrieben.' });
@@ -13602,6 +13688,7 @@ function renderDashboard() {
   OA.fazit.forEach(f => fazit.push(f));
   if (untested.length) fazit.push(`Noch nie getestet: ${esc(untested.join(', '))}.`);
   if (thin) fazit.push(`${thin} Ergebnisse beruhen auf nur einer Messung - eine Wiederholung macht sie verlässlicher.`);
+  html += sec('⏱ Antwortzeit', latDashHtml());
   html += sec('🧠 Live gelernt', learnedDashHtml());
   html += sec('Fazit', fazit.length ? '<p style="font-size:14px; line-height:1.55;">' + fazit.join(' ') + '</p>' : '<p class="hint">Sobald Tests und Messungen vorliegen, steht hier deine Auswertung.</p>');
   html += `<div class="btn-row" style="margin-top:18px; flex-wrap:wrap;">
@@ -20106,14 +20193,18 @@ const NARRATION_MOVES = /(stroker|hülse|gleit|\bhub|\bhüb|beweg|fährt|führt|
 const shownMotionExamples = new Set([normMarker('zu 950 in 2s | zittern 900-950@200 3s | zu 500 in 1s | halten 2s | pendeln 300-800@40')]);
 function normMarker(t) { return String(t || '').toLowerCase().replace(/,/g, '.').replace(/\s+/g, ' ').replace(/\s*\|\s*/g, '|').trim(); }
 function motionExampleSeq() {
-  const r = (a, b) => a + Math.round(Math.random() * (b - a));
+  // 4.70: gleicher Wurf für sechs Ausschnitte (statt bei jedem Aufruf neu) - so bleibt der Anfang der
+  // Anweisung gleich und Venice kann ihn wiederverwenden; abgewechselt wird trotzdem.
+  let seed = (((typeof convId !== 'undefined' ? convId : 0) * 7919) + Math.floor((typeof sceneStep !== 'undefined' ? sceneStep : 0) / 6) * 104729 + 1) >>> 0;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const r = (a, b) => a + Math.round(rnd() * (b - a));
   const top = r(900, 975), mid = r(420, 560), lo = r(60, 160);
   const opts = [
     [`"langsam ganz nach oben, oben fein zittern, dann zur Mitte und weich weiter"`, `zu ${top} in ${r(2, 4)}s | zittern ${top - 60}-${top}@${r(150, 220)} ${r(2, 4)}s | zu ${mid} in 1s | wiegen ${mid - 200}-${mid + 200}@${r(25, 45)}`],
     [`"ganz runter bis zum Ansatz, kurz halten, dann lange Züge"`, `zu ${lo} in ${r(2, 4)}s | halten ${r(1, 2)}s | pendeln ${lo}-${top - 100}@${r(20, 35)}`],
     [`"nur oben necken, dann plötzlich tief und fest"`, `pendeln ${top - 180}-${top}@${r(70, 110)} ${r(3, 5)}s | zu ${lo + 40} in 1s | stoßen ${lo + 40}-${mid + 200}@${r(60, 90)}`],
   ];
-  const [desc, seq] = opts[Math.floor(Math.random() * opts.length)];
+  const [desc, seq] = opts[Math.floor(rnd() * opts.length)];
   shownMotionExamples.add(normMarker(seq));
   if (shownMotionExamples.size > 40) shownMotionExamples.delete(shownMotionExamples.values().next().value);
   return `${desc}:\n<<${seq}>>`;
@@ -20368,14 +20459,13 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
     ? `\n\nACHTUNG: Dein letzter Versuch war wortgleich mit der vorherigen Antwort. Schreib etwas deutlich anderes - andere Handlung, andere Sätze, ein erkennbarer Schritt weiter.`
     : '';
 
+  // 4.70: Erst alles, was von Runde zu Runde gleich bleibt, dann das Wechselnde (Gerät, Verlauf, Lage).
+  // Venice merkt sich einen gleichbleibenden Anfang und muss ihn dann nicht jedes Mal neu lesen -
+  // das verkürzt die Zeit bis zum ersten Wort. Vorher stand der Gerätezustand vor den langen,
+  // festen Bewegungsregeln, und alles dahinter musste in jeder Runde neu gelesen werden.
   return `${buildCastBlock()}
 
 ${scene ? `Die Szene:\n${scene}\n` : ''}
-${deviceBlock}${micSenseHint()}${learnedBlock()}
-
-Wo ihr im Verlauf steht (Ausschnitt ${sceneStep + 1}): ${arcHint(sceneStep)}
-Die Szene soll sich über viele Ausschnitte hinweg aufbauen, nicht in einem. Jeder Ausschnitt bringt die Handlung einen erkennbaren Schritt weiter - wiederhole nie eine vorherige Zeile wörtlich.${retryNote}
-
 Schreibe den nächsten Ausschnitt dieses Gesprächs. Es soll klingen wie in einem gut geschriebenen Buch: Die Figuren reden natürlich miteinander, fallen sich auch mal ins Wort, reagieren aufeinander statt abwechselnd Monologe zu halten. Nicht jede Figur muss in jedem Ausschnitt vorkommen.
 
 ${ensembleFormatBlock()}${inlineMotionBlock()}${styleBlock()}
@@ -20383,6 +20473,11 @@ ${ensembleFormatBlock()}${inlineMotionBlock()}${styleBlock()}
 ${placeRule()}
 
 Bleib bei klarem, einfachem Deutsch. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen Wörter.
+
+${deviceBlock}${micSenseHint()}${learnedBlock()}
+
+Wo ihr im Verlauf steht (Ausschnitt ${sceneStep + 1}): ${arcHint(sceneStep)}
+Die Szene soll sich über viele Ausschnitte hinweg aufbauen, nicht in einem. Jeder Ausschnitt bringt die Handlung einen erkennbaren Schritt weiter - wiederhole nie eine vorherige Zeile wörtlich.${retryNote}
 
 ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}`;
 }
@@ -20676,7 +20771,7 @@ async function askEnsemble(userText, options) {
   if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) {} }
   if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
   const myStartAt = Date.now();
-  if (userText && !(options && (options.silent || options.autoStep))) window.__lastUserAskAt = myStartAt;
+  if (userText && !(options && (options.silent || options.autoStep))) { window.__lastUserAskAt = myStartAt; try { latStart(); } catch (e) {} }
   const queueMode = !(options && options.interrupt) && (activeReplies > 0 || !!(options && options.aside));
   // 4.02: weiches Dazwischenreden - die laufende Stimme spricht (leiser) weiter, bis diese Antwort fertig geschrieben ist.
   // Nur vorbereitete Fortsetzungen werden sofort ungültig (chainEpoch).
@@ -20770,7 +20865,7 @@ async function askEnsemble(userText, options) {
     re.lastIndex = 0;
     while ((mm = re.exec(body))) { sent += mm[0]; if (stripAudioTags(sent).replace(/[^\p{L}]/gu, '').length >= 14) break; const ws = body.slice(re.lastIndex).match(/^\s+/); if (!ws) break; sent += ws[0]; re.lastIndex += ws[0].length; }
     if (!sent || stripAudioTags(sent).replace(/[^\p{L}]/gu, '').length < 14) { if (nl >= 0 || /[*<]/.test(body.slice(0, 160)) || body.length > 220) early.dead = true; return; }
-    early.started = true; early.role = role; early.text = sent.trim();
+    early.started = true; early.role = role; early.text = sent.trim(); latMark('satz');
     early.playP = (async () => {
       try {
         if (softCut) {

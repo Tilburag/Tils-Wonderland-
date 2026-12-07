@@ -238,6 +238,40 @@ test('FapTap: Bewegungsbalken funktioniert ohne Gerät', async ({ browser, base 
   } finally { await ctx.close(); }
 });
 
+test('Antwortzeit: Messung wird gespeichert und in der Auswertung gezeigt', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      const w = ms => new Promise(res => setTimeout(res, ms));
+      lat.voiceAt = Date.now(); lat.voiceWait = 300;
+      latStart(); await w(60); latMark('anfrage'); await w(120); latMark('text'); await w(80); latMark('satz'); await w(100); latHeard();
+      const row = latLoad().slice(-1)[0];
+      return { row, html: latDashHtml() };
+    });
+    expect(r.row && r.row.kind === 'Sprache' && r.row.ton >= 600 && r.row.ton < 2000, 'Messung falsch: ' + JSON.stringify(r.row));
+    expect(r.row.anfrage < r.row.text && r.row.text < r.row.satz && r.row.satz < r.row.ton, 'Reihenfolge der Abschnitte falsch');
+    expect(/Erstes Wort nach/.test(r.html) && /Sprechpause/.test(r.html), 'Auswertung zeigt die Messung nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Antwortzeit: Anweisung an die KI beginnt jede Runde gleich (mindestens 80 %)', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      enterLive();
+      const p1 = buildEnsemblePrompt(false, false, false);
+      history.push({ role: 'user', content: 'Alex: Hallo' }, { role: 'assistant', content: castNames()[0] + ': Schön, dass du da bist.' });
+      sceneStep += 1; try { setArousal(45, 'Prüfung'); } catch (e) {}
+      const p2 = buildEnsemblePrompt(false, false, false);
+      let i = 0; while (i < p1.length && p1[i] === p2[i]) i++;
+      return { share: i / p1.length, len: p1.length, at: p1.slice(i - 60, i + 40) };
+    });
+    expect(r.share >= 0.8, `nur ${Math.round(r.share * 100)} % gleich, Bruch bei: …${r.at}…`);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();
