@@ -1423,7 +1423,7 @@
     <details class="subsection">
       <summary>Lovense Edge 2 (Bluetooth)</summary>
       <p class="hint" style="margin-top:0;">Prostata-Vibrator mit zwei getrennt steuerbaren Motoren - direkt per Bluetooth aus dem Browser (Chrome auf Android oder am Rechner; nicht in der Lovense-App gleichzeitig verbunden lassen). Ohne eigene Anweisung folgen die Motoren der Bewegung von Gerät 1: der Kopf (innen) der Intensität, der Arm (außen) pulsiert im Takt jedes Hubs. Die Figuren können ihn auch selbst steuern.</p>
-      <div class="btn-row"><button class="btn-secondary" id="edgeBtn" type="button" onclick="edgeToggle()">Edge verbinden</button><span class="pill off" id="edgeStatus" style="margin-left:8px;">getrennt</span></div>
+      <div class="btn-row"><button class="btn-secondary" id="edgeConnBtn" type="button" onclick="edgeToggle()">Edge verbinden</button><span class="pill off" id="edgeStatus" style="margin-left:8px;">getrennt</span></div>
       <label for="edgeStrength" style="margin-top:10px;">Stärke</label>
       <input type="range" id="edgeStrength" min="20" max="100" step="5" oninput="safeSet('companion_edgeStrength', this.value)">
       <label for="edgeFollow" style="margin-top:10px;">Wenn niemand ihn steuert</label>
@@ -3871,8 +3871,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.68';
+const APP_VERSION = '4.69';
 const CHANGELOG = [
+  { v: '4.69', date: '2026-12-07', items: [
+    '🐞 „🔥 Kurz davor“ im Gespräch wirkte nicht mehr richtig: Seit der Lovense-Edge-Einrichtung trugen zwei Knöpfe denselben inneren Namen, und die Kurz-davor-Aufgabe landete beim Knopf „Edge verbinden“ in den Einstellungen. Jetzt sagt „Kurz davor“ der Figur wieder Bescheid, und „Edge verbinden“ verbindet wieder.',
+    'Im Hintergrund: Die App wird jetzt nach jeder Änderung automatisch geprüft (Start, alle Seiten, ein Gespräch, Kurz davor, Stopp, Altersprüfung, Sprachbefehle, FapTap und Sicherheitsregeln). Gefunden hat diese Prüfung gleich den Fehler oben.',
+  ] },
   { v: '4.68', date: '2026-12-07', items: [
     'Live-Gespräch übersichtlicher: Jede Figur hat jetzt eine eigene Farbe, ein kleines Bild neben ihrer Sprechblase und den Namen darüber. Geflüstertes steht kursiv mit gestricheltem Rand, Erzähltes klein in der Mitte.',
     'Oben in der Leiste siehst du die Besetzung als kleine Bilder; wer gerade spricht, leuchtet golden.',
@@ -18690,7 +18694,7 @@ const EDGE_SERVICES = ['5a300001-0023-4bd4-bbd5-a6920e4c5653', '5a300001-0024-4b
 const edge = { dev: null, tx: null, on: false, last: [-1, -1], sentAt: 0, queue: Promise.resolve(), phase: 0, t: 0, override: null, busy: false };
 function edgeConnected() { return !!(edge.dev && edge.dev.gatt && edge.dev.gatt.connected && edge.tx); }
 function edgeUi() {
-  const st = document.getElementById('edgeStatus'), b = document.getElementById('edgeBtn');
+  const st = document.getElementById('edgeStatus'), b = document.getElementById('edgeConnBtn');
   if (st) { st.textContent = edgeConnected() ? 'verbunden' : 'getrennt'; st.className = 'pill ' + (edgeConnected() ? 'on' : 'off'); }
   if (b) b.textContent = edgeConnected() ? 'Edge trennen' : 'Edge verbinden';
 }

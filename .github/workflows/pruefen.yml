@@ -1,0 +1,24 @@
+# Führt nach jedem Hochladen die automatischen Prüfungen aus (tests/pruefen.js).
+# Ergebnis: grüner Haken oder rotes Kreuz neben dem Eintrag auf GitHub.
+name: Prüfen
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Browser einrichten
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Prüfungen
+        run: node tests/pruefen.js

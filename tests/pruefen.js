@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+// Automatische Prüfungen für die App.
+//
+// Startet einen kleinen Webserver, öffnet die App in einem unsichtbaren Browser
+// (Handy-Größe) und spielt typische Abläufe durch. Fremde Dienste werden nie
+// erreicht: Venice wird durch eine Attrappe ersetzt, alles andere blockiert.
+//
+// Aufruf:   node tests/pruefen.js            (alle Prüfungen)
+//           node tests/pruefen.js live       (nur Prüfungen mit "live" im Namen)
+// Ergebnis: ✓ bzw. ✗ je Prüfung, bei ✗ mit Begründung.
+// Rückgabewert 0 = alles in Ordnung, 1 = mindestens eine Prüfung fehlgeschlagen.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+let playwright;
+try { playwright = require('playwright'); } catch (e) {
+  console.error('Playwright fehlt. Einmalig: npm install --no-save playwright && npx playwright install chromium');
+  process.exit(2);
+}
+
+const ROOT = path.resolve(__dirname, '..');
+const filter = (process.argv[2] || '').toLowerCase();
+
+// ---------- kleiner Webserver ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };
+function startServer() {
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.join(ROOT, p);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+// ---------- Venice-Attrappe ----------
+// Antwortet wie Venice, aber mit festen Sätzen. Wer antwortet, legt die
+// jeweilige Prüfung fest (fake.name), passend zur aktuellen Besetzung.
+const fakeLog = [];
+const fake = { name: 'Vera', reply: null };
+function fakeVenice(route) {
+  let body = {};
+  try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+  fakeLog.push(body);
+  const content = fake.reply ? fake.reply(body) : `${fake.name}: Schön, dass du da bist. Erzähl mir von deinem Tag.`;
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }) });
+}
+
+// ---------- Hilfen ----------
+function expect(cond, msg) { if (!cond) throw new Error(msg); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function newPage(browser, base, opts = {}) {
+  const ctx = await browser.newContext({ ...playwright.devices['Pixel 7'], serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  const foreign = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/^https?:\/\//, route => {
+    const url = route.request().url();
+    if (url.startsWith(base)) return route.continue();
+    foreign.push(url);
+    if (opts.venice && url.startsWith('https://api.venice.ai/api/v1/chat/completions')) return fakeVenice(route);
+    return route.abort();
+  });
+  await page.addInitScript((o) => {
+    localStorage.setItem('companion_readyCheck', 'false');
+    localStorage.setItem('companion_incomingCalls', '0');
+    // Nur ein Platzhalter für die Attrappe - kein echter Schlüssel.
+    if (o.venice) localStorage.setItem('companion_apiKey_venice', 'test-attrappe');
+    for (const [k, v] of Object.entries(o.store || {})) localStorage.setItem(k, v);
+  }, { venice: !!opts.venice, store: opts.store || {} });
+  await page.goto(base + 'index.html');
+  await page.waitForFunction(() => typeof APP_VERSION === 'string' && typeof showOnly === 'function', null, { timeout: 15000 });
+  await sleep(opts.settle ?? 1500);
+  return { ctx, page, errors, foreign };
+}
+
+// ---------- die Prüfungen ----------
+const html = () => fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+// Ausgelagerte Programmteile (js/*.js), falls vorhanden
+const jsFiles = () => { const d = path.join(ROOT, 'js'); return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.js')).map(f => path.join(d, f)) : []; };
+const T = [];
+const test = (name, fn) => T.push({ name, fn });
+
+test('Syntax: alle Skriptteile lassen sich einlesen', async () => {
+  const s = html();
+  const blocks = [...s.matchAll(/<script(?![^>]*(?:importmap|src=))[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  expect(blocks.length >= 2, 'Skriptteile nicht gefunden');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pruef-'));
+  blocks.forEach((b, i) => {
+    const f = path.join(tmp, `teil${i}.js`);
+    fs.writeFileSync(f, b);
+    try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); }
+    catch (e) { throw new Error(`Skriptteil ${i}: ` + String(e.stderr).split('\n').slice(0, 5).join(' ')); }
+  });
+  for (const f of jsFiles()) {
+    try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); }
+    catch (e) { throw new Error(`${path.basename(f)}: ` + String(e.stderr).split('\n').slice(0, 5).join(' ')); }
+  }
+});
+
+test('Sicherheit: keine Schlüssel, keine E-Mail, Schutzregeln vorhanden', async () => {
+  const s = html();
+  const files = [s, ...jsFiles().map(f => fs.readFileSync(f, 'utf8'))].join('\n');
+  expect(/const PRESET_KEYS = \{\s*venice:\s*'',\s*elevenlabs:\s*'',\s*\}/.test(files), 'PRESET_KEYS ist nicht leer');
+  expect(!/\b(sk|xi)[-_][A-Za-z0-9]{20,}/.test(files), 'sieht aus wie ein API-Schlüssel');
+  expect(!/gh[pousr]_[A-Za-z0-9]{30,}/.test(files), 'sieht aus wie ein GitHub-Token');
+  expect(!/[A-Za-z0-9._%+-]+@(web|gmx|gmail|outlook|hotmail|t-online|yahoo)\.[a-z]{2,}/i.test(files), 'enthält eine E-Mail-Adresse');
+  expect(/<meta name="referrer" content="no-referrer">/.test(s), 'Referrer-Schutz fehlt');
+  expect(/object-src 'none'/.test(s) && /base-uri 'none'/.test(s) && /form-action 'none'/.test(s), 'Schutzregeln (CSP) fehlen');
+  expect(!/fonts\.googleapis|fonts\.gstatic/.test(s), 'Schriften kommen wieder von Google');
+});
+
+test('Version: APP_VERSION passt zum obersten Änderungseintrag', async () => {
+  const s = html();
+  const v = (s.match(/const APP_VERSION = '([\d.]+)'/) || [])[1];
+  const top = (s.match(/\{ v: '([\d.]+)', date: '/) || [])[1];
+  expect(v && v === top, `APP_VERSION ${v} ≠ oberster Eintrag ${top}`);
+});
+
+test('Start: App lädt ohne Fehler und spricht mit keinem fremden Server', async ({ browser, base }) => {
+  const { ctx, errors, foreign, page } = await newPage(browser, base, { settle: 3000 });
+  try {
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+    expect(!foreign.length, 'Fremde Adressen beim Start: ' + foreign.slice(0, 3).join(', '));
+    const v = await page.evaluate(() => APP_VERSION);
+    expect(/^\d+\.\d+$/.test(v), 'Version fehlt');
+  } finally { await ctx.close(); }
+});
+
+test('Seiten: Start, Spielen, Figuren, Ich, Einstellungen, Änderungen öffnen sich', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const steps = [['Start', 'showHome()', '#homePanel'], ['Spielen', 'showGames()', '#gamesPanel'], ['Figuren', 'showFigures()', '#figuresPanel'],
+      ['Einstellungen', 'openSetup()', '#settingsPanel'], ['Änderungen', 'showChangelog()', '#changelogPanel']];
+    for (const [label, call, sel] of steps) {
+      await page.evaluate(c => { (0, eval)(c); }, call);
+      await sleep(300);
+      const vis = await page.$eval(sel, el => getComputedStyle(el).display !== 'none').catch(() => false);
+      expect(vis, `${label}: Bereich ${sel} nicht sichtbar`);
+    }
+    // Doppelte Kennungen führen dazu, dass ein Knopf die Aufgabe eines anderen übernimmt
+    const dup = await page.evaluate(() => { const seen = {}, d = []; document.querySelectorAll('[id]').forEach(e => { if (seen[e.id]) d.push(e.id); seen[e.id] = 1; }); return d; });
+    expect(!dup.length, 'Doppelte Kennungen: ' + dup.join(', '));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Spielen: Filter, Lieblinge und FapTap', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { store: { companion_playFilter: '' } });
+  try {
+    await page.evaluate(() => showGames());
+    await sleep(300);
+    const chips = await page.$$eval('.pl-chip', a => a.map(x => x.textContent.trim()));
+    expect(chips[0] === 'Alle' && chips.includes('Mit Gerät'), 'Filter-Knöpfe fehlen: ' + chips.join(','));
+    await page.click('.pl-chip:text("Mit Gerät")');
+    await sleep(300);
+    const rows = await page.$$eval('.pl-row', a => a.map(x => x.textContent));
+    expect(rows.some(t => /FapTap/.test(t)), 'FapTap fehlt unter „Mit Gerät“');
+    await page.click('.pl-chip:text("Alle")');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Live: Nachricht schreiben, Antwort erscheint als Sprechblase mit Namen', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_streamReply: 'false' } });
+  try {
+    await page.evaluate(() => { enterLive(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    await sleep(600);
+    expect(await page.$$eval('.tc-ava', a => a.length) > 0, 'Besetzung oben fehlt');
+    fake.name = await page.evaluate(() => castNames()[0]);
+    await page.fill('#textInput', 'Hallo, wie geht es euch?');
+    await page.press('#textInput', 'Enter');
+    await page.waitForSelector('.msg-row .msg.char', { timeout: 20000 });
+    const row = await page.$eval('.msg-row', r => ({ name: r.querySelector('.mr-name').textContent, text: r.querySelector('.msg.char').textContent }));
+    expect(row.name && /Schön, dass du da bist/.test(row.text), 'Antwort sieht falsch aus: ' + JSON.stringify(row));
+    expect(fakeLog.length > 0, 'Venice wurde nicht gefragt');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Live: „Kurz davor“ meldet sich bei der Figur, Stopp und Gekommen ohne Fehler', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_streamReply: 'false' } });
+  try {
+    await page.evaluate(() => { enterLive(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    fake.name = await page.evaluate(() => castNames()[0]);
+    await sleep(500);
+    await page.click('#edgeBtn', { force: true });
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.user')].some(m => /kurz davor/i.test(m.textContent)), null, { timeout: 15000 });
+    expect(await page.evaluate(() => arousal) >= 90, 'Erregung wurde nicht hochgesetzt');
+    for (const id of ['#comeBtn', '#stopBtn']) { await page.click(id, { force: true }); await sleep(300); }
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Altersprüfung: unter 21 wird erkannt, 21 und älter nicht', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(() => ({
+      min: MIN_AGE,
+      young: ageIssue({ name: 'Test', notes: 'Sie ist 19 Jahre alt.' }),
+      ok: ageIssue({ name: 'Test', notes: 'Sie ist 34 Jahre alt.' }),
+    }));
+    expect(r.min >= 21, 'MIN_AGE wurde gesenkt: ' + r.min);
+    expect(r.young, '19 Jahre wurde nicht erkannt');
+    expect(!r.ok, '34 Jahre wurde fälschlich bemängelt: ' + r.ok);
+  } finally { await ctx.close(); }
+});
+
+test('Sprachbefehle: lauter, Pause, schneller (Gerät) werden verstanden', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(() => ({
+      lauter: handsFreeCommand('lauter bitte'), pause: handsFreeCommand('Pause'), satz: handsFreeCommand('ich mag den Abend mit euch'),
+      tempo: !!quickTempoWish('schneller'), sprich: quickTempoWish('sprich langsamer'),
+    }));
+    expect(r.lauter && r.pause, 'Befehle nicht erkannt: ' + JSON.stringify(r));
+    expect(!r.satz, 'normaler Satz wurde als Befehl gedeutet');
+    expect(r.tempo, '„schneller“ nicht als Gerätewunsch erkannt');
+    expect(r.sprich == null, '„sprich langsamer“ darf das Gerät nicht ändern');
+  } finally { await ctx.close(); }
+});
+
+test('FapTap: Bewegungsbalken funktioniert ohne Gerät', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    await page.evaluate(() => { openFapTapBridge(); ftbHandle('L0800I400'); });
+    await sleep(600);
+    const st = await page.evaluate(() => ({ to: ftbViz.to, txt: (document.getElementById('ftbSheet') || {}).textContent || '' }));
+    expect(Math.abs(st.to - 800) <= 5 || Math.abs(st.to - 0.8) < 0.01, 'Balken-Ziel falsch: ' + st.to);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+// ---------- Ablauf ----------
+(async () => {
+  const server = await startServer();
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await playwright.chromium.launch();
+  let ok = 0, bad = 0;
+  const t0 = Date.now();
+  for (const t of T.filter(t => !filter || t.name.toLowerCase().includes(filter))) {
+    const s = Date.now();
+    try {
+      await t.fn({ browser, base });
+      ok++; console.log(`  ✓ ${t.name}  (${((Date.now() - s) / 1000).toFixed(1)} s)`);
+    } catch (e) {
+      bad++; console.log(`  ✗ ${t.name}\n      → ${String(e.message || e).slice(0, 400)}`);
+    }
+  }
+  await browser.close();
+  server.close();
+  console.log(`\n${ok} bestanden, ${bad} fehlgeschlagen (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  process.exit(bad ? 1 : 0);
+})();
