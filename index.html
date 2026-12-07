@@ -3,11 +3,122 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- 4.65: Datenschutz - fremde Seiten erfahren nie, von welcher Adresse die App kommt; keine Formulare, Plugins oder fremde Basis-Adressen -->
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- 4.65: Schriften liegen bei der App (vorher bei jedem Start von Google geladen - Google sah dabei jedes Mal deine IP-Adresse). Lizenz: SIL OFL 1.1, siehe fonts/ -->
+<style>
+/* latin-ext */
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/cormorant-garamond-latin-ext-26a769.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/cormorant-garamond-latin-abcaa8.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/cormorant-garamond-latin-ext-26a769.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/cormorant-garamond-latin-abcaa8.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/manrope-latin-ext-59b5f9.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/manrope-latin-58ee19.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/manrope-latin-ext-59b5f9.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/manrope-latin-58ee19.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/manrope-latin-ext-59b5f9.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/manrope-latin-58ee19.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/manrope-latin-ext-59b5f9.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/manrope-latin-58ee19.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
 <title>Notizen</title>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.5/lib/three-vrm.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/","@pixiv/three-vrm":"./vendor/three-vrm/three-vrm.module.min.js"}}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#140e11">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1206,7 +1317,7 @@
       <label for="device1Desc">Einsatz &amp; Vorlieben</label>
       <textarea id="device1Desc" placeholder="z.B. Position/Einsatzort des Geräts, welche Bewegungen es gut kann, was dir gefällt, worauf es besonders reagieren soll..."></textarea>
       <label for="d1Ip">IP-Adresse im WLAN</label>
-      <input type="text" id="d1Ip" placeholder="z.B. 192.168.178.68">
+      <input type="text" id="d1Ip" placeholder="z.B. 192.168.1.50">
       <details style="margin-top:8px;">
         <summary>Technische Einstellungen</summary>
 <p class="hint">Ist das Gerät verbunden, fährt es beim Verstellen zur Probe mit: an die Grenze, die du gerade einstellst, beim Tempo zweimal über die ganze Strecke so schnell wie erlaubt, beim Zittern kurz in der Mitte. Die Werte gelten dabei sofort.</p>
@@ -3716,8 +3827,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.64';
+const APP_VERSION = '4.65';
 const CHANGELOG = [
+  { v: '4.65', date: '2026-12-07', items: [
+    '🔒 Sicherheits-Runde: Beim Start spricht die App mit keinem fremden Server mehr. Die Schriften kamen bisher bei jedem Öffnen von Google (Google sah dabei deine IP-Adresse) - jetzt liegen sie bei der App. Die 3D-Bibliotheken kamen von einem fremden Server (jsDelivr) - jetzt ebenfalls bei der App, so kann dort niemand fremden Code unterschieben.',
+    '🕵 Fremde Dienste (Venice, ElevenLabs, GitHub …) erfahren nicht mehr, von welcher Internet-Adresse die App kommt - vorher schickte der Browser bei jeder Anfrage mit, dass sie von deiner GitHub-Seite stammt.',
+    '🔄 Abgleich: Die App prüft jetzt, ob das Abgleich-Repository wirklich privat ist. Ist es öffentlich, hält sie an und sagt Bescheid - auch verschlüsselt soll dort nichts von dir liegen.',
+    '🛡 Bilder in Figurendateien werden jetzt immer sicher eingesetzt - eine präparierte Figuren- oder Sicherungsdatei kann keinen fremden Code mehr in die App schmuggeln. Dazu ein paar Schutzregeln, die der Browser selbst durchsetzt (keine Plugins, keine Formulare an fremde Adressen).',
+    'Im Feld für die Geräte-Adresse steht als Beispiel keine echte Adresse mehr aus deinem Heimnetz.',
+  ] },
   { v: '4.64', date: '2026-12-06', items: [
     '📺 FapTap mit Bewegungs-Balken: Im FapTap-Fenster zeigt ein senkrechter Balken live, was FapTap gerade schickt (unten = ganz tief, oben = Spitze), daneben Tempo, Bereich und Position. Das geht auch ohne verbundenes Gerät - so kannst du erst einmal nur zuschauen und ausprobieren. Was ohne Gerät ankommt, kannst du trotzdem mit 🔥/👍 merken.',
     '„Testbewegung" lässt den Balken 15 Sekunden ein Muster fahren, damit du siehst, wie die Anzeige aussieht - das Gerät bewegt sich dabei nicht, und die Testbewegung wird nie gelernt.',
@@ -5473,7 +5591,16 @@ async function syncEncRaw(bytes) {
   const out = new Uint8Array(32 + ct.length); out.set(SYNC_MAGIC, 0); out.set(salt, 4); out.set(iv, 20); out.set(ct, 32); return out;
 }
 // Einmal je Sitzung: passt das Kennwort zu den Daten auf GitHub?
+// 4.65: Nie in ein öffentliches Repository abgleichen - auch verschlüsselt soll dort nichts von dir liegen.
+async function syncRepoPrivate() {
+  const c = syncCfg(); if (sync.privOk === c.repo) return;
+  let j = null;
+  try { const res = await fetch(`https://api.github.com/repos/${c.repo}`, { headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } }); if (res.ok) j = await res.json(); } catch (e) {}
+  if (j && j.private === false) { const e = new Error(`Das Repository ${c.repo} ist ÖFFENTLICH - der Abgleich ist angehalten, damit dort nichts von dir landet. Auf GitHub unter Settings → Danger Zone auf „Private" stellen (oder ein privates Repository eintragen).`); e.publicRepo = true; throw e; }
+  if (j && j.private === true) sync.privOk = c.repo;
+}
 async function syncKey() {
+  await syncRepoPrivate();
   const c = syncCfg(); if (sync.key && sync.keyFor === c.repo + c.pass) return sync.key;
   sync.saltHex = syncHex(syncLocalSalt().slice(0, 3));
   const chk = await ghGet('check.bin');
@@ -10797,7 +10924,7 @@ function turnImageShow(url) {
   if (curtain && localStorage.getItem('companion_padImages') === 'true') { try { setPadImage(url); } catch (e) {} return; }   // im Vorhang mit Bildern: dort weich einblenden
   const el = document.createElement('div'); el.id = 'turnImg';
   el.style.cssText = 'position:fixed; inset:0; z-index:2100; background:#000; opacity:0; transition:opacity 1.8s ease; cursor:pointer;';
-  el.innerHTML = `<img src="${url}" alt="" style="width:100%; height:100%; object-fit:contain; filter:brightness(${curtain ? 0.45 : 0.8});">`;
+  el.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%; height:100%; object-fit:contain; filter:brightness(${curtain ? 0.45 : 0.8});">`;
   document.body.appendChild(el);
   const peak = curtain ? 0.6 : 0.92;
   requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = String(peak); }));
@@ -16226,8 +16353,8 @@ async function openGalleryViewer(items, index, figure) {
     media.style.transform = dir ? `translateX(${dir > 0 ? 40 : -40}px)` : '';
     media.style.opacity = dir ? '0.3' : '1';
     media.innerHTML = g.type === 'video'
-      ? `<video src="${e.url}" controls loop playsinline autoplay muted style="max-width:100%; max-height:100%;"></video>`
-      : `<img src="${e.url}" alt="" draggable="false" style="max-width:100%; max-height:100%; object-fit:contain; user-select:none;">`;
+      ? `<video src="${esc(e.url)}" controls loop playsinline autoplay muted style="max-width:100%; max-height:100%;"></video>`
+      : `<img src="${esc(e.url)}" alt="" draggable="false" style="max-width:100%; max-height:100%; object-fit:contain; user-select:none;">`;
     requestAnimationFrame(() => { media.style.transition = 'transform .22s ease, opacity .22s ease'; media.style.transform = ''; media.style.opacity = '1'; });
     getItem(k + 1); getItem(k - 1);   // vorladen
   };
@@ -22134,7 +22261,7 @@ function openCampfire() {
   const pool = surprisePool();
   // 4.41: Früher waren alle angehakt - im Protokoll saßen 31 Figuren am Feuer, und das Gespräch wurde zu Wortsalat. Jetzt 4 zufällige.
   const pick4 = new Set(pool.slice().sort(() => Math.random() - 0.5).slice(0, 4).map(x => x.f.id));
-  els.cfWho.innerHTML = pool.map(x => `<label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0;"><input type="checkbox" value="${x.f.id}"${pick4.has(x.f.id) ? ' checked' : ''} style="width:auto;"><span style="flex:0 0 26px; width:26px; height:26px; border-radius:50%; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--bg-panel-raised);">${x.v.image ? `<img src="${x.v.image}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(String(x.v.name).charAt(0))}</span><span style="font-size:14px;">${esc(x.v.name)}</span></label>`).join('') || '<p class="hint">Noch keine Figuren.</p>';
+  els.cfWho.innerHTML = pool.map(x => `<label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0;"><input type="checkbox" value="${x.f.id}"${pick4.has(x.f.id) ? ' checked' : ''} style="width:auto;"><span style="flex:0 0 26px; width:26px; height:26px; border-radius:50%; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--bg-panel-raised);">${x.v.image ? `<img src="${esc(x.v.image)}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(String(x.v.name).charAt(0))}</span><span style="font-size:14px;">${esc(x.v.name)}</span></label>`).join('') || '<p class="hint">Noch keine Figuren.</p>';
 }
 function cfAddLine(role, text) {
   try { logEvent('msg', { role: role === 'Til' ? 'user' : 'char', text: `🔥 ${role}: ${text}` }); } catch (e) {}   // 4.41: Lagerfeuer steht im Protokoll
@@ -23137,7 +23264,7 @@ function renderVersions(host, figure) {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line);';
     const date = old.created ? new Date(old.created).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
-    row.innerHTML = `${old.image ? `<img src="${old.image}" alt="" style="width:48px; height:64px; object-fit:cover; border-radius:8px;">` : '<div style="width:48px; height:64px; border-radius:8px; background:var(--bg);"></div>'}<div style="flex:1; font-size:13px;">Version ${old.v}${date ? ' · ' + date : ''}<div style="font-size:12px; color:var(--text-dim);">${old.image && old.image !== vs[0].image ? 'anderes Porträt' : 'gleiches Porträt'}</div></div>`;
+    row.innerHTML = `${old.image ? `<img src="${esc(old.image)}" alt="" style="width:48px; height:64px; object-fit:cover; border-radius:8px;">` : '<div style="width:48px; height:64px; border-radius:8px; background:var(--bg);"></div>'}<div style="flex:1; font-size:13px;">Version ${old.v}${date ? ' · ' + date : ''}<div style="font-size:12px; color:var(--text-dim);">${old.image && old.image !== vs[0].image ? 'anderes Porträt' : 'gleiches Porträt'}</div></div>`;
     const mk = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'width:auto; padding:6px 10px; font-size:12.5px;'; b.textContent = t; b.onclick = fn; return b; };
     if (old.image && old.image !== vs[0].image) row.appendChild(mk('Nur Bild', async (e) => { e.currentTarget.disabled = true; await restoreImageFrom(figure, old.v); showFigureCard(figure); }));
     row.appendChild(mk('Wiederherstellen', async (e) => { if (!confirm(`Version ${old.v} als neue Version wiederherstellen? Neuere Felder (Markenzeichen, Stimme …) werden ergänzt, wo die alte Version nichts hatte.`)) return; e.currentTarget.disabled = true; await restoreVersion(figure, old.v); showFigureCard(figure); }));
@@ -23362,7 +23489,7 @@ async function renderPairCard(stage, P) {
   const va = latestVersion(P.fa), vb = latestVersion(P.fb);
   const card = document.createElement('div'); card.className = 'sw-card';
   const [ua, ub] = await Promise.all([hiResUrl(va).catch(() => va.image), hiResUrl(vb).catch(() => vb.image)]);
-  card.innerHTML = `<div style="position:absolute; inset:0; display:flex;"><img alt="" src="${ua || va.image || ''}" style="width:50%; height:100%; object-fit:cover; object-position:50% 20%;"><img alt="" src="${ub || vb.image || ''}" style="width:50%; height:100%; object-fit:cover; object-position:50% 20%; border-left:2px solid var(--bg);"></div>
+  card.innerHTML = `<div style="position:absolute; inset:0; display:flex;"><img alt="" src="${esc(ua || va.image || '')}" style="width:50%; height:100%; object-fit:cover; object-position:50% 20%;"><img alt="" src="${esc(ub || vb.image || '')}" style="width:50%; height:100%; object-fit:cover; object-position:50% 20%; border-left:2px solid var(--bg);"></div>
     <div class="sw-info"><div style="font-family:var(--font-display); font-size:28px; font-weight:600;">${esc(va.name.split(' ')[0])} & ${esc(vb.name.split(' ')[0])}</div><div style="font-size:13px; color:var(--gold); margin:2px 0 6px;">${esc(P.kind)}</div><div style="font-size:14px; line-height:1.45;">${esc(P.text).slice(0, 260)}</div><div style="font-size:12px; opacity:0.65; margin-top:8px;">→ beide in die Szene · ↑ jetzt mit beiden · ← weiter</div></div>`;
   stage.appendChild(card);
   let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false;
@@ -23377,7 +23504,7 @@ async function renderSwipe() {
   const f = sw.list[sw.i], v = latestVersion(f), st = figureStats(f);
   els.swCount.textContent = `${sw.i + 1}/${sw.list.length}`;
   const card = document.createElement('div'); card.className = 'sw-card';
-  card.innerHTML = `<img alt="" src="${v.image || ''}"><div class="sw-dots"></div><div class="sw-info"><div style="font-family:var(--font-display); font-size:32px; font-weight:600;">${esc(v.name)}</div><div style="font-size:13.5px; color:var(--text-dim); margin:2px 0 8px;">${esc(figureGist(v))}</div>${statRow('Dominant', st.dom, 'var(--accent)')}${statRow('Zärtlich', st.soft, '#b98fd6')}${st.pref != null ? statRow('Puls-Wert', 40 + st.pref * 6, 'var(--gold)') : ''}<div style="font-size:12px; color:var(--text-dim); margin-top:8px;">Tippen: Rückseite · Seiten antippen: Bilder · ← weiter · → in die Szene · ↑ allein mit ihr</div></div>`;
+  card.innerHTML = `<img alt="" src="${esc(v.image || '')}"><div class="sw-dots"></div><div class="sw-info"><div style="font-family:var(--font-display); font-size:32px; font-weight:600;">${esc(v.name)}</div><div style="font-size:13.5px; color:var(--text-dim); margin:2px 0 8px;">${esc(figureGist(v))}</div>${statRow('Dominant', st.dom, 'var(--accent)')}${statRow('Zärtlich', st.soft, '#b98fd6')}${st.pref != null ? statRow('Puls-Wert', 40 + st.pref * 6, 'var(--gold)') : ''}<div style="font-size:12px; color:var(--text-dim); margin-top:8px;">Tippen: Rückseite · Seiten antippen: Bilder · ← weiter · → in die Szene · ↑ allein mit ihr</div></div>`;
   stage.appendChild(card);
   const img = card.querySelector('img'), dots = card.querySelector('.sw-dots');
   sw.urls = await swImages(f); sw.img = 0;
@@ -24181,7 +24308,7 @@ function openFigurePicker(o) {
     t.type = 'button';
     t.style.cssText = 'display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:0; border:none; background:none; color:var(--text); text-align:center; cursor:pointer; min-width:0;';
     const pic = it.image
-      ? `<img src="${it.image}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">`
+      ? `<img src="${esc(it.image)}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">`
       : `<span style="font-family:var(--font-display); font-size:30px; color:var(--text-dim);">${it.id ? esc(String(it.name).charAt(0).toUpperCase()) : '∅'}</span>`;
     t.innerHTML = `<div class="fp-pic" style="position:relative; aspect-ratio:3/4; border-radius:14px; overflow:hidden; background:var(--bg-panel-raised, #241c1f); display:flex; align-items:center; justify-content:center; border:2px solid transparent;">${pic}<span class="fp-check" style="position:absolute; top:6px; right:6px; width:24px; height:24px; border-radius:50%; background:var(--accent, #e0526b); color:#fff; font-size:14px; line-height:24px; display:none;">✓</span></div>
       <div style="font-size:13px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(it.name)}</div>${it.sub ? `<div style="font-size:11px; color:var(--text-dim); margin-top:-3px;">${esc(it.sub)}</div>` : ''}`;
@@ -24227,7 +24354,7 @@ function enhanceFigureSelect(sel) {
     const v = f && latestVersion(f);
     const key = (o ? o.value + '|' + o.textContent : '') + '|' + sel.options.length + '|' + (v && v.image ? v.image.length : 0);
     if (key === last) return; last = key;
-    const ava = v && v.image ? `<img src="${v.image}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(o && o.value ? String(o.textContent).charAt(0) : '∅');
+    const ava = v && v.image ? `<img src="${esc(v.image)}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(o && o.value ? String(o.textContent).charAt(0) : '∅');
     btn.innerHTML = `<span style="flex:0 0 34px; width:34px; height:34px; border-radius:50%; overflow:hidden; background:var(--bg-panel, #1a1416); display:flex; align-items:center; justify-content:center; color:var(--text-dim); font-family:var(--font-display);">${ava}</span><span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(o ? o.textContent : '-')}</span><span style="color:var(--text-dim);">▾</span>`;
     btn.disabled = !sel.options.length || (sel.options.length === 1 && !sel.options[0].value && /alle Figuren/.test(sel.options[0].textContent));
     btn.style.opacity = btn.disabled ? '0.55' : '1';
@@ -24610,7 +24737,7 @@ function figureVersionByName(name) {
 }
 function avaHtml(name, image) {
   const letter = String(name || '?').trim().charAt(0).toUpperCase() || '?';
-  return image ? `<img src="${image}" alt="">` : esc(letter);
+  return image ? `<img src="${esc(image)}" alt="">` : esc(letter);
 }
 function castForHome() {
   if (currentMode === 'live') return characters.filter(c => !c.isUser && !c.isNarrator);
@@ -28964,7 +29091,7 @@ function openGuide(start) {
   const draw = () => { const st = EN ? Object.assign({}, GUIDE_STEPS[i], GUIDE_STEPS_EN[i]) : GUIDE_STEPS[i];
     m.innerHTML = `<div style="max-width:560px; margin:0 auto;"><div style="display:flex; align-items:center; gap:10px;"><h2 style="margin:0; flex:1; font-size:21px;">🚀 ${esc(st.t)}</h2><span class="hint" style="margin:0;">${i + 1}/${GUIDE_STEPS.length}</span><button type="button" class="btn-secondary gd-x" style="width:44px; height:44px; padding:0;">✕</button></div>
       <div style="display:flex; gap:4px; margin:10px 0 12px;">${GUIDE_STEPS.map((_, k) => `<i style="flex:1; height:4px; border-radius:2px; background:${k <= i ? 'var(--gold, #ffcf4d)' : 'rgba(255,255,255,0.15)'};"></i>`).join('')}</div>
-      ${GUIDE_IMG[st.img] ? `<img src="${GUIDE_IMG[st.img]}" alt="" style="display:block; max-width:100%; max-height:46vh; margin:0 auto 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.15);">` : ''}
+      ${GUIDE_IMG[st.img] ? `<img src="${esc(GUIDE_IMG[st.img])}" alt="" style="display:block; max-width:100%; max-height:46vh; margin:0 auto 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.15);">` : ''}
       ${i === 0 ? langPickerHtml() : ''}
       <div style="font-size:15px; line-height:1.55;">${st.x}</div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">${st.btn ? '<button type="button" class="btn-primary gd-b" style="width:auto;">' + esc(EN ? '🎁 Finish starter pack' : st.btn[0]) + '</button>' : ''}${st.go ? '<button type="button" class="btn-secondary gd-go" style="width:auto;">' + (EN ? 'Go there ›' : 'Dorthin ›') + '</button>' : ''}</div>
@@ -30363,7 +30490,7 @@ function dlOpenSetup() {
       </div>
       <div style="margin-top:16px;"><b>Wer ist dabei?</b></div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
-        ${figs.map(f => { const v = latestVersion(f) || {}; return `<div style="width:62px; text-align:center;"><div style="width:58px; height:58px; border-radius:50%; overflow:hidden; margin:0 auto; background:var(--bg-panel-raised); border:2px solid var(--accent);">${v.image ? `<img src="${v.image}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div><div style="font-size:12px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc((v.name || '').split(' ')[0])}</div></div>`; }).join('')}
+        ${figs.map(f => { const v = latestVersion(f) || {}; return `<div style="width:62px; text-align:center;"><div style="width:58px; height:58px; border-radius:50%; overflow:hidden; margin:0 auto; background:var(--bg-panel-raised); border:2px solid var(--accent);">${v.image ? `<img src="${esc(v.image)}" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div><div style="font-size:12px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc((v.name || '').split(' ')[0])}</div></div>`; }).join('')}
         <button type="button" id="dlCastBtn" style="width:58px; height:58px; border-radius:50%; border:1px dashed var(--line); background:none; color:var(--text-dim); font-size:22px;">✎</button>
       </div>
       <div style="display:flex; align-items:center; justify-content:space-between; margin-top:16px;"><b>Szene</b><button type="button" id="dlDice" class="btn-secondary" style="width:auto; padding:7px 14px;">${dl.rolling ? '🎲 würfelt …' : '🎲 Würfeln'}</button></div>
@@ -31813,7 +31940,7 @@ async function pvSpeak(P, i) {
   for (const l of lines) {
     if (my !== pv.token) return;
     const v = latestVersion(figureByName(l.name) || { versions: [] }) || {};
-    cap.innerHTML = `<div style="display:flex; gap:10px; align-items:flex-start;"><div style="flex:0 0 44px; height:44px; border-radius:50%; overflow:hidden; border:2px solid var(--gold, #d9ad62); background:#2a1a24;">${v.image ? `<img src="${v.image}" style="position:static; width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div>
+    cap.innerHTML = `<div style="display:flex; gap:10px; align-items:flex-start;"><div style="flex:0 0 44px; height:44px; border-radius:50%; overflow:hidden; border:2px solid var(--gold, #d9ad62); background:#2a1a24;">${v.image ? `<img src="${esc(v.image)}" style="position:static; width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div>
       <div><div style="font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(l.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:18px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(l.text))}</div></div></div>`;
     cap.style.opacity = '1';
     try { await prepareSpeech(l.text, l.name, false, { level: 0 }).play(); } catch (e) {}
@@ -32650,7 +32777,7 @@ async function avSheet() {
   body.innerHTML = `
     <p class="hint" style="margin-top:0;">${fv ? `Für <b>${esc(fv.name)}</b>: ${mine ? 'eigenes Modell' : def ? 'Standardmodell' : 'noch keins'}.` : ''} Eigene Figuren baust du kostenlos in <b>VRoid Studio</b> (PC, Mac, iPad) und exportierst sie als VRM. Die Modelle bleiben nur auf diesem Gerät und sind nicht in der Sicherung.</p>
     <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">${list.length ? list.map(m => `<div style="border:${mine === m.key ? '2px solid var(--accent)' : '1px solid var(--line)'}; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; min-width:0;">
-        <button type="button" data-act="use" data-k="${esc(m.key)}" title="${fv ? 'Für ' + esc(fv.name.split(' ')[0]) + ' nehmen' : ''}" style="position:relative; display:block; width:100%; aspect-ratio:1; border:0; padding:0; background:rgba(255,255,255,0.06); cursor:pointer; font-size:44px; color:inherit;">${m.thumb ? `<img src="${m.thumb}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">` : '🧍'}${mine === m.key ? `<span style="position:absolute; left:6px; top:6px; background:var(--accent); color:#fff; font-size:11.5px; padding:2px 7px; border-radius:9px;">✓ ${esc(fv ? fv.name.split(' ')[0] : '')}</span>` : ''}${m.key === def ? '<span style="position:absolute; right:6px; top:6px; background:rgba(0,0,0,0.6); color:#fff; font-size:11px; padding:2px 6px; border-radius:9px;">Standard</span>' : ''}</button>
+        <button type="button" data-act="use" data-k="${esc(m.key)}" title="${fv ? 'Für ' + esc(fv.name.split(' ')[0]) + ' nehmen' : ''}" style="position:relative; display:block; width:100%; aspect-ratio:1; border:0; padding:0; background:rgba(255,255,255,0.06); cursor:pointer; font-size:44px; color:inherit;">${m.thumb ? `<img src="${esc(m.thumb)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">` : '🧍'}${mine === m.key ? `<span style="position:absolute; left:6px; top:6px; background:var(--accent); color:#fff; font-size:11.5px; padding:2px 7px; border-radius:9px;">✓ ${esc(fv ? fv.name.split(' ')[0] : '')}</span>` : ''}${m.key === def ? '<span style="position:absolute; right:6px; top:6px; background:rgba(0,0,0,0.6); color:#fff; font-size:11px; padding:2px 6px; border-radius:9px;">Standard</span>' : ''}</button>
         <div style="padding:8px 9px; display:flex; flex-direction:column; gap:3px; min-width:0;">
           <b style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(m.name)}</b>
           <span style="font-size:11px; color:var(--text-dim);">${(m.size / 1048576).toFixed(1)} MB · ${m.meta.sexual === true ? 'erotisch erlaubt' : m.meta.sexual === false ? '⚠ bleibt angezogen' : 'Lizenz unklar'}</span>
