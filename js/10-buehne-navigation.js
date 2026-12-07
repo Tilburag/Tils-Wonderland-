@@ -1483,6 +1483,7 @@ els.elevenModel.onchange = () => {
   fillerUrls.clear();
   if (fillersEnabled()) prewarmFillers();
 };
+{ const as = document.getElementById('accentStrength'); if (as) { as.value = accentStrength(); as.onchange = () => safeSet('companion_accentStrength', as.value); } }
 els.liveVoiceMotion.onchange = () => safeSet('companion_voiceMotion', els.liveVoiceMotion.checked ? 'true' : 'false');
 let fillerPreviewAudio = null;
 function playFillerPreview(url) {

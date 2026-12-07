@@ -201,6 +201,13 @@
           <option value="v4">v4 für alle Figuren (neu, höchste Qualität)</option>
         </select>
         <p class="hint">v3 Conversational kostet laut ElevenLabs-Preisliste die Hälfte und antwortet schneller. v4 und v4 Turbo sind seit dem 28.9.2026 verfügbar und sollen Regieanweisungen noch genauer umsetzen. Lehnt ElevenLabs ein Modell ab, spricht die App für den Rest der Sitzung automatisch mit dem nächsten weiter (v4 → v3 Conversational → bisheriges Modell). Schon gespeicherte Vertonungen gelten nur für das Modell, mit dem sie entstanden sind.</p>
+        <label for="accentStrength">Akzente und Dialekte</label>
+        <select id="accentStrength">
+          <option value="leicht">Leicht (wie bisher)</option>
+          <option value="deutlich">Deutlich</option>
+          <option value="stark">Stark</option>
+        </select>
+        <p class="hint">Hat eine Figur einen Akzent (in ihrer Stimmbeschreibung, etwa „French accent“), sagt die App der Stimme bei v3 und v4 zusätzlich, ihn zu sprechen - bei „Stark“ kräftig. Die Figuren streuen dann auch mehr Wörter aus ihrer Sprache oder ihrem Dialekt ein. Multilingual v2 versteht diese Anweisung nicht; dort wirkt nur der Text.</p>
         <details style="margin-top:10px;">
           <summary style="cursor:pointer; font-size:13.5px;">Stimmen beschreiben (für die Generatoren)</summary>
           <p class="hint">Ein paar Worte je Stimme helfen den Figuren-Generatoren, die richtige zu wählen - besonders bei Stimmen ohne Beschreibung. Deine Notiz geht vor der von ElevenLabs.</p>

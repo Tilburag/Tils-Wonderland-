@@ -2296,6 +2296,27 @@ els.muteBtn.onclick = () => {
 // A role is either 'narrator', 'character', or the name of an ensemble figure.
 // Resolving all three in one place is what lets the ensemble mode reuse the
 // entire speech path without any of it knowing that characters exist.
+// 4.83: Akzent einer Figur aus ihrer (englischen) Stimmbeschreibung, etwa
+// "speaks German with a light French accent" -> "French". Fehlt er, auch aus den
+// Notizen ("Stammt aus Lyon" reicht nicht - dort zählt nur „französischer Akzent").
+const ACCENT_DE = { französisch: 'French', russisch: 'Russian', italienisch: 'Italian', spanisch: 'Spanish', polnisch: 'Polish', schwedisch: 'Swedish', skandinavisch: 'Scandinavian', englisch: 'English', amerikanisch: 'American', britisch: 'British', ukrainisch: 'Ukrainian', türkisch: 'Turkish', brasilianisch: 'Brazilian', niederländisch: 'Dutch', tschechisch: 'Czech', wienerisch: 'Viennese', österreichisch: 'Austrian', bayerisch: 'Bavarian', schweizer: 'Swiss German', sächsisch: 'Saxon', kölsch: 'Cologne', berlinerisch: 'Berlin', schwäbisch: 'Swabian' };
+function accentOf(v) {
+  if (!v) return '';
+  const en = String(v.voiceDescription || '').match(/\b((?:[A-Z][a-z]+)(?:[ -][A-Z][a-z]+)?)\s+(?:accent|dialect)\b/);
+  if (en && !/^(German|Standard|No|Neutral|Foreign|Native)$/.test(en[1])) return en[1];
+  const de = String(v.notes || '').toLowerCase().match(/\b([a-zäöü]+?)(?:e[nrs]?)?\s+(?:akzent|dialekt|einschlag)/);
+  if (de) { const k = Object.keys(ACCENT_DE).find(x => de[1].startsWith(x.slice(0, -1)) || x.startsWith(de[1])); if (k) return ACCENT_DE[k]; }
+  return '';
+}
+// Wie stark Akzente klingen sollen: leicht (wie bisher), deutlich, stark
+function accentStrength() { const v = localStorage.getItem('companion_accentStrength'); return ['leicht', 'deutlich', 'stark'].includes(v) ? v : 'deutlich'; }
+// Regieanweisung für v3/v4 - nur dort verstanden; der Erzähler bleibt neutral
+function accentPrefix(role, modelId) {
+  if (!isV3(modelId) || role === 'narrator' || voiceDynamicsBroken) return '';
+  const st = accentStrength(); if (st === 'leicht') return '';
+  let a = ''; try { a = resolveVoice(role).accent; } catch (e) { quietErr(e); }
+  return a ? `[${st === 'stark' ? 'strong ' : ''}${a} accent] ` : '';
+}
 function resolveVoice(role) {
   const fallback = { voice: '', eleven: '', pitch: 1.0, rate: 1.0, emotional: false };
   const fromVersion = (v) => ({
@@ -2304,6 +2325,7 @@ function resolveVoice(role) {
     pitch: typeof v.pitch === 'number' ? v.pitch : 1.0,
     rate: typeof v.rate === 'number' ? v.rate : 1.0,
     emotional: !!v.emotional,
+    accent: accentOf(v),
   });
 
   // 4.51: Die Empfangsdame hat ihre eigene Stimme und gehört nie zur Besetzung
@@ -2414,7 +2436,7 @@ function fetchElevenAudio(text, role, ctx) {
   const baseSettings = voiceSettings;
   const request = () => {
     // Geflüsterte Zeilen (nicht der Erzähler) werden wirklich geflüstert.
-    const prefix = (ctx && ctx.whisper && isV3(modelId) && role !== 'narrator') ? '[whispers] ' : dynamicPrefix(modelId, level);
+    const prefix = accentPrefix(role, modelId) + ((ctx && ctx.whisper && isV3(modelId) && role !== 'narrator') ? '[whispers] ' : dynamicPrefix(modelId, level));
     return {
       text: prefix + text,
       settings: dynamicVoiceSettings(baseSettings, modelId, level),

@@ -393,7 +393,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${climaxRuleBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${ACCENT_TEXT_RULE}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${climaxRuleBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${accentTextRule()}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like
@@ -583,6 +583,16 @@ Regeln: Setze Marker dort, wo sich am Gerät etwas ändert - Zeilen ohne Änderu
 // Akzente und Dialekte macht die Stimme. Der Text bleibt richtig geschriebenes
 // Deutsch, gefärbt nur durch einzelne Wörter aus der Herkunft der Figur.
 const ACCENT_TEXT_RULE = 'Hat eine Figur laut ihrer Beschreibung einen Akzent oder Dialekt, hört man den über ihre Stimme. Schreib ihre Zeilen deshalb in normalem, richtig geschriebenem Deutsch - keine Lautschrift wie "Isch \'abe" -, und färbe sie nur mit einzelnen Wörtern aus ihrer Herkunft, sparsam, wie in ihren Beispielzeilen.';
+// 4.83: Akzente sollen deutlicher rüberkommen. Die Stimme bleibt die Hauptsache (bei v3/v4 mit
+// Regieanweisung), der Text darf je nach Stärke mehr Färbung tragen - aber nie Lautschrift.
+function accentTextRule() {
+  const st = typeof accentStrength === 'function' ? accentStrength() : 'leicht';
+  if (st === 'leicht') return ACCENT_TEXT_RULE;
+  const more = st === 'stark'
+    ? 'Färbe ihre Zeilen kräftig und hörbar: in fast jeder Zeile ein, zwei Wörter oder kurze Ausrufe aus ihrer Muttersprache (französisch etwa „chéri", „mon Dieu", „non?", „voilà"; russisch „da", „nu", „dawai", „bljin" als Ausruf; italienisch „dai", „mamma mia"; bei Dialekten die typischen Wörter und Füllsel wie „oida", „gell", „ne", „wa"), dazu typische kleine Eigenheiten im Satzbau - eine Russin lässt mal einen Artikel weg („Ist gute Idee"), eine Französin hängt gern „non?" an oder stellt die Betonung um. Das soll charmant und wiedererkennbar sein, nicht wie eine Parodie.'
+    : 'Färbe ihre Zeilen hörbar: regelmäßig - etwa jede zweite Zeile - ein Wort oder kurzer Ausruf aus ihrer Muttersprache bzw. ihrem Dialekt (etwa „chéri", „non?", „da", „nu", „oida", „gell") und ab und zu eine kleine typische Eigenheit im Satzbau.';
+  return 'Hat eine Figur laut ihrer Beschreibung einen Akzent oder Dialekt, soll man ihr das anhören. Den Klang macht die Stimme - schreib deshalb keine Lautschrift wie "Isch \'abe" und keine ganzen Sätze in Mundart, die Sprachausgabe stolpert sonst. ' + more + ' Figuren ohne Akzent sprechen normales Deutsch.';
+}
 
 function ensembleFormatBlock() {
   // With no narrator chosen, action lines have nobody to read them - they were

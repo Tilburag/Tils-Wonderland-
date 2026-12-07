@@ -662,6 +662,26 @@ test('Stimmkosten: Zeichen je Modell, v4 Turbo zählt halb, Vergleich in der Ver
   } finally { await ctx.close(); }
 });
 
+test('Akzente: aus der Stimmbeschreibung erkannt, bei v4 als Regieanweisung, Stärke steuert Text und Stimme', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { store: { companion_elevenModel: 'v4' } });
+  try {
+    const r = await page.evaluate(() => {
+      const a = accentOf({ voiceDescription: 'A warm woman around 30, speaks German with a light French accent.' });
+      const b = accentOf({ voiceDescription: 'Speaks German with no foreign accent.' });
+      const c = accentOf({ voiceDescription: 'calm voice', notes: 'Hat einen russischen Akzent.' });
+      characters.push({ name: 'Testa', voiceDescription: 'Speaks German with a strong Russian accent.' });
+      const p = {}; ['leicht', 'deutlich', 'stark'].forEach(st => { localStorage.setItem('companion_accentStrength', st); p[st] = [accentPrefix('Testa', 'eleven_v4'), accentPrefix('Testa', 'eleven_multilingual_v2'), accentPrefix('narrator', 'eleven_v4'), accentTextRule().length]; });
+      characters.pop();
+      return { a, b, c, p };
+    });
+    expect(r.a === 'French' && r.b === '' && r.c === 'Russian', 'Akzent falsch erkannt: ' + JSON.stringify(r));
+    expect(r.p.leicht[0] === '' && r.p.deutlich[0] === '[Russian accent] ' && r.p.stark[0] === '[strong Russian accent] ', 'Regieanweisung falsch: ' + JSON.stringify(r.p));
+    expect(r.p.stark[1] === '' && r.p.stark[2] === '', 'v2 oder Erzähler bekamen eine Anweisung');
+    expect(r.p.stark[3] > r.p.deutlich[3] && r.p.deutlich[3] > r.p.leicht[3], 'Schreibregel ändert sich nicht mit der Stärke');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];
