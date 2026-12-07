@@ -978,7 +978,30 @@
   #liveReact .react-stack { position: static !important; }
   body.in-session.in-live #liveReact { display: block; }
   /* 4.66: Platz für 🔥 👍 👎 am rechten Rand - vorher lagen die Knöpfe über deinen eigenen Nachrichten */
-  body.in-session.in-live .transcript { padding-right: 84px; }
+  body.in-session.in-live .transcript { padding-right: 70px; }
+  /* 4.68: Live-Gespräch neu - kleinere Reaktionsknöpfe, Sprechblasen mit Bild und Namen, Besetzung oben */
+  #liveReact { right: 26px; }
+  #liveReact .react-stack { gap: 8px !important; }
+  #liveReact .react-stack button { width: 38px !important; height: 38px !important; font-size: 17px !important; background: rgba(20,12,16,0.7) !important; border-color: var(--line) !important; }
+  .msg-row { display: flex; align-items: flex-start; gap: 8px; align-self: flex-start; max-width: 90%; }
+  .mr-ava { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #1a1014; background: var(--fc); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--fc); margin-top: 18px; }
+  .mr-ava img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+  .mr-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .mr-name { font-size: 11.5px; font-weight: 600; color: var(--fc); padding-left: 4px; letter-spacing: .02em; }
+  .msg-row .msg.char { max-width: 100%; border-left: 3px solid var(--fc); border-radius: 4px 16px 16px 16px; }
+  .msg.char.whisper { font-style: italic; border-style: dashed; border-left-style: solid; background: transparent; color: var(--text-dim); }
+  .transcript .msg.narrator { align-self: center; text-align: center; border-left: none; padding: 4px 14px; font-size: 13px; max-width: 86%; }
+  .top-cast { display: none; align-items: center; flex: 0 1 auto; min-width: 0; margin-right: auto; padding: 0 8px 0 10px; }
+  body.in-session.in-live.has-topcast #sessAv3d { display: none !important; }   /* steckt auch im ⋯-Menü */
+  body.in-session.in-live.has-topcast .top-cast { display: flex; }
+  body.in-session.in-live.has-topcast .topbar .title { display: none; }
+  .tc-ava { position: relative; width: 29px; height: 29px; flex: 0 0 29px; border-radius: 50%; overflow: hidden; margin-left: -10px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #1a1014; background: var(--fc); box-shadow: 0 0 0 2px var(--bg); transition: transform .25s, box-shadow .25s; }
+  .tc-ava:first-child { margin-left: 0; }
+  .tc-ava img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+  .tc-ava.on { z-index: 2; transform: scale(1.14); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #e3b764, 0 0 14px rgba(227,183,100,.55); }
+  .tc-more { margin-left: 6px; font-size: 12px; color: var(--text-dim); }
+  @media (max-width: 400px) { #liveStage .stage-wave { max-width: 120px; overflow: hidden; } body.in-session.in-live.has-topcast .status-chip .sc-t { display: none; } }
+  body.in-live .talk-btn.dock-main { flex-basis: 56px; width: 56px; height: 56px; font-size: 22px; }
   .sheet-wrap { position: fixed; inset: 0; z-index: 2080; display: none; align-items: flex-end; justify-content: center; }
   .sheet-dim { position: absolute; inset: 0; background: rgba(0,0,0,0.55); }
   .sheet-panel { position: relative; width: 100%; max-width: 560px; max-height: 88%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-panel); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
@@ -1122,6 +1145,7 @@
   <div class="topbar">
     <button class="icon-btn" id="menuBtn" aria-label="Menü">☰</button>
     <div class="title">Notizen<span class="where" id="topbarWhere"></span></div>
+    <div class="top-cast" id="topCast" aria-label="Besetzung"></div>
     <button class="icon-btn" id="setupBtn" aria-label="Einrichtung">⚙</button>
   </div>
 
@@ -2313,13 +2337,13 @@
   </div>
   <div class="text-input-row">
     <button class="dock-round" id="moreBtn" type="button" aria-label="Weitere Aktionen">⋯</button>
-    <button class="dock-round" id="padBtn" type="button" title="Augen zu - dunkler Bildschirm mit Steuerfläche" aria-label="Augen zu">🌙</button>
-    <button class="dock-round" id="sceneImageBtn" type="button" title="Ein Bild vom aktuellen Moment erzeugen" aria-label="Bild erzeugen">🖼</button>
     <input type="text" id="textInput" placeholder="Nachricht …">
     <button class="dock-round dock-main" id="sendTextBtn" type="button" aria-label="Senden" style="display:none;">➤</button>
     <button class="talk-btn dock-round dock-main" id="talkBtn" type="button" aria-label="Anruf starten" title="Anruf starten">📞</button>
   </div>
   <div class="more-sheet" id="moreSheet">
+    <button class="btn-secondary" id="padBtn" type="button" title="Augen zu - dunkler Bildschirm mit Steuerfläche">🌙 Augen zu</button>
+    <button class="btn-secondary" id="sceneImageBtn" type="button" title="Ein Bild vom aktuellen Moment erzeugen">🖼 Bild vom Moment</button>
     <button class="btn-secondary" id="autoBtn" type="button">Automatik</button>
     <button class="btn-secondary" id="rememberBtn" type="button" style="display:none" title="Das bisherige Gespräch ins Gedächtnis der Figuren übernehmen">Erinnern</button>
     <button class="btn-secondary" id="diaryBtn" type="button" style="display:none" title="Die Figuren schreiben jetzt in ihr Tagebuch">📖 Tagebuch schreiben</button>
@@ -3847,8 +3871,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.67';
+const APP_VERSION = '4.68';
 const CHANGELOG = [
+  { v: '4.68', date: '2026-12-07', items: [
+    'Live-Gespräch übersichtlicher: Jede Figur hat jetzt eine eigene Farbe, ein kleines Bild neben ihrer Sprechblase und den Namen darüber. Geflüstertes steht kursiv mit gestricheltem Rand, Erzähltes klein in der Mitte.',
+    'Oben in der Leiste siehst du die Besetzung als kleine Bilder; wer gerade spricht, leuchtet golden.',
+    '🔥 👍 👎 sind kleiner und stehen nicht mehr unter dem Gerätebalken. 🌙 Augen zu und 🖼 Bild vom Moment findest du jetzt unter ⋯, dadurch ist das Eingabefeld breiter und der Anruf-Knopf größer.',
+  ] },
   { v: '4.67', date: '2026-12-07', items: [
     'Spielen neu sortiert: oben Filter-Knöpfe (Alle, Begegnungen, Arcade, Mit Gerät …), die App merkt sich deine Wahl.',
     'Weitermachen & Lieblinge: deine zuletzt und oft gespielten Spiele als große Karten zum Durchwischen, das erste mit Start-Knopf.',
@@ -15584,7 +15613,7 @@ async function generateSceneImage() {
   if (history.length < 2) { addMsg('system', 'Noch ist nichts passiert, was man zeigen könnte.'); return; }
 
   els.sceneImageBtn.disabled = true;
-  els.sceneImageBtn.textContent = '…';
+  els.sceneImageBtn.textContent = '… Bild entsteht';
   try {
     const { dataUrl, prompt } = await makeSceneImage();
     lastSceneImage = { dataUrl, prompt, createdAt: Date.now() };
@@ -15593,7 +15622,7 @@ async function generateSceneImage() {
     addMsg('system', 'Szenenbild fehlgeschlagen: ' + err.message);
   } finally {
     els.sceneImageBtn.disabled = false;
-    els.sceneImageBtn.textContent = '🖼';
+    els.sceneImageBtn.textContent = '🖼 Bild vom Moment';
   }
 }
 
@@ -20379,10 +20408,38 @@ function addUserMsg(text) {
   addMsg('user', text); sigLockUntil = 0;   // wer selbst etwas sagt, darf das Markenzeichen unterbrechen
 }
 
-function addEnsembleMsg(role, text) {
+// 4.68: feste Farbe je Figur (aus dem Namen) - dieselbe in Blase, Name und Besetzungsleiste
+function figColor(name) {
+  let h = 0; for (const ch of String(name || '').split(' ')[0]) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const hues = [350, 20, 40, 160, 190, 215, 265, 300];
+  return `hsl(${hues[h % hues.length]} 62% 68%)`;
+}
+function addEnsembleMsg(role, text, opts) {
   if (role === 'narrator') { addMsg('narrator', text); return; }
   const me = userCharacter();
   const isMe = me && role === me.name;
+  if (role && role !== 'character' && !isMe) {
+    const row = document.createElement('div');
+    row.className = 'msg-row';
+    row.style.setProperty('--fc', figColor(role));
+    const ava = document.createElement('div');
+    ava.className = 'mr-ava';
+    const picture = characterImage(role);
+    if (picture) { const im = document.createElement('img'); im.src = picture; im.alt = ''; ava.appendChild(im); }
+    else ava.textContent = String(role).trim().charAt(0).toUpperCase();
+    const body = document.createElement('div'); body.className = 'mr-body';
+    const nm = document.createElement('div'); nm.className = 'mr-name'; nm.textContent = String(role).split(' ')[0];
+    body.appendChild(nm); row.append(ava, body);
+    els.transcript.appendChild(row);
+    const before = lastMsg && lastMsg.node;
+    addMsg('char', text);
+    if (lastMsg && lastMsg.node !== before) {
+      if (opts && opts.whisper) lastMsg.node.classList.add('whisper');
+      body.appendChild(lastMsg.node);
+    } else row.remove();   // doppelte Zeile wurde nur hochgezählt
+    els.transcript.scrollTop = els.transcript.scrollHeight;
+    return;
+  }
   if (role && role !== 'character') {
     const label = document.createElement('div');
     label.className = 'msg speaker-label';
@@ -20807,7 +20864,7 @@ async function askEnsemble(userText, options) {
     }
     lines.forEach(pc => {
       if (isTagOnly(pc.text)) return;
-      addEnsembleMsg(pc.role, stripAudioTags(cleanDisplayText(pc.text)));
+      addEnsembleMsg(pc.role, stripAudioTags(cleanDisplayText(pc.text)), { whisper: !!pc.whisper });
     });
     // Zum Sprechen werden lange Zeilen an Satzgrenzen geteilt - der erste
     // Abschnitt ist nur ein Satz und daher schnell vertont, der Rest wird
@@ -24849,7 +24906,22 @@ function updateStage(role) {
   els.stageName.textContent = isNarr ? 'Erzähler' : String(role || '').split(' ')[0];
   els.liveStage.classList.add('talking');
   clearTimeout(stageTimer);
-  stageTimer = setTimeout(() => els.liveStage.classList.remove('talking'), 6000);
+  try { renderTopCast(isNarr ? null : role); } catch (e) {}
+  stageTimer = setTimeout(() => { els.liveStage.classList.remove('talking'); try { renderTopCast(null); } catch (e) {} }, 6000);
+}
+// 4.68: Besetzung als kleine Bilder oben in der Leiste; wer spricht, leuchtet golden
+function renderTopCast(speaker) {
+  const box = document.getElementById('topCast');
+  if (!box) return;
+  const cast = characters.filter(c => !c.isUser && !c.isNarrator);
+  document.body.classList.toggle('has-topcast', cast.length > 0);
+  const first = n => String(n || '').split(' ')[0];
+  const shown = cast.slice(0, window.innerWidth < 400 ? 3 : 5);
+  box.innerHTML = shown.map(c => {
+    const pic = characterImage(c.name);
+    const on = speaker && first(speaker) === first(c.name) ? ' on' : '';
+    return `<span class="tc-ava${on}" title="${esc(c.name)}" style="--fc:${figColor(c.name)}">${pic ? `<img src="${esc(pic)}" alt="">` : esc(first(c.name).charAt(0).toUpperCase())}</span>`;
+  }).join('') + (cast.length > shown.length ? `<span class="tc-more">+${cast.length - shown.length}</span>` : '');
 }
 // Figurenkarte (Detail)
 function traitScore(v, words) {
@@ -26364,7 +26436,7 @@ els.toLiveBtn.onclick = () => {
   story.chunks.forEach(c => {
     const text = stripAudioTags(cleanDisplayText(c.text || '')).trim();
     if (!text || isTagOnly(c.text)) return;
-    addEnsembleMsg(c.role, text);
+    addEnsembleMsg(c.role, text, { whisper: !!c.whisper });
   });
   addMsg('system', 'Die Geschichte ist jetzt der Ausgangspunkt eures Gesprächs - Besetzung und Verlauf sind übernommen. Schreib einfach weiter.');
 };
@@ -27079,7 +27151,7 @@ function renderStatusChip() {
   const g = devOn(device1) || devOn(device2);
   const h = typeof hr !== 'undefined' && hr.connected && hr.bpm;
   const ear = typeof micSense !== 'undefined' && !!micSense.analyser;
-  statusChip.innerHTML = `<i class="sdot${g ? ' on' : ''}"></i>Gerät <i class="sdot${h ? ' on' : ''}"></i>${h ? '❤ ' + hr.bpm : 'Gurt'} <i class="sdot${ear ? ' on' : ''}"></i>🎧`;
+  statusChip.innerHTML = `<i class="sdot${g ? ' on' : ''}"></i><span class="sc-t">Gerät </span><i class="sdot${h ? ' on' : ''}"></i>${h ? '❤ ' + hr.bpm : '<span class="sc-t">Gurt</span>'} <i class="sdot${ear ? ' on' : ''}"></i>🎧`;
   statusChip.setAttribute('aria-label', `Gerät ${g ? 'verbunden' : 'getrennt'}, Pulsgurt ${h ? 'verbunden' : 'getrennt'}, Körpergeräusche ${ear ? 'an' : 'aus'}`);
 }
 setInterval(renderStatusChip, 1000); renderStatusChip();
@@ -27216,6 +27288,7 @@ els.menuBtn.parentNode.insertBefore(sessX, els.menuBtn);
 sessX.onclick = () => leaveSession();
 function inSession() { return document.body.classList.contains('in-session'); }
 function updateSessionTitle() {
+  try { renderTopCast(null); } catch (e) {}
   if (!inSession()) return;
   els.topbarWhere.textContent = currentMode === 'story' ? ' · Geschichte' : (castNames().length ? ' · ' + castNames().slice(0, 3).join(', ') : ' · Live');
 }
