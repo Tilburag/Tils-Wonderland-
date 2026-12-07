@@ -852,6 +852,40 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('Berichte für Claude: Sitzung mit Gesprächstext ins private Repo, öffentliches abgelehnt, erledigt.json hakt ab', async ({ browser, base }) => {
+  const store = { files: {}, seq: 0 };
+  const done = Buffer.from(JSON.stringify([{ v: '9.99', ids: ['W-1'], text: 'Testpunkt behoben' }])).toString('base64');
+  store.files['erledigt.json'] = { sha: 's0', content: done };
+  const cfg = { companion_syncRepo: 'test/notizen-daten', companion_syncToken: 'test-attrappe', companion_syncReportOn: '0' };
+  const { ctx, errors, page } = await newPage(browser, base, { github: fakeGitHub(store), store: cfg });
+  try {
+    const r = await page.evaluate(async () => {
+      wb.data.items.push({ id: 'W-1', kind: 'auto', sev: 'hoch', title: 'Test', status: 'offen', t: Date.now(), last: Date.now(), count: 1, sessions: [], version: '1', evidence: [] });
+      enterLive({}); for (let i = 0; i < 6; i++) logEvent('msg', { role: i % 2 ? 'assistant' : 'user', text: 'Gesprächszeile Nummer ' + i });
+      await wbSaveNow(true);
+      const repo = rpCfg().repo; const n = await rpUpload(true);
+      return { repo, n, status: rp.status, item: wb.data.items.find(x => x.id === 'W-1').status, log: buildSessionExport() };
+    });
+    expect(r.repo === 'test/notizen-berichte', 'Repo nicht abgeleitet: ' + r.repo);
+    expect(r.n >= 1, 'nichts hochgeladen: ' + r.status);
+    const sess = Object.keys(store.files).find(k => /^sitzungen\/.*\.md$/.test(k));
+    expect(sess, 'Sitzungsdatei fehlt: ' + Object.keys(store.files).join(','));
+    const txt = Buffer.from(store.files[sess].content, 'base64').toString('utf8');
+    expect(/Gesprächszeile Nummer 3/.test(txt), 'Gesprächstext fehlt im Upload');
+    expect(store.files['werkstattbuch.md'], 'Werkstattbuch fehlt');
+    expect(r.item === 'erledigt', 'erledigt.json nicht angewendet');
+    expect(/Claude meldet behoben/.test(r.log), 'Rückmeldung nicht im Protokoll');
+    const again = await page.evaluate(() => { localStorage.setItem('companion_syncReportOn', '1'); return rpUpload(false); });
+    expect(again === 0, 'laufende/unveränderte Sitzung erneut hochgeladen: ' + again);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+  const P = await newPage(browser, base, { github: fakeGitHub({ files: {}, seq: 0 }, { public: true }), store: cfg });
+  try {
+    const s = await P.page.evaluate(async () => { await rpUpload(true); return rp.status; });
+    expect(/ÖFFENTLICH/.test(s), 'öffentliches Repo nicht abgelehnt: ' + s);
+  } finally { await P.ctx.close(); }
+});
+
 test('Geräte-Abgleich: zwei Geräte gleichen verschlüsselt ab; öffentliches Repository und falsches Kennwort werden abgelehnt', async ({ browser, base }) => {
   const store = { files: {}, seq: 0 };
   const cfg = (pass, extra) => Object.assign({ companion_syncRepo: 'test/abgleich', companion_syncToken: 'test-attrappe', companion_syncPass: pass, companion_syncOn: '1', companion_syncImages: '0' }, extra || {});

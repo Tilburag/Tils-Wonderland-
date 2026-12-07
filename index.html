@@ -780,6 +780,20 @@
       <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin:6px 0 0;"><input type="checkbox" id="syncOnBox" style="width:auto;"><span style="font-size:13.5px;"><b>Abgleich an</b></span></label>
       <div class="btn-row" style="margin-top:8px;"><button class="btn-secondary" id="syncNowBtn" type="button">🔄 Jetzt abgleichen</button><button class="btn-secondary" id="syncResetBtn" type="button" title="Daten auf GitHub verwerfen und von diesem Gerät neu hochladen">♻️ Neu anlegen</button></div>
       <p class="hint" id="syncStatus" style="margin-top:6px;"></p>
+      <div style="border-top:1px solid rgba(255,255,255,0.1); margin-top:12px; padding-top:10px;">
+        <b style="font-size:14px;">📤 Berichte für Claude</b>
+        <p class="hint" style="margin:4px 0 6px;">Nach jedem Abend legt die App das vollständige Protokoll (mit Gesprächstext, private Runden bleiben „(privat)"), deine Markierungen und Milas Einschätzung in einem zweiten <b>privaten</b> Repository ab. Claude holt sie sich dort selbst und meldet zurück, was behoben ist. Nicht verschlüsselt, damit Claude sie lesen kann - deshalb ein eigenes Repository.</p>
+        <details style="margin:0 0 8px;"><summary style="cursor:pointer; font-size:13.5px;">Einrichten (einmal)</summary>
+          <ol class="hint" style="padding-left:18px; margin:6px 0;">
+            <li>Repository <b>notizen-berichte</b> (privat) gibt es schon.</li>
+            <li>GitHub → Settings → Developer settings → Fine-grained tokens → deinen Abgleich-Token öffnen → <b>Edit</b> → bei „Only select repositories" zusätzlich <b>notizen-berichte</b> auswählen → speichern. Der Token bleibt derselbe, hier musst du nichts neu eintragen.</li>
+            <li>Unten „Berichte hochladen" anhaken.</li>
+          </ol></details>
+        <label for="reportRepo">Repository für Berichte</label><input type="text" id="reportRepo" placeholder="dein-name/notizen-berichte" autocomplete="off">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="reportOnBox" style="width:auto;"><span style="font-size:13.5px;"><b>Berichte hochladen</b></span></label>
+        <div class="btn-row" style="margin-top:8px;"><button class="btn-secondary" id="reportNowBtn" type="button">📤 Jetzt hochladen</button></div>
+        <p class="hint" id="reportStatus" style="margin-top:6px;"></p>
+      </div>
     </details>
     <details class="subsection">
       <summary>Sicherung</summary>

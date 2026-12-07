@@ -889,7 +889,10 @@ function toApiMessages(list, flavor) {
 }
 
 // 4.87: Modelle, die laut Venice keine Bilder annehmen („At most 0 image(s)“) - gilt für diese Sitzung
-const BLIND_MODELS = new Set(); const VISION_FALLBACK = 'glm-5-3-flash-uncensored';
+// 4.88: dauerhaft gemerkt - venice-uncensored-role-play lehnte im Bericht vom 6.12. Bilder ab, obwohl die Modellliste es anders sagt
+const BLIND_MODELS = new Set(['venice-uncensored-role-play'].concat((() => { try { return JSON.parse(localStorage.getItem('companion_blindModels') || '[]'); } catch (e) { return []; } })()));
+const VISION_FALLBACK = 'glm-5-3-flash-uncensored';
+function blindModelAdd(id) { if (!id) return; BLIND_MODELS.add(id); try { safeSet('companion_blindModels', JSON.stringify([...BLIND_MODELS].slice(-20))); } catch (e) { quietErr(e); } }
 async function callProvider(provider, systemPrompt, messages, temperature, maxTokens, opts) {
   const task = (opts && opts.task) || 'chat';
   const hasImg = Array.isArray(messages) && messages.some(m => m && (m.image || (Array.isArray(m.images) && m.images.length)));
@@ -903,7 +906,7 @@ async function callProvider(provider, systemPrompt, messages, temperature, maxTo
   } catch (err) {
     const used = (opts && opts.model) || taskModelName(task) || '';
     if (hasImg && provider === 'venice' && /at most 0 image|does not support (image|vision)|image input.*not supported/i.test(String(err && err.message)) && used !== VISION_FALLBACK) {
-      BLIND_MODELS.add(used);
+      blindModelAdd(used);
       logEvent('msg', { role: 'system', text: `Bilder verstehen: ${used || 'das eingestellte Modell'} sieht keine Bilder - nehme ${VISION_FALLBACK}. Tipp: unter Einstellungen → Modelle bei „Bilder verstehen" leer lassen.` });
       return await callProviderOnce(provider, systemPrompt, messages, temperature, maxTokens || 800, Object.assign({}, opts, { model: VISION_FALLBACK }));
     }

@@ -1631,7 +1631,7 @@ async function runEveCheck() {
     const m = vm && typeof veniceModelCache !== 'undefined' ? veniceModelCache.find(x => x.id === vm) : null;
     const sees = m ? !!(((m.model_spec || {}).capabilities || {}).supportsVision) : null;
     if (!vm) add('ok', 'Bilder verstehen', 'Standard (' + taskModelName('vision') + ')');
-    else if (sees === false || BLIND_MODELS.has(vm)) add('warn', 'Bilder verstehen', vm + ' sieht keine Bilder - die App weicht auf ' + VISION_FALLBACK + ' aus. Besser in den Einstellungen leer lassen.');
+    else if (BLIND_MODELS.has(vm) || sees === false) add('warn', 'Bilder verstehen', vm + ' sieht keine Bilder - die App weicht auf ' + VISION_FALLBACK + ' aus. Besser in den Einstellungen leer lassen.');
     else add('ok', 'Bilder verstehen', vm); }
   // Guthaben
   try { await spRefresh(); } catch (e) { quietErr(e); }
@@ -1644,6 +1644,8 @@ async function runEveCheck() {
   add(sr ? 'ok' : 'warn', 'Spracherkennung', sr ? 'vorhanden - „Für Claude speichern“ geht auch per Stimme' : 'nicht vorhanden - „Für Claude speichern“ dann tippen oder 📌 oben in der Sitzung');
   // Leise Fehler seit dem Start
   try { const q = quietErrList().filter(x => x.last >= (typeof sessionStart !== 'undefined' ? sessionStart : 0)); add(q.length ? 'warn' : 'ok', 'Leise Fehler', q.length ? q.length + ' Stelle(n) seit dem Start - stehen im Bericht' : 'keine seit dem Start'); } catch (e) { quietErr(e); }
+  // 4.88: Berichte gehen von selbst an Claude?
+  try { add(rpOn() ? 'ok' : 'warn', 'Berichte für Claude', rpOn() ? 'werden nach ' + rpCfg().repo + ' hochgeladen' + (rp.status ? ' · ' + rp.status : '') : 'aus - Einstellungen → Geräte-Abgleich → „Berichte hochladen“ (sonst den Bericht von Hand schicken)'); } catch (e) { quietErr(e); }
   add('ok', 'Für Claude speichern', 'im Abend „Für Claude speichern“ sagen (oder 📌), danach kurz den Grund - am Ende im Werkstattbuch „📤 Bericht für Claude“');
   safeSet(EVE_KEY, JSON.stringify({ at: Date.now(), rows }));
   logEvent('msg', { role: 'system', text: '🧪 Testabend-Check: ' + rows.map(r => ({ ok: '✓', warn: '!', bad: '✗' }[r[0]]) + ' ' + r[1] + ': ' + r[2]).join(' | ') });

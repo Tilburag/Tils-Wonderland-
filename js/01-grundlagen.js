@@ -1555,8 +1555,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.87';
+const APP_VERSION = '4.88';
 const CHANGELOG = [
+  { v: '4.88', date: '2026-12-07', items: [
+    '📤 Berichte für Claude gehen jetzt von selbst nach GitHub: nach jedem Abend das vollständige Protokoll mit Gesprächstext (private Runden bleiben „(privat)“), deine „Für Claude speichern“-Stellen und Milas Einschätzung - in dein eigenes privates Repository notizen-berichte, getrennt vom verschlüsselten Abgleich. Kein Kopieren mehr; Claude holt sie sich dort.',
+    'Einrichten unter Einstellungen → Geräte-Abgleich → „Berichte für Claude“: im Abgleich-Token zusätzlich notizen-berichte freigeben und „Berichte hochladen“ anhaken. Vor jedem Hochladen prüft die App, dass das Repository privat ist.',
+    '✅ Rückmeldung von Claude: Was behoben ist, legt Claude dort ab - die App hakt die Punkte im Werkstattbuch von selbst ab und sagt dir kurz Bescheid.',
+    '🖼️ Testabend-Check: „Bilder verstehen: venice-uncensored-role-play“ stand fälschlich auf grün - dieses Modell lehnt Bilder ab (laut deinem Bericht). Jetzt Warnung; Modelle, die einmal Bilder abgelehnt haben, merkt sich die App dauerhaft.',
+    '💡 Mila schlägt bei der Auswertung jetzt auch Ideen vor, was man an der App verbessern könnte; sie gehen mit in den Bericht.',
+  ] },
   { v: '4.87', date: '2026-12-07', items: [
     '🧪 Testlabor ist jetzt immer im Menü (☰ → Testlabor und in den Einstellungen) - bisher nur, wenn die Versuchsfunktionen an waren, deshalb war der Testabend-Check nicht zu finden. Ohne Versuchsfunktionen zeigt es nur den Check.',
     '🖼️ Bilder verstehen: Kann das eingestellte Modell keine Bilder (Fehler „At most 0 image(s)“), nimmt die App von selbst glm-5-3-flash-uncensored und merkt sich das für die Sitzung. Der Testabend-Check warnt, wenn dort ein Modell ohne Bildsicht eingetragen ist.',

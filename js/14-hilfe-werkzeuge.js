@@ -471,6 +471,7 @@ async function wbAnalyze(rec, opts) {
 Antworte NUR als JSON:
 {"findings":[{"title":"kurz, was nicht stimmt","sev":"hoch|mittel|niedrig","detail":"1-2 Sätze","evidence":["[mm:ss] wörtliche Protokollzeile(n), höchstens 3"],"cause":"vermutete Ursache","fix":"was man im Programm oder in der Einstellung ändern könnte","same_as":"ID eines offenen Punkts, wenn es dasselbe ist, sonst null"}],
  "good":["was gut lief, höchstens 3 kurze Punkte"],
+ "ideen":["Verbesserungsidee für die App aus dieser Sitzung - neue Funktion, besserer Ablauf, was Til gefallen könnte; höchstens 3, gern auch mutig"],
  "settings":[{"key":"einer der Schlüssel unten","to":"neuer Wert","why":"Begründung aus dem Protokoll"}]}
 
 REGELN
@@ -525,6 +526,7 @@ ${wbShorten(fresh)}`;
   });
   rec.analyzedLen = rec.protocol.length;
   rec.good = (parsed.good || []).map(x => String(x).slice(0, 160)).slice(0, 3);
+  rec.ideas = (parsed.ideen || []).map(x => String(x).slice(0, 300)).slice(0, 3);   // 4.88: Milas Ideen gehen mit in den Bericht
   rec.analyzedAt = now;
   await wbPutSession(rec);
   wb.data.items = wb.data.items.slice(-200);
@@ -638,7 +640,7 @@ async function wbReport(opts) {
     lines.push('');
   } catch (e) { quietErr(e); }
   // Protokoll(e) anhängen
-  const attach = opts.all ? all.filter(s => s.start > since).slice(0, 6) : all.slice(0, 1);
+  const attach = opts.none ? [] : opts.all ? all.filter(s => s.start > since).slice(0, 6) : all.slice(0, 1);
   attach.forEach(s => {
     let p = s.protocol || '';
     if (!opts.withText) p = p.split('\n').filter(l => !/^\[[^\]]+\] TEXT (?!system)/.test(l)).map(l => /^\s*Beschreibung:/.test(l) ? '  Beschreibung: (ausgeblendet)' : l).join('\n');
@@ -663,6 +665,106 @@ async function wbExport(opts) {
   try { await navigator.clipboard.writeText(text); return 'kopiert'; } catch (e) { quietErr(e); }
   return 'fehlgeschlagen';
 }
+
+// ---------- 4.88: Berichte für Claude direkt nach GitHub ----------
+// Eigenes PRIVATES Repository (z. B. name/notizen-berichte), getrennt vom verschlüsselten Abgleich.
+// Hochgeladen wird je Sitzung das vollständige Protokoll (mit Gesprächstext - private Runden stehen dort
+// schon als „(privat)“), dazu der Werkstattbuch-Stand. Claude legt „erledigt.json“ zurück; die App hakt
+// die Punkte dann ab. Token: derselbe wie beim Abgleich (oder ein eigener unter companion_syncReportToken).
+const rp = { busy: false, privOk: '', status: '' };
+function rpCfg() {
+  const c = (typeof syncCfg === 'function') ? syncCfg() : { repo: '', token: '' };
+  let repo = (localStorage.getItem('companion_syncReportRepo') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '');
+  if (!repo && c.repo && c.repo.includes('/')) repo = c.repo.split('/')[0] + '/notizen-berichte';
+  return { repo, token: (localStorage.getItem('companion_syncReportToken') || '').trim() || c.token || '' };
+}
+function rpOn() { const c = rpCfg(); return localStorage.getItem('companion_syncReportOn') === '1' && /^[\w.-]+\/[\w.-]+$/.test(c.repo) && !!c.token; }
+function rpSetStatus(s, bad) { rp.status = s; const el = document.getElementById('reportStatus'); if (el) { el.textContent = s; el.style.color = bad ? 'var(--danger, #ff7a7a)' : ''; } }
+async function rpFetch(path, opts) {
+  const c = rpCfg(); opts = opts || {};
+  const res = await fetch(`https://api.github.com/repos/${c.repo}${path}`, { method: opts.method || 'GET', cache: 'no-store',
+    headers: Object.assign({ Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (res.status === 404 && !opts.must) return null;
+  if (res.status === 401 || res.status === 403) throw new Error(`GitHub lehnt den Token für ${c.repo} ab (${res.status}) - im Token unter „Only select repositories" auch ${c.repo.split('/')[1]} auswählen (Contents: Read and write)`);
+  if (res.status === 404) throw new Error(`${c.repo} nicht gefunden - Name prüfen, und ob der Token dieses Repository sehen darf`);
+  if (!res.ok) throw new Error('GitHub ' + res.status + ': ' + (await res.text()).slice(0, 120));
+  return res.json();
+}
+function rpB64(str) { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+async function rpPut(path, text, msg) {
+  const cur = await rpFetch('/contents/' + path);
+  return rpFetch('/contents/' + path, { method: 'PUT', must: true, body: Object.assign({ message: msg, content: rpB64(text) }, cur && cur.sha ? { sha: cur.sha } : {}) });
+}
+async function rpCheckPrivate() {
+  const c = rpCfg(); if (rp.privOk === c.repo) return;
+  const j = await rpFetch('', { must: true });
+  if (!j || j.private !== true) throw new Error(`${c.repo} ist ÖFFENTLICH - Hochladen angehalten, damit dort nichts von dir landet. Auf GitHub auf „Private" stellen.`);
+  rp.privOk = c.repo;
+}
+function rpSessionName(rec) { const d = new Date(rec.start); const p = n => String(n).padStart(2, '0'); return `sitzungen/${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}_${rec.id}.md`; }
+function rpSessionText(rec) {
+  const fmt = t => new Date(t).toLocaleString('de-DE');
+  const its = wb.data.items.filter(x => (x.sessions || []).includes(rec.id));
+  return [`# Sitzung ${fmt(rec.start)} bis ${fmt(rec.end || rec.start)}`, `App ${rec.version} · ${rec.msgs || 0} Meldungen · Figuren: ${(rec.cast || []).join(', ') || '-'}`, '',
+    rec.errs && rec.errs.length ? '## Programmfehler\n' + rec.errs.map(e => `- ${new Date(e.t).toLocaleTimeString('de-DE')} ${e.m}`).join('\n') + '\n' : '',
+    its.length ? '## Milas Einschätzung zu dieser Sitzung\n' + its.map(x => `- ${x.id} · ${x.sev} · ${x.title}${x.cause ? ' - Ursache: ' + x.cause : ''}${x.fix ? ' - Vorschlag: ' + x.fix : ''}`).join('\n') + '\n' : '',
+    rec.ideas && rec.ideas.length ? '## Milas Ideen\n' + rec.ideas.map(g => '- ' + g).join('\n') + '\n' : '',
+    rec.good && rec.good.length ? '## Lief gut (Mila)\n' + rec.good.map(g => '- ' + g).join('\n') + '\n' : '',
+    '## Protokoll (vollständig)', '```', rec.protocol || '', '```', ''].filter(s => s !== '').join('\n');
+}
+// erledigt.json von Claude: [{ "v": "4.88", "ids": ["W-12"], "text": "kurz, was behoben ist" }]
+async function rpPullDone() {
+  const j = await rpFetch('/contents/erledigt.json'); if (!j || !j.content) return 0;
+  let list = []; try { const bin = atob(j.content.replace(/\s/g, '')); list = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)))); } catch (e) { quietErr(e); return 0; }
+  const seen = JSON.parse(localStorage.getItem('companion_claudeDoneSeen') || '[]'); let n = 0;
+  (Array.isArray(list) ? list : []).forEach(e => {
+    const key = (e.v || '') + ':' + (e.ids || []).join(',');
+    (e.ids || []).forEach(id => { const it = wb.data.items.find(x => x.id === id); if (it && it.status === 'offen') { it.status = 'erledigt'; it.fixedIn = e.v; n++; } });
+    if (!seen.includes(key)) { seen.push(key); try { logEvent('msg', { role: 'system', text: `✅ Claude meldet behoben (${e.v || '?'}): ${String(e.text || (e.ids || []).join(', ')).slice(0, 300)}` }); } catch (er) { quietErr(er); } if (e.text) showToast('✅ Claude: ' + String(e.text).slice(0, 90)); }
+  });
+  safeSet('companion_claudeDoneSeen', JSON.stringify(seen.slice(-200))); if (n) wbSave();
+  return n;
+}
+async function rpUpload(manual) {
+  if (rp.busy) return null; if (!rpOn() && !manual) return null;   // ohne Protokolleintrag, sonst gälte die Sitzung gleich wieder als geändert
+  const c = rpCfg(); if (!c.token || !/\//.test(c.repo)) { rpSetStatus('Erst Repository und Abgleich-Token eintragen', true); return null; }
+  rp.busy = true; let n = 0;
+  try {
+    rpSetStatus('lädt hoch …');
+    await rpCheckPrivate();
+    await wbSaveNow(true);
+    const busyNow = (typeof inSession === 'function' && inSession());
+    const all = await wbAllSessions();
+    for (const rec of all) {
+      if (!rec.protocol || (rec.uploadedLen === rec.protocol.length && rec.uploadedAna === (rec.analyzedAt || 0))) continue;
+      if (!manual && busyNow && rec.id === sessionStart) continue;   // laufende Sitzung erst danach
+      await rpPut(rpSessionName(rec), rpSessionText(rec), `Sitzung ${new Date(rec.start).toLocaleString('de-DE')} (App ${rec.version})`);
+      rec.uploadedLen = rec.protocol.length; rec.uploadedAna = rec.analyzedAt || 0; await wbPutSession(rec); n++;
+    }
+    const notes = (() => { try { return JSON.parse(localStorage.getItem('companion_claudeNotes') || '[]'); } catch (e) { return []; } })();
+    const state = await wbReport({ none: true });
+    await rpPut('werkstattbuch.md', state + (notes.length ? '\n## Alle „Für Claude speichern“-Stellen\n' + notes.map(x => `- ${new Date(x.at).toLocaleString('de-DE')} (${x.how || ''}, App ${x.ver || '?'}): ${x.priv ? '(private Runde)' : (x.why || '(kein Grund gesagt)') + (x.ctx ? ' · lief gerade: ' + x.ctx : '')}`).join('\n') + '\n' : ''), `Werkstattbuch (App ${APP_VERSION})`);
+    const done = await rpPullDone();
+    safeSet('companion_syncReportLast', String(Date.now()));
+    rpSetStatus(`✓ ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}: ${n} Sitzung(en) hochgeladen${done ? `, ${done} Punkt(e) von Claude als erledigt abgehakt` : ''}`);
+  } catch (e) { rpSetStatus('✗ ' + e.message, true); if (manual) showToast(e.message, true); quietErr(e); }
+  finally { rp.busy = false; try { wbRender(); } catch (e) { quietErr(e); } }
+  return n;
+}
+function rpSettingsInit() {
+  const g = id => document.getElementById(id); if (!g('reportRepo')) return;
+  g('reportRepo').value = localStorage.getItem('companion_syncReportRepo') || ''; g('reportRepo').placeholder = rpCfg().repo || 'dein-name/notizen-berichte';
+  g('reportOnBox').checked = localStorage.getItem('companion_syncReportOn') === '1';
+  g('reportRepo').onchange = () => { safeSet('companion_syncReportRepo', g('reportRepo').value.trim()); rp.privOk = ''; };
+  g('reportOnBox').onchange = () => { safeSet('companion_syncReportOn', g('reportOnBox').checked ? '1' : '0'); if (g('reportOnBox').checked) rpUpload(true); };
+  g('reportNowBtn').onclick = () => rpUpload(true);
+  if (rp.status) rpSetStatus(rp.status);
+}
+try { rpSettingsInit(); } catch (e) { quietErr(e); }
+// Nach dem Auswerten (also mit Milas Einschätzung) und beim Start hochladen
+{ const oA = wbAnalyzePending; wbAnalyzePending = async function () { const r = await oA.apply(this, arguments); if (rpOn()) setTimeout(() => rpUpload(false), 1500); return r; }; }
+setTimeout(() => { if (rpOn()) rpUpload(false); }, 45000);
 
 // ---------- Ansicht ----------
 function wbView() {
