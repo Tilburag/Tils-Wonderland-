@@ -83,7 +83,7 @@ const PRECOG = {
   sanfter: { sample: 'Langsamer, bitte.', label: 'Langsamer',
     re: /^((etwas|ein bisschen|bitte|noch) )?(langsamer|sanfter|ruhiger|gemächlicher)( bitte| machen| werden)?$|^nicht so (schnell|hart|fest)( bitte)?$|^mach (mal )?langsam(er)?( bitte)?$/ },
 };
-const precog = { key: '', items: {}, hits: 0, offers: 0 };
+const precog = { key: '', items: {}, hits: 0, offers: 0, mode: '' };
 function precogOn() { return localStorage.getItem('companion_precog') !== 'false'; }
 function precogNorm(t) { return String(t || '').toLowerCase().replace(/<<[^>]*>>/g, ' ').replace(/[.!?,;:„"“”»«…()\-]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function precogIntent(t) {
@@ -105,7 +105,9 @@ function precogStart() {
   const key = precogKey(); precog.key = key;
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const me = userCharacter();
-  Object.entries(PRECOG).forEach(([k, P], i) => {
+  const plan = precogPlan();
+  if (!plan.length) return;
+  Object.entries(PRECOG).filter(([k]) => plan.includes(k)).forEach(([k, P], i) => {
     const user = { role: 'user', content: me ? `${me.name}: ${P.sample}` : P.sample };
     const it = { k, at: Date.now(), ms: 0, text: '' };
     it.p = (async () => {
@@ -118,8 +120,8 @@ function precogStart() {
       const t0 = Date.now();
       const n = bestOfCount(false);
       const txt = n > 1
-        ? await bestOfReply(provider, prompt, [...history, user], replyTokenBudget(), n, `Vorausgedacht „${P.label}“`)
-        : String(await callProvider(provider, prompt, [...history, user], creativeTemperature(), replyTokenBudget(), { persona: true, task: 'chat' }) || '').trim();
+        ? await bestOfReply(provider, prompt, [...history, user], replyTokenBudget(), n, `Vorausgedacht „${P.label}“`, 'vorausdenken')
+        : String(await callProvider(provider, prompt, [...history, user], creativeTemperature(), replyTokenBudget(), { persona: true, task: 'chat', spend: 'vorausdenken' }) || '').trim();
       if (precog.key !== key || !txt || isGarbled(txt) || isVerbatimRepeat(txt)) return null;
       it.ms = Date.now() - t0; it.text = txt;
       return txt;
@@ -127,11 +129,37 @@ function precogStart() {
     precog.items[k] = it;
   });
 }
+// ---------- 4.80: Sparbremse ----------
+// Jede vorbereitete Runde kostet Anfragen. Die letzten 30 Runden werden gemerkt: was vorbereitet war und
+// was du dann tatsächlich gesagt hast. Ab 15 Runden wird nur noch vorbereitet, was bei dir auch vorkommt.
+// Kommt gar nichts davon vor, gibt es nur jede dritte Runde eine einzelne Probe („Zustimmung“) - falls
+// sich das ändert, schaltet es von selbst wieder hoch.
+const PRECOG_WIN_KEY = 'companion_precogWin';
+function precogWin() { try { const a = JSON.parse(localStorage.getItem(PRECOG_WIN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function precogNote(prepared, hit) {
+  const w = precogWin(); w.push({ p: prepared, h: hit || '' });
+  safeSet(PRECOG_WIN_KEY, JSON.stringify(w.slice(-30)));
+}
+function precogPlan() {
+  const w = precogWin(), all = Object.keys(PRECOG);
+  if (w.length < 15) return all;
+  const used = all.filter(k => w.some(r => r.h === k));
+  let plan = used.length ? used : (w.length % 3 === 0 ? ['weiter'] : []);
+  const rate = w.filter(r => r.h).length / w.length;
+  const mode = plan.length === all.length ? 'voll' : plan.length ? plan.join('+') : 'Pause';
+  if (precog.mode !== mode) {
+    if (precog.mode) logEvent('msg', { role: 'system', text: `⚡ Vorausdenken ${mode === 'voll' ? 'wieder voll' : 'spart: ' + (plan.length ? 'nur noch ' + plan.map(k => PRECOG[k].label).join(', ') : 'diese Runde nichts (nur jede dritte eine Probe)')} - Trefferquote der letzten ${w.length} Runden ${Math.round(rate * 100)} %.` });
+    precog.mode = mode;
+  }
+  return plan;
+}
 // Prüft sofort (vor dem ersten await), ob die Reaktion passt - später ändert askEnsemble den Verlauf.
 async function precogTake(userText) {
   const k = precogIntent(userText);
   const it = k && precog.items[k];
   const valid = it && precog.key && precog.key === precogKey();
+  // für die Sparbremse: Runde mit Vorbereitung? Was kam?
+  try { const prep = Object.keys(precog.items); if (prep.length && precog.key === precogKey()) precogNote(prep, valid ? k : ''); } catch (e) { quietErr(e); }
   if (!valid) { precogClear(); return null; }
   precog.offers++;
   // läuft die Vorbereitung noch, wird auf sie gewartet - sie hat früher angefangen als eine neue Anfrage
@@ -152,7 +180,7 @@ function writesForUser(text) {
   const names = ['Til', 'Ich'].concat(me ? [me.name, me.name.split(' ')[0]] : []).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return new RegExp(`^\\s*\\**(${names.join('|')})\\**\\s*:`, 'mi').test(String(text || ''));
 }
-async function judgeReplies(cands, messages) {
+async function judgeReplies(cands, messages, spend) {
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const L = 'ABCDE';
   const cast = aiCast().map(c => { let g = ''; try { const v = figureVersionByName(c.name); g = v ? figureGist(v) : ''; } catch (e) { quietErr(e); } return `- ${c.name}${g ? ': ' + String(g).slice(0, 220) : ''}`; }).join('\n');
@@ -166,16 +194,17 @@ async function judgeReplies(cands, messages) {
 6. Natürliches, lebendiges Deutsch.
 Bewertet wird nur, wie gut die Antwort gemacht ist - nicht, ob dir der Inhalt gefällt. Antworte NUR mit JSON: {"beste": "A", "grund": "ein kurzer Satz"}`;
   const user = `FIGUREN:\n${cast}\n\nBISHERIGER VERLAUF (zuletzt unten):\n${hist}\n\nMÖGLICHE NÄCHSTE ANTWORTEN:\n${cands.map((c, i) => `=== ${L[i]} ===\n${c.replace(/<<[^>]*>>/g, '')}`).join('\n\n')}`;
-  const raw = await callProvider(provider, sys, [{ role: 'user', content: user }], 0.2, Math.max(400, taskBudget('draft', 400)), { task: 'draft' });
+  const raw = await callProvider(provider, sys, [{ role: 'user', content: user }], 0.2, Math.max(400, taskBudget('draft', 400)), { task: 'draft', spend: spend || 'fassungen' });
   const j = parseJsonLoose(raw) || {};
   const i = L.indexOf(String(j.beste || j.best || '').trim().toUpperCase().charAt(0));
   return { i: i >= 0 && i < cands.length ? i : 0, why: String(j.grund || j.reason || '').slice(0, 160) };
 }
 // Erzeugt n Fassungen gleichzeitig (leicht unterschiedliche Temperatur), siebt Unbrauchbares aus und lässt die Prüf-KI wählen.
-async function bestOfReply(provider, prompt, messages, maxTokens, n, label) {
+async function bestOfReply(provider, prompt, messages, maxTokens, n, label, spend) {
   const base = creativeTemperature();
   const temps = [base, Math.min(1.25, base + 0.15), Math.max(0.4, base - 0.15)].slice(0, n);
-  const outs = await Promise.all(temps.map(t => callProvider(provider, prompt, messages, t, maxTokens, { persona: true, task: 'chat' }).then(x => String(x || '').trim()).catch(() => '')));
+  // Kosten: die erste Fassung zählt als normale Antwort, die weiteren und die Prüfung als „Zusatzfassungen“
+  const outs = await Promise.all(temps.map((t, i) => callProvider(provider, prompt, messages, t, maxTokens, { persona: true, task: 'chat', spend: spend || (i ? 'fassungen' : '') }).then(x => String(x || '').trim()).catch(() => '')));
   const ok = outs.filter(x => x && !isGarbled(x) && !isVerbatimRepeat(x) && !writesForUser(x));
   const cands = ok.length ? ok : outs.filter(Boolean);
   bestOfStats.runs++;
@@ -184,7 +213,7 @@ async function bestOfReply(provider, prompt, messages, maxTokens, n, label) {
     return cands[0] || '';
   }
   let pick = { i: 0, why: '' };
-  try { pick = await judgeReplies(cands, messages); bestOfStats.judged++; } catch (e) { logEvent('msg', { role: 'system', text: `✨ ${label}: Prüfung fehlgeschlagen (${e.message}) - erste Fassung genommen.` }); }
+  try { pick = await judgeReplies(cands, messages, spend); bestOfStats.judged++; } catch (e) { logEvent('msg', { role: 'system', text: `✨ ${label}: Prüfung fehlgeschlagen (${e.message}) - erste Fassung genommen.` }); }
   bestOfStats.picks[pick.i] = (bestOfStats.picks[pick.i] || 0) + 1;
   logEvent('msg', { role: 'system', text: `✨ ${label}: Fassung ${'ABCDE'[pick.i]} von ${cands.length} gewählt${pick.why ? ' - ' + pick.why : ''}.` });
   return cands[pick.i];
@@ -670,8 +699,11 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
   const isVenice = /api\.venice\.ai/.test(endpoint);
   for (let i = 0; i < 4 && isVenice && veniceSwapped[model]; i++) model = veniceSwapped[model];
   const t0 = Date.now();
+  // 4.80: Etikett für die Kostenaufstellung (geht nicht an den Server, nur an den Zähler in fetch)
+  const { __spend, ...extraSend } = extraBody || {};
+  extraBody = extraSend;
   let res = await fetchWithRetry(endpoint, {
-    timeoutMs,
+    timeoutMs, spendTag: __spend || taskName || 'chat',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -693,7 +725,7 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     if (next && [400, 404, 410, 422].includes(res.status) && /model|not found|unknown|does not exist|retired|deprecat|invalid/i.test(errText)) {
       veniceSwapped[model] = next;
       logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ab jetzt ${next}.` });
-      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
+      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, Object.assign({ __spend }, extraBody), messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
     }
     throw new Error(`${res.status}: ${errText}`);
   }
@@ -885,7 +917,7 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     const thinks = taskThinks((opts && opts.task) || 'chat');
     const veniceParams = { disable_thinking: !thinks, strip_thinking_response: true };
     if (els.veniceOwnPromptOnly.checked) veniceParams.include_venice_system_prompt = false;
-    const veniceExtra = { venice_parameters: veniceParams };
+    const veniceExtra = { venice_parameters: veniceParams, __spend: (opts && opts.spend) || '' };
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
       'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat', (opts && opts.onDelta) || null);
   }

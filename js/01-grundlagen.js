@@ -1550,8 +1550,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.79';
+const APP_VERSION = '4.80';
 const CHANGELOG = [
+  { v: '4.80', date: '2026-12-07', items: [
+    '💶 Kosten je Abend: Unter Ich → Verbrauch steht jetzt, was der letzte Abend gekostet hat - aufgeteilt nach Gespräch, Vorausdenken, Zusatzfassungen, Bewegung und Bildern, dazu die Zeichen für die Stimmen. Frühere Abende lassen sich aufklappen. Ein Abend endet nach 2 Stunden Pause.',
+    '⚡ Sparbremse fürs Vorausdenken: Die App merkt sich, wie oft eine vorbereitete Antwort wirklich gebraucht wurde (letzte 30 Runden). Ab 15 Runden bereitet sie nur noch vor, was du tatsächlich sagst - kommt nichts davon vor, gibt es nur noch jede dritte Runde eine einzelne Probe. Ändert sich das, schaltet es von selbst wieder hoch. Im Protokoll steht, wenn es umschaltet.',
+  ] },
   { v: '4.79', date: '2026-12-07', items: [
     '🔎 Leise Fehler werden sichtbar: An über 1.000 Stellen fängt die App Fehler ab, damit nichts abstürzt - bisher verschwanden sie dabei spurlos. Jetzt merkt sie sich jede Stelle einmal (mit Anzahl und Version). Zu sehen im Werkstattbuch unter „Leise Fehler“, und sie gehen mit dem „Bericht für Claude“ mit - nur Fehlermeldung und Ort im Programm, nie Gesprächstext.',
     'Harmlose Fälle (z. B. abgebrochenes Abspielen) werden gar nicht erst gemerkt. Die Liste bleibt auf dem Gerät und wird nicht abgeglichen.',

@@ -52,7 +52,7 @@ function fakeVenice(route) {
   const content = fake.reply ? fake.reply(body)
     : /^Du bist Lektorin/.test(sys) ? JSON.stringify({ beste: fake.judge || 'B', grund: 'Prüfung' })
     : `${fake.name}: Schön, dass du da bist. Du sagst „${lastUser.slice(0, 40)}“ - erzähl mir mehr. (t=${body.temperature})`;
-  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }) });
+  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }], usage: { prompt_tokens: 1000, completion_tokens: 200 } }) });
 }
 
 // ---------- Hilfen ----------
@@ -378,6 +378,11 @@ test('Antwortqualität „Beste“: drei Fassungen, Prüf-KI wählt, gewählte F
     const tB = chats.map(b => b.temperature).sort((a, b) => a - b)[2];   // B = höchste Temperatur
     const shown = await page.$eval('.msg-row .msg.char', e => e.textContent);
     expect(shown.includes(`t=${tB}`), `nicht Fassung B angezeigt: ${shown} (B hatte t=${tB})`);
+    // 4.80: Kosten nach Zweck - 1 Fassung zählt als Gespräch, 2 weitere + Prüfung als Zusatzfassungen
+    await sleep(400);
+    const ev = await page.evaluate(() => spEvenings().slice(-1)[0]);
+    expect(ev && ev.n.chat === 1 && ev.n.fassungen === 3, 'Kosten nicht nach Zweck verbucht: ' + JSON.stringify(ev && ev.n));
+    expect(calls.every(b => !('__spend' in b) && !('spendTag' in b)), 'internes Kosten-Etikett wurde an Venice geschickt');
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
@@ -562,6 +567,30 @@ test('Leise Fehler: abgefangene Fehler werden mit Ort gemerkt, harmlose nicht, B
     await page.evaluate(() => wbOpen()); await sleep(600);
     const ui = await page.evaluate(() => (document.getElementById('wbBody') || {}).textContent || '');
     expect(/Leise Fehler \(1\)/.test(ui), 'Werkstattbuch zeigt den Abschnitt „Leise Fehler“ nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Sparbremse: Vorausdenken bereitet nur vor, was vorkommt; ohne Treffer nur jede dritte Runde eine Probe', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(() => {
+      const set = w => localStorage.setItem('companion_precogWin', JSON.stringify(w));
+      const rounds = (n, hitAt, k) => Array.from({ length: n }, (_, i) => ({ p: ['weiter', 'davor', 'sanfter'], h: hitAt.includes(i) ? k : '' }));
+      set(rounds(10, [], '')); const early = precogPlan();
+      set(rounds(20, [3, 9], 'davor')); const some = precogPlan();
+      set(rounds(20, [], '')); const none20 = precogPlan();
+      set(rounds(21, [], '')); const none21 = precogPlan();
+      // Runde wird gemerkt, wenn vorbereitet war
+      localStorage.removeItem('companion_precogWin');
+      precog.items = { weiter: { p: Promise.resolve(null) } }; precog.key = precogKey();
+      precogTake('Erzähl mir was ganz anderes');
+      return { early, some, none20, none21, win: precogWin() };
+    });
+    expect(r.early.length === 3, 'unter 15 Runden sollte alles vorbereitet werden: ' + r.early);
+    expect(JSON.stringify(r.some) === '["davor"]', 'nur „davor“ erwartet: ' + r.some);
+    expect(r.none20.length === 0 && JSON.stringify(r.none21) === '["weiter"]', `ohne Treffer: ${r.none20} / ${r.none21}`);
+    expect(r.win.length === 1 && r.win[0].h === '', 'Runde ohne Treffer nicht gemerkt: ' + JSON.stringify(r.win));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

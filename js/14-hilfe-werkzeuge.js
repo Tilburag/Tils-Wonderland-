@@ -612,6 +612,7 @@ async function wbReport(opts) {
   try { const L = dlLogList().slice(-8); if (L.length) lines.push('Auf die Minute: ' + L.map(x => `${x.min} Min ${x.diffSec > 0 ? '+' : ''}${x.diffSec}s (${x.edgesDone}/${x.edgesPlan} Kanten${x.finalTookMs ? ', Finale ' + Math.round(x.finalTookMs / 1000) + 's' : ''})`).join(' · ')); } catch (e) { quietErr(e); }
   try { const r = recentGames(); if (r.length) lines.push('Zuletzt gespielt: ' + r.join(', ')); } catch (e) { quietErr(e); }
   lines.push('Sitzungen: ' + all.slice(0, 12).map(s => `${fmt(s.start)} ${Math.round((s.end - s.start) / 60000)} Min, ${s.msgs || 0} Meldungen${s.errs && s.errs.length ? ', ' + s.errs.length + ' Fehler' : ''}`).join(' · '));
+  try { const ev = spEvenings().slice(-3).reverse(); if (ev.length) lines.push('Kosten je Abend: ' + ev.map(e => new Date(e.start).toLocaleDateString('de-DE') + ' ' + spEveningLine(e)).join(' | ')); const pw = precogWin(); if (pw.length) lines.push(`Vorausdenken: ${pw.filter(r => r.h).length} Treffer in ${pw.length} Runden`); } catch (e) { quietErr(e); }
   lines.push('Speicher: ' + storageDiag);
   lines.push('');
   // 4.79: leise abgefangene Fehler (Ort im Programm, Anzahl - kein Gesprächstext)
@@ -834,6 +835,33 @@ function spSave() { const D = spGet(); const keys = Object.keys(D.days).sort(); 
 function spDay(d) { const k = new Date(d || Date.now()); return k.getFullYear() + '-' + String(k.getMonth() + 1).padStart(2, '0') + '-' + String(k.getDate()).padStart(2, '0'); }
 function spToday() { const D = spGet(); const k = spDay(); return D.days[k] || (D.days[k] = { usd: 0, text: { n: 0, inT: 0, outT: 0, usd: 0 }, img: { n: 0, usd: 0 }, edit: { n: 0, usd: 0 }, video: { n: 0 }, el: { n: 0, chars: 0 }, sfx: { n: 0 } }); }
 function spAddUsd(bucket, usd) { const T = spToday(); T[bucket].usd = (T[bucket].usd || 0) + usd; T.usd += usd; }
+// ---------- 4.80: Kosten je Abend ----------
+// Ein „Abend“ ist alles, was ohne Pause von mehr als 2 Stunden zusammenhängt. Text wird nach Zweck
+// aufgeteilt: Gespräch, Vorausdenken, Zusatzfassungen (mehrere Fassungen + Prüfung), Bewegung, Sonstiges.
+const SP_EVE_KEY = 'companion_spendEvenings';
+const SP_TAG_LABEL = { chat: 'Gespräch', vorausdenken: 'Vorausdenken', fassungen: 'Zusatzfassungen', motion: 'Bewegung', draft: 'Entwürfe & Gedächtnis', img: 'Bilder', edit: 'Bildbearbeitung' };
+function spEvenings() { try { const a = JSON.parse(localStorage.getItem(SP_EVE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function spEvening() {
+  const all = spEvenings(), now = Date.now();
+  let e = all[all.length - 1];
+  if (!e || now - e.end > 2 * 3600000) { e = { start: now, end: now, usd: 0, tags: {}, n: {}, chars: 0 }; all.push(e); }
+  return { all, e };
+}
+function spEveAdd(tag, usd, chars) {
+  try {
+    const { all, e } = spEvening();
+    e.end = Date.now();
+    if (tag) { e.tags[tag] = (e.tags[tag] || 0) + (usd || 0); e.n[tag] = (e.n[tag] || 0) + 1; e.usd += usd || 0; }
+    if (chars) e.chars += chars;
+    safeSet(SP_EVE_KEY, JSON.stringify(all.slice(-20)));
+  } catch (e) { quietErr(e); }
+}
+function spTagOf(tag) { const t = String(tag || 'chat'); return SP_TAG_LABEL[t] ? t : /motion|beweg/i.test(t) ? 'motion' : t === 'chat' ? 'chat' : 'draft'; }
+function spEveningLine(e) {
+  if (!e) return '';
+  const parts = Object.entries(e.tags).filter(([, v]) => v >= 0.0005).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SP_TAG_LABEL[k] || k} ${spUsd(v)}`);
+  return `${spUsd(e.usd)}${parts.length ? ' (' + parts.join(' · ') + ')' : ''}${e.chars ? ` · ${e.chars.toLocaleString('de-DE')} Zeichen Stimme` : ''}`;
+}
 {
   const origFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
@@ -849,16 +877,17 @@ function spAddUsd(bucket, usd) { const T = spToday(); T[bucket].usd = (T[bucket]
           const usd = (u.prompt_tokens || 0) * pr[0] / 1e6 + (u.completion_tokens || 0) * pr[1] / 1e6;
           const T = spToday(); T.text.n++; T.text.inT += u.prompt_tokens || 0; T.text.outT += u.completion_tokens || 0;
           spAddUsd('text', usd); spSave();
+          spEveAdd(spTagOf(init && init.spendTag), usd);
         }).catch(quietErr);
       } else if (/api\.venice\.ai\/api\/v1\/image\/(generate|edit|multi)/.test(url)) {
         const kind = url.match(/image\/(generate|edit|multi)/)[1];
         const T = spToday(); const b = kind === 'generate' ? 'img' : 'edit';
-        T[b].n++; spAddUsd(b, SP_IMG[kind]); spSave();
+        T[b].n++; spAddUsd(b, SP_IMG[kind]); spSave(); spEveAdd(b, SP_IMG[kind]);
       } else if (url.startsWith('https://api.venice.ai/api/v1/video/') && /queue|generate/.test(url)) {
         spToday().video.n++; spSave();
       } else if (url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/')) {
         let chars = 0; try { chars = String(JSON.parse(init && init.body || '{}').text || '').length; } catch (e) { quietErr(e); }
-        const T = spToday(); T.el.n++; T.el.chars += chars; spSave();
+        const T = spToday(); T.el.n++; T.el.chars += chars; spSave(); spEveAdd('', 0, chars);
       } else if (/api\.elevenlabs\.io\/v1\/(sound-generation|music)/.test(url)) {
         spToday().sfx.n++; spSave();
       }
@@ -940,6 +969,14 @@ function spCardHtml() {
     ${row('ElevenLabs', el)}
     ${elPct != null ? `<div style="height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin:4px 0 6px;"><div style="height:100%; width:${elPct}%; background:${elPct > 90 ? '#e0526b' : 'var(--accent, #d0516a)'};"></div></div>` : ''}
     ${low.length ? `<div style="font-size:13px; color:#e0526b; margin:4px 0;">⚠ ${esc(low.join(' · '))}</div>` : ''}
+    ${(() => {
+      const ev = spEvenings().slice(-6).reverse(); if (!ev.length) return '';
+      const when = e => new Date(e.start).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const pw = precogWin(), hit = pw.filter(r => r.h).length;
+      return `<div style="font-size:13.5px; margin:8px 0 2px;"><span style="color:var(--text-dim);">Letzter Abend (${esc(when(ev[0]))}):</span> ${esc(spEveningLine(ev[0]))}</div>
+        ${pw.length ? `<div class="hint" style="margin:2px 0;">⚡ Vorausdenken traf in ${hit} von ${pw.length} Runden${pw.length >= 15 ? ` - es bereitet ${precogPlan().length === Object.keys(PRECOG).length ? 'weiter alles' : 'nur noch vor, was du nutzt'} vor` : ''}.</div>` : ''}
+        ${ev.length > 1 ? `<details style="margin-top:4px;"><summary style="font-size:12.5px; color:var(--text-dim); cursor:pointer;">Frühere Abende</summary>${ev.slice(1).map(e => `<div style="font-size:12.5px; padding:3px 0;"><span style="color:var(--text-dim);">${esc(when(e))}:</span> ${esc(spEveningLine(e))}</div>`).join('')}</details>` : ''}`;
+    })()}
     <details style="margin-top:6px;"><summary style="font-size:12.5px; color:var(--text-dim); cursor:pointer;">Aufschlüsselung (7 Tage)</summary>
       ${row(`Antworten (${w.text})`, spUsd(w.textUsd))}
       ${row(`Bilder neu (${w.img})`, spUsd(w.imgUsd))}
