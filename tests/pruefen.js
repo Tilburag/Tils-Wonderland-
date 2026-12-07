@@ -645,6 +645,23 @@ test('Sparbremse: Vorausdenken bereitet nur vor, was vorkommt; ohne Treffer nur 
   } finally { await ctx.close(); }
 });
 
+test('Stimmkosten: Zeichen je Modell, v4 Turbo zählt halb, Vergleich in der Verbrauchskarte', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { store: { companion_spendEvenings: '[]' } });
+  try {
+    await page.route('https://api.elevenlabs.io/**', r => r.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.alloc(16) }));
+    const r = await page.evaluate(async () => {
+      const say = (model, n) => fetch('https://api.elevenlabs.io/v1/text-to-speech/test', { method: 'POST', body: JSON.stringify({ text: 'x'.repeat(n), model_id: model }) });
+      await say('eleven_v4', 1000); await say('eleven_v4_turbo', 1000); await say('eleven_multilingual_v2', 200);
+      const e = spEvenings().slice(-1)[0], c = elCompare(spSum(1).models);
+      return { chars: e.chars, credits: e.credits, models: e.models, c, html: spCardHtml() };
+    });
+    expect(r.chars === 2200 && Math.round(r.credits) === 1700, 'Credits falsch: ' + JSON.stringify(r.models) + ' ' + r.credits);
+    expect(r.c.full === 2200 && r.c.turbo === 1100 && r.c.real === 1700, 'Vergleich falsch: ' + JSON.stringify(r.c));
+    expect(/alles mit v4 Turbo/.test(r.html) && /v4 Turbo \(0,5 Credit/.test(r.html), 'Vergleich fehlt in der Karte');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];

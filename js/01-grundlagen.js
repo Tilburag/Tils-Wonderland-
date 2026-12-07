@@ -1554,8 +1554,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.81';
+const APP_VERSION = '4.82';
 const CHANGELOG = [
+  { v: '4.82', date: '2026-12-07', items: [
+    '🎙️ Stimmkosten nach Modell: Die App zählt jetzt, wie viele Zeichen mit welchem ElevenLabs-Modell gesprochen wurden, und rechnet die Credits richtig: v4, v3 und Multilingual v2 kosten 1 Credit je Zeichen, v4 Turbo und v3 Conversational nur 0,5.',
+    'Unter Ich → Verbrauch steht der Vergleich für die letzten 30 Tage: was es wirklich gekostet hat, was es mit „alles v4" und mit „alles v4 Turbo" gekostet hätte. Auch der Abend und der Bericht für Claude nennen die Credits.',
+  ] },
   { v: '4.81', date: '2026-12-07', items: [
     '🎧 Hörspiel fängt von selbst an: Nach dem Start blieb es bisher still, bis du etwas gesagt hast. Jetzt beginnen die Figuren nach dem Planen der Folge sofort zu erzählen.',
     '🛠️ Fehler behoben: War „Sie entscheidet" eingeschaltet, brach seit der Aufteilung (4.78) ein Programmteil beim Start ab - danach fehlten Stummschalten und Hinweise. Behoben.',

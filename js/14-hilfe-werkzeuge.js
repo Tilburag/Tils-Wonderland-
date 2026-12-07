@@ -613,6 +613,7 @@ async function wbReport(opts) {
   try { const r = recentGames(); if (r.length) lines.push('Zuletzt gespielt: ' + r.join(', ')); } catch (e) { quietErr(e); }
   lines.push('Sitzungen: ' + all.slice(0, 12).map(s => `${fmt(s.start)} ${Math.round((s.end - s.start) / 60000)} Min, ${s.msgs || 0} Meldungen${s.errs && s.errs.length ? ', ' + s.errs.length + ' Fehler' : ''}`).join(' · '));
   try { const ev = spEvenings().slice(-3).reverse(); if (ev.length) lines.push('Kosten je Abend: ' + ev.map(e => new Date(e.start).toLocaleDateString('de-DE') + ' ' + spEveningLine(e)).join(' | ')); const pw = precogWin(); if (pw.length) lines.push(`Vorausdenken: ${pw.filter(r => r.h).length} Treffer in ${pw.length} Runden`); } catch (e) { quietErr(e); }
+  try { const e0 = spEvenings().slice(-1)[0]; if (e0 && e0.models) lines.push('Stimmmodelle letzter Abend: ' + Object.entries(e0.models).map(([k, v]) => elModelLabel(k) + ' ' + v + ' Zeichen').join(', ') + ' ≈ ' + Math.round(e0.credits || 0) + ' Credits'); } catch (e) { quietErr(e); }
   lines.push('Speicher: ' + storageDiag);
   lines.push('');
   // 4.79: leise abgefangene Fehler (Ort im Programm, Anzahl - kein Gesprächstext)
@@ -847,20 +848,33 @@ function spEvening() {
   if (!e || now - e.end > 2 * 3600000) { e = { start: now, end: now, usd: 0, tags: {}, n: {}, chars: 0 }; all.push(e); }
   return { all, e };
 }
-function spEveAdd(tag, usd, chars) {
+function spEveAdd(tag, usd, chars, model) {
   try {
     const { all, e } = spEvening();
     e.end = Date.now();
     if (tag) { e.tags[tag] = (e.tags[tag] || 0) + (usd || 0); e.n[tag] = (e.n[tag] || 0) + 1; e.usd += usd || 0; }
-    if (chars) e.chars += chars;
+    if (chars) { e.chars += chars; if (model) elModelsAdd(e, model, chars); }
     safeSet(SP_EVE_KEY, JSON.stringify(all.slice(-20)));
   } catch (e) { quietErr(e); }
+}
+// 4.82: ElevenLabs rechnet je Stimmmodell verschieden ab. Laut Preisliste (Stand Okt. 2026, API):
+// v4, v3, Multilingual v2 = 1 Credit je Zeichen; v4 Turbo, v3 Conversational, Flash/Turbo = 0,5.
+// Gezählt wird, was die App wirklich schickt - die Credits sind daraus gerechnet (Schätzung).
+const EL_MODEL_LABEL = { eleven_v4: 'v4', eleven_v4_turbo: 'v4 Turbo', eleven_v3: 'v3', eleven_v3_conversational: 'v3 Conversational', eleven_multilingual_v2: 'Multilingual v2' };
+function elCreditRate(model) { return /turbo|flash|conversational/i.test(String(model || '')) ? 0.5 : 1; }
+function elModelLabel(m) { return EL_MODEL_LABEL[m] || String(m || 'unbekannt').replace(/^eleven_/, ''); }
+function elModelsAdd(obj, model, chars) { if (!obj.models) obj.models = {}; obj.models[model] = (obj.models[model] || 0) + chars; obj.credits = (obj.credits || 0) + chars * elCreditRate(model); }
+// Vergleich: was hätten dieselben Zeichen mit „alles v4“ bzw. „alles v4 Turbo“ gekostet?
+function elCompare(models) {
+  const chars = Object.values(models || {}).reduce((a, b) => a + b, 0);
+  const real = Object.entries(models || {}).reduce((a, [m, c]) => a + c * elCreditRate(m), 0);
+  return { chars, real: Math.round(real), full: chars, turbo: Math.round(chars * 0.5) };
 }
 function spTagOf(tag) { const t = String(tag || 'chat'); return SP_TAG_LABEL[t] ? t : /motion|beweg/i.test(t) ? 'motion' : t === 'chat' ? 'chat' : 'draft'; }
 function spEveningLine(e) {
   if (!e) return '';
   const parts = Object.entries(e.tags).filter(([, v]) => v >= 0.0005).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SP_TAG_LABEL[k] || k} ${spUsd(v)}`);
-  return `${spUsd(e.usd)}${parts.length ? ' (' + parts.join(' · ') + ')' : ''}${e.chars ? ` · ${e.chars.toLocaleString('de-DE')} Zeichen Stimme` : ''}`;
+  return `${spUsd(e.usd)}${parts.length ? ' (' + parts.join(' · ') + ')' : ''}${e.chars ? ` · ${e.chars.toLocaleString('de-DE')} Zeichen Stimme${e.credits ? ` (≈ ${Math.round(e.credits).toLocaleString('de-DE')} Credits)` : ''}` : ''}`;
 }
 {
   const origFetch = window.fetch.bind(window);
@@ -886,8 +900,8 @@ function spEveningLine(e) {
       } else if (url.startsWith('https://api.venice.ai/api/v1/video/') && /queue|generate/.test(url)) {
         spToday().video.n++; spSave();
       } else if (url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/')) {
-        let chars = 0; try { chars = String(JSON.parse(init && init.body || '{}').text || '').length; } catch (e) { quietErr(e); }
-        const T = spToday(); T.el.n++; T.el.chars += chars; spSave(); spEveAdd('', 0, chars);
+        let chars = 0, model = ''; try { const b = JSON.parse(init && init.body || '{}'); chars = String(b.text || '').length; model = String(b.model_id || ''); } catch (e) { quietErr(e); }
+        const T = spToday(); T.el.n++; T.el.chars += chars; if (model) elModelsAdd(T.el, model, chars); spSave(); spEveAdd('', 0, chars, model);
       } else if (/api\.elevenlabs\.io\/v1\/(sound-generation|music)/.test(url)) {
         spToday().sfx.n++; spSave();
       }
@@ -946,10 +960,10 @@ function elevenBalanceLine() {
 }
 function spUsd(v) { return (v < 0.1 ? (v * 100).toFixed(1).replace('.', ',') + ' ct' : '$' + v.toFixed(2).replace('.', ',')); }
 function spSum(days) {
-  const D = spGet(); const S = { usd: 0, text: 0, img: 0, edit: 0, el: 0, chars: 0, video: 0, sfx: 0, textUsd: 0, imgUsd: 0, editUsd: 0 };
+  const D = spGet(); const S = { usd: 0, text: 0, img: 0, edit: 0, el: 0, chars: 0, models: {}, video: 0, sfx: 0, textUsd: 0, imgUsd: 0, editUsd: 0 };
   for (let i = 0; i < days; i++) {
     const T = D.days[spDay(Date.now() - i * 86400000)]; if (!T) continue;
-    S.usd += T.usd; S.text += T.text.n; S.textUsd += T.text.usd || 0; S.img += T.img.n; S.imgUsd += T.img.usd || 0; S.edit += T.edit.n; S.editUsd += T.edit.usd || 0; S.el += T.el.n; S.chars += T.el.chars; S.video += T.video.n; S.sfx += T.sfx.n;
+    S.usd += T.usd; S.text += T.text.n; S.textUsd += T.text.usd || 0; S.img += T.img.n; S.imgUsd += T.img.usd || 0; S.edit += T.edit.n; S.editUsd += T.edit.usd || 0; S.el += T.el.n; S.chars += T.el.chars; Object.entries(T.el.models || {}).forEach(([k, v]) => { S.models[k] = (S.models[k] || 0) + v; }); S.video += T.video.n; S.sfx += T.sfx.n;
   }
   return S;
 }
@@ -977,12 +991,18 @@ function spCardHtml() {
         ${pw.length ? `<div class="hint" style="margin:2px 0;">⚡ Vorausdenken traf in ${hit} von ${pw.length} Runden${pw.length >= 15 ? ` - es bereitet ${precogPlan().length === Object.keys(PRECOG).length ? 'weiter alles' : 'nur noch vor, was du nutzt'} vor` : ''}.</div>` : ''}
         ${ev.length > 1 ? `<details style="margin-top:4px;"><summary style="font-size:12.5px; color:var(--text-dim); cursor:pointer;">Frühere Abende</summary>${ev.slice(1).map(e => `<div style="font-size:12.5px; padding:3px 0;"><span style="color:var(--text-dim);">${esc(when(e))}:</span> ${esc(spEveningLine(e))}</div>`).join('')}</details>` : ''}`;
     })()}
+    ${(() => {
+      const c = elCompare(m.models); if (!c.chars) return '';
+      const n = x => x.toLocaleString('de-DE');
+      return `<div class="hint" style="margin:6px 0 2px;">🎙️ Stimmen, 30 Tage: ${n(c.chars)} Zeichen ≈ <b>${n(c.real)} Credits</b>. Alles mit v4 wären es ${n(c.full)}, alles mit v4 Turbo ${n(c.turbo)} Credits${c.real > c.turbo ? ` - Turbo spart also etwa ${n(c.real - c.turbo)}` : ''}. Turbo klingt etwas weniger ausdrucksstark, antwortet aber schneller.</div>`;
+    })()}
     <details style="margin-top:6px;"><summary style="font-size:12.5px; color:var(--text-dim); cursor:pointer;">Aufschlüsselung (7 Tage)</summary>
       ${row(`Antworten (${w.text})`, spUsd(w.textUsd))}
       ${row(`Bilder neu (${w.img})`, spUsd(w.imgUsd))}
       ${row(`Bilder über Vorlage (${w.edit})`, spUsd(w.editUsd))}
       ${w.video ? row('Videos', w.video + ' (Preis je nach Modell)') : ''}
       ${row(`Stimmen ElevenLabs (${w.el})`, w.chars.toLocaleString('de-DE') + ' Zeichen')}
+      ${Object.keys(w.models).length ? Object.entries(w.models).sort((a, b) => b[1] - a[1]).map(([k, v]) => row(`&nbsp;&nbsp;davon ${esc(elModelLabel(k))} (${elCreditRate(k) === 1 ? '1' : '0,5'} Credit/Zeichen)`, v.toLocaleString('de-DE') + ' Zeichen')).join('') : ''}
       ${w.sfx ? row('Geräusche/Musik erzeugt', String(w.sfx)) : ''}
       <p class="hint" style="margin:6px 0 0;">Venice-Beträge sind aus Listenpreisen und den Token-Angaben gerechnet; der Guthabenstand kommt direkt von Venice${sp.at ? ' (Stand ' + new Date(sp.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}. ElevenLabs rechnet in Zeichen bzw. Credits deines Tarifs.</p>
     </details></div>`;
