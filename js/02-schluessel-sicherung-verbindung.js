@@ -1775,7 +1775,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   const moveLeft = () => Math.max(0, (state.motion.moveEndsAt || 0) - Date.now());   // wie lange die zuletzt geschickte Fahrt noch läuft
   const setPos = (p) => { state.motion.lastPos = clampPos(Math.round(p)); };          // Lage nach dem Generator (Umkehrpunkt) übernehmen
   const passMove = (pos, ms) => { try { return sendMove(pos, ms, 1); } catch (e) { return ms; } };   // 4.44: FapTap-Brücke - Fahrten 1:1 durchreichen
-  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
+  const tcodeVersion = () => state.tcodeVersion || '';   // 4.86: was die Firmware auf D1 gemeldet hat
+  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, tcodeVersion, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
 }
 
 try { const ef = document.getElementById('edgeFollow'); if (ef) ef.value = localStorage.getItem('companion_edgeFollow') || 'takt'; } catch (e) { quietErr(e); }

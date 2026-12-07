@@ -616,6 +616,14 @@ async function wbReport(opts) {
   try { const e0 = spEvenings().slice(-1)[0]; if (e0 && e0.models) lines.push('Stimmmodelle letzter Abend: ' + Object.entries(e0.models).map(([k, v]) => elModelLabel(k) + ' ' + v + ' Zeichen').join(', ') + ' ≈ ' + Math.round(e0.credits || 0) + ' Credits'); } catch (e) { quietErr(e); }
   lines.push('Speicher: ' + storageDiag);
   lines.push('');
+  // 4.86: was du mit „Für Claude speichern“ markiert hast - steht weit oben, weil es das Wichtigste ist
+  try {
+    const cn = claudeNotes().slice(-30);
+    lines.push(`## Für Claude gespeichert (${cn.length})`);
+    cn.forEach(n => lines.push(`- ${fmt(n.at)} (Sitzung ${formatOffset(n.t || 0)}, ${n.how}, v${n.ver}): ${n.why || '(ohne Grund)'} · ${n.ctx}`));
+    if (!cn.length) lines.push('(nichts markiert)');
+    lines.push('');
+  } catch (e) { quietErr(e); }
   // 4.79: leise abgefangene Fehler (Ort im Programm, Anzahl - kein Gesprächstext)
   try {
     const q = quietErrList();

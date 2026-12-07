@@ -731,6 +731,57 @@ test('Gerät: fragt beim Verbinden die TCode-Version ab; v0.3 schaltet weiche Be
   }
 });
 
+test('Für Claude speichern: nur der genaue Satz markiert, der Grund danach geht nicht an die Figuren, steht im Protokoll und Bericht', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_streamReply: 'false' } });
+  try {
+    await page.evaluate(() => { enterLive(); els.liveStartBtn.click(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    const calls0 = fakeLog.length;
+    const r = await page.evaluate(async () => {
+      const a = claudeNoteTake('ich will das für morgen speichern', 'Sprache');         // kein Befehl
+      const b = claudeNoteTake('Für Claude speichern', 'Sprache');                        // Markierung
+      const c = claudeNoteTake('das Tempo war plötzlich viel zu hoch', 'Sprache');       // Grund
+      const d = claudeNoteTake('und wie geht es dir', 'Sprache');                         // wieder normal
+      const e = claudeNoteTake('für Klod speichern, Akzent war weg', 'Sprache');          // Variante + Grund gleich dabei
+      els.textInput.value = 'Für Claude speichern'; sendTypedMessage();
+      const typedCleared = els.textInput.value === '';
+      document.getElementById('claudeNoteBtn').click();
+      const rep = await wbReport();
+      return { a, b, c, d, e, typedCleared, notes: claudeNotes(), exp: buildSessionExport(), rep: typeof rep === 'string' ? rep : JSON.stringify(rep) };
+    });
+    expect(!r.a && r.b && r.c && !r.d && r.e && r.typedCleared, 'Erkennung falsch: ' + JSON.stringify({ a: r.a, b: r.b, c: r.c, d: r.d, e: r.e, t: r.typedCleared }));
+    expect(r.notes.length === 4 && r.notes[0].why === 'das Tempo war plötzlich viel zu hoch' && r.notes[1].why === 'Akzent war weg', 'Notizen falsch: ' + JSON.stringify(r.notes.map(n => n.why)));
+    expect(/FÜR CLAUDE GESPEICHERT/.test(r.exp) && /Grund: das Tempo war plötzlich/.test(r.exp), 'nicht im Protokoll');
+    expect(/## Für Claude gespeichert \(4\)/.test(r.rep), 'nicht im Bericht');
+    expect(fakeLog.length === calls0, 'Grund ging an die KI');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Testabend-Check im Testlabor: ohne Gerät rot, mit Gerät (v0.3 + weich an) Warnung, Ergebnis im Protokoll', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { store: { companion_d1_ip: '10.9.9.9', companion_smoothMotion: 'true', companion_accentStrength: 'stark' } });
+  try {
+    await page.route('http://10.9.9.9/**', r => r.fulfill({ status: 200, body: 'ok' }));
+    const r1 = await page.evaluate(async () => { openLab(); document.querySelector('#labView .eve-run').click(); await new Promise(res => setTimeout(res, 1500)); return { rows: eveCheckLast().rows, html: document.querySelector('#labView .eve-out').textContent }; });
+    expect(r1.rows.some(x => x[1] === 'Gerät 1' && x[0] === 'bad'), 'fehlendes Gerät nicht rot: ' + JSON.stringify(r1.rows));
+    expect(/Gerät 1/.test(r1.html) && /Spracherkennung/.test(r1.html), 'Ergebnis nicht angezeigt');
+    const r2 = await page.evaluate(async () => {
+      window.WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 50); }
+        send(x) { if (/^D1/.test(x)) setTimeout(() => this.onmessage && this.onmessage({ data: 'TCode v0.3' }), 30); } close() { this.readyState = 3; } };
+      window.WebSocket.OPEN = 1;
+      localStorage.setItem('companion_smoothMotion', 'true');
+      device1.tcodeVersion = (orig => () => '')(device1.tcodeVersion);   // so tun, als hätte das Verbinden keine Version geliefert -> der Check fragt selbst
+      els.connectBtn.click(); await new Promise(res => setTimeout(res, 1200));
+      localStorage.setItem('companion_smoothMotion', 'true');
+      await runEveCheck();
+      return { rows: eveCheckLast().rows, log: buildSessionExport() };
+    });
+    expect(r2.rows.some(x => x[1] === 'TCode-Version' && /v0\.3/.test(x[2])), 'Version nicht abgefragt: ' + JSON.stringify(r2.rows));
+    expect(r2.rows.some(x => x[1] === 'Weiche Bewegung' && x[0] === 'bad'), 'v0.3 + weich nicht als Fehler erkannt');
+    expect(/Testabend-Check: /.test(r2.log), 'nicht im Protokoll');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];

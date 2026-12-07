@@ -1062,7 +1062,60 @@ async function replayLast() {
   const gen = playbackGeneration;
   for (const p of pick) { if (playbackGeneration !== gen) break; try { await prepareSpeech(p.text, p.role, false, { whisper: !!p.whisper }).play(); } catch (e) { quietErr(e); } }
 }
-const HANDSFREE_HELP = '🎙 Sag einfach: „Pause" · „weiter" · „mehr davon" · „wer ist noch da?" · „lauter"/„leiser" · „sprich langsamer/schneller" · „sprich normal" · „nochmal" · dazu fürs Gerät „langsamer", „schneller", „härter", „stopp"; „Licht aus/an".';
+const HANDSFREE_HELP = '🎙 Sag einfach: „Pause" · „weiter" · „mehr davon" · „wer ist noch da?" · „lauter"/„leiser" · „sprich langsamer/schneller" · „sprich normal" · „nochmal" · dazu fürs Gerät „langsamer", „schneller", „härter", „stopp"; „Licht aus/an"; „Für Claude speichern" (danach kurz sagen, warum - geht nur ins Protokoll).';
+// ---------- 4.86: „Für Claude speichern“ ----------
+// Nur dieser Satz (gesprochen oder getippt) setzt eine Markierung ins Protokoll - mit Uhrzeit und dem,
+// was gerade lief. Was danach innerhalb von 25 s kommt, ist der Grund und geht NICHT an die Figuren.
+// Gleich angehängt geht auch: „Für Claude speichern, das war zu schnell“.
+// Die Spracherkennung schreibt „Claude“ oft anders - die üblichen Varianten zählen mit.
+const CLAUDE_NOTE_RE = /^[\s"„'(]*(?:hey |okay |ok |bitte )?f(?:ü|ue|u)r (?:claude|claud|clod|klod|cloud|klaut|klohd)s? (?:speichern|abspeichern|merken|notieren)\b[\s,.:;!?-]*(.*)$/i;
+const CLAUDE_NOTE_KEY = 'companion_claudeNotes';
+const claudeNote = { waitUntil: 0, cur: null };
+function claudeNotes() { try { const a = JSON.parse(localStorage.getItem(CLAUDE_NOTE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function claudeNoteContext() {
+  const bits = [];
+  try { bits.push('Modus ' + currentMode); } catch (e) { quietErr(e); }
+  try { const st = device1 && device1.getState ? device1.getState() : null; if (st) bits.push(st.texture === 'stop' || !st.bpm ? 'Gerät steht' : `Gerät ${st.low}-${st.high} @ ${st.bpm}/min (${st.texture})`); } catch (e) { quietErr(e); }
+  try { if (typeof hsp !== 'undefined' && hsp.active) bits.push('Hörspiel läuft'); } catch (e) { quietErr(e); }
+  try { if (typeof autoPlaying !== 'undefined' && autoPlaying) bits.push('Figuren erzählen weiter'); } catch (e) { quietErr(e); }
+  return bits.join(', ');
+}
+function claudeNoteSave() {
+  const n = claudeNote.cur; if (!n) return;
+  const all = claudeNotes().filter(x => x.id !== n.id); all.push(n); safeSet(CLAUDE_NOTE_KEY, JSON.stringify(all.slice(-60)));
+}
+function claudeNoteMark(how) {
+  const priv = typeof cpPrivate === 'function' && cpPrivate();
+  claudeNote.cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), t: (typeof sessionStart !== 'undefined' ? Date.now() - sessionStart : 0), how, ctx: claudeNoteContext(), why: '', priv: !!priv, ver: APP_VERSION };
+  claudeNoteSave();
+  const nr = claudeNotes().length;
+  try { logEvent('why', { text: `📌 FÜR CLAUDE GESPEICHERT (Nr. ${nr}, ${how}) - ${claudeNote.cur.ctx}` }); } catch (e) { quietErr(e); }
+  claudeNote.waitUntil = Date.now() + 25000;
+  try { showToast('📌 Für Claude gespeichert - sag jetzt kurz, warum (oder einfach nichts)'); } catch (e) { quietErr(e); }
+  try { navigator.vibrate && navigator.vibrate(40); } catch (e) { quietErr(e); }
+}
+function claudeNoteReason(text) {
+  claudeNote.waitUntil = 0;
+  const n = claudeNote.cur; if (!n) return;
+  const priv = n.priv || (typeof cpPrivate === 'function' && cpPrivate());
+  n.why = priv ? '(private Runde - Grund nicht gespeichert)' : String(text).trim().slice(0, 400);
+  claudeNoteSave();
+  try { logEvent('why', { text: `📌 Grund: ${n.why}` }); } catch (e) { quietErr(e); }
+  try { showToast('📌 Grund gespeichert'); } catch (e) { quietErr(e); }
+}
+// true = der Text war für Claude und geht nicht an die Figuren
+function claudeNoteTake(text, how) {
+  const t = String(text || '').trim(); if (!t) return false;
+  const m = t.match(CLAUDE_NOTE_RE);
+  if (m) {
+    claudeNoteMark(how || 'Sprache');
+    const rest = (m[1] || '').trim();
+    if (rest.split(/\s+/).filter(Boolean).length >= 2) claudeNoteReason(rest);
+    return true;
+  }
+  if (claudeNote.waitUntil > Date.now()) { claudeNoteReason(t); return true; }
+  return false;
+}
 async function handsFree(text) {
   const cmd = handsFreeCommand(text); if (!cmd) return false;
   const say = (t) => { try { showToast(t); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: 'Sprachbefehl: ' + t }); };
@@ -1228,6 +1281,7 @@ function flushSpoken() {
 async function handleSpokenTurn(text) {
   if (!bargeAllowed() && callVoiceBusy()) { logEvent('msg', { role: 'system', text: 'Nicht geschickt, sie spricht noch (abwechselnd sprechen): ' + text }); return; }
   // 4.62: Freihändig - kurze Sprachbefehle wirken sofort und gehen (meist) nicht an die KI
+  try { if (claudeNoteTake(text, 'Sprache')) return; } catch (e) { quietErr(e); }
   try { if (await handsFree(text)) return; } catch (e) { try { logEvent('msg', { role: 'system', text: 'Sprachbefehl-Fehler: ' + e.message }); } catch (e2) { quietErr(e2); } }
   // 4.02: Mit Kopfhörern läuft ihre Stimme (leiser) weiter, bis deine Antwort fertig ist - askEnsemble schneidet dann ab.
   // Gilt auch, wenn sie gerade im Selbstlauf spricht (dann ist callBusy noch false).
@@ -1345,6 +1399,7 @@ setCallButton();
 function sendTypedMessage() {
   const text = els.textInput.value.trim();
   if (!text) return;
+  try { if (claudeNoteTake(text, 'getippt')) { els.textInput.value = ''; return; } } catch (e) { quietErr(e); }
   // Im Geschichtenmodus gibt es kein Gespräch - eine Nachricht hätte ein
   // Live-Gespräch gestartet und dabei die laufende Geschichte abgewürgt.
   if (typeof currentMode !== 'undefined' && currentMode === 'story') {

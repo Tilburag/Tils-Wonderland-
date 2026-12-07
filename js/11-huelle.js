@@ -230,6 +230,11 @@ const sessX = document.createElement('button');
 sessX.type = 'button'; sessX.className = 'icon-btn sess-only'; sessX.id = 'sessClose'; sessX.setAttribute('aria-label', 'Sitzung verlassen'); sessX.textContent = '✕';
 els.menuBtn.parentNode.insertBefore(sessX, els.menuBtn);
 sessX.onclick = () => leaveSession();
+// 4.86: 📌 Für Claude speichern - ein Tipp setzt die Markierung, danach kurz sagen oder tippen, warum
+const noteBtn = document.createElement('button');
+noteBtn.type = 'button'; noteBtn.className = 'icon-btn sess-only'; noteBtn.id = 'claudeNoteBtn'; noteBtn.setAttribute('aria-label', 'Für Claude speichern'); noteBtn.title = 'Für Claude speichern'; noteBtn.textContent = '📌';
+sessX.parentNode.insertBefore(noteBtn, sessX);
+noteBtn.onclick = () => { claudeNoteMark('Knopf'); try { const ph = els.textInput.placeholder === 'Warum? (geht nur an Claude)' ? 'Nachricht …' : els.textInput.placeholder; els.textInput.placeholder = 'Warum? (geht nur an Claude)'; setTimeout(() => { els.textInput.placeholder = ph; }, 25000); } catch (e) { quietErr(e); } };
 function inSession() { return document.body.classList.contains('in-session'); }
 function updateSessionTitle() {
   try { renderTopCast(null); } catch (e) { quietErr(e); }
@@ -1568,6 +1573,73 @@ LAB_TESTS.push({ id: 'fw-trans2', ver: '3.80', title: 'Übergänge (neue Logik)'
 { const order = ['fw-each', 'fw-trans2'];
   const each = LAB_TESTS.find(t => t.id === 'fw-each'); if (each) { each.ver = '3.81'; each.title = 'Die fünf Profile im Gerät'; each.what = 'Trag zuerst die fünf Profile oben im Kasten auf der Geräteseite ein. Dann spielt dieser Test sie nacheinander je 6 s: Welle langsam, mittel, schnell, Zittern oben, Spitze schnell.'; each.watch = 'Unterscheiden sie sich jetzt deutlich - langsam, mittel, schnell, ein echtes Zittern oben, schnell und kurz im oberen Bereich?'; each.answers = [['ok', 'alle wie beschrieben'], ['teils', 'manche nicht'], ['gleich', 'immer noch alle gleich']]; }
   { const fs = LAB_TESTS.findIndex(t => t.id === 'fw-speed'); if (fs >= 0) LAB_TESTS.splice(fs, 1); } LAB_TESTS.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); LAB_TESTS.forEach((t, i) => { t.nr = i + 1; }); }
+// ---------- 4.86: Testabend-Check ----------
+// Ein Durchgang vor dem Abend: was nicht passt, fällt hier auf statt mitten im Abend.
+// Jede Zeile: [Zustand ok|warn|bad, Titel, Text]. Das letzte Ergebnis bleibt sichtbar.
+const EVE_KEY = 'companion_eveCheck';
+function eveCheckLast() { try { return JSON.parse(localStorage.getItem(EVE_KEY) || 'null'); } catch (e) { return null; } }
+function eveCheckHtml() {
+  const L = eveCheckLast(); if (!L || !Array.isArray(L.rows)) return '<span class="hint">Noch nicht gelaufen.</span>';
+  const ico = { ok: '✅', warn: '⚠️', bad: '❌' };
+  const bad = L.rows.filter(r => r[0] !== 'ok').length;
+  return `<div class="hint" style="margin:0 0 4px;">Zuletzt ${new Date(L.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${bad ? bad + ' Punkt(e) ansehen' : 'alles bereit'}</div>`
+    + L.rows.map(r => `<div style="display:flex; gap:8px; padding:3px 0;"><span>${ico[r[0]] || '•'}</span><span><b>${esc(r[1])}</b> - ${esc(r[2])}</span></div>`).join('');
+}
+async function runEveCheck() {
+  const rows = [], add = (st, t, x) => rows.push([st, t, x]);
+  add('ok', 'App', 'Version ' + APP_VERSION);
+  // Gerät und TCode-Version
+  const con = (() => { try { return device1.isConnected(); } catch (e) { return false; } })();
+  let ver = '';
+  if (!con) add('bad', 'Gerät 1', 'nicht verbunden - vor dem Abend unter Einstellungen → Gerät verbinden');
+  else {
+    add('ok', 'Gerät 1', 'verbunden, Grenzen ' + device1.limits().minPos + '-' + device1.limits().maxPos);
+    ver = device1.tcodeVersion();
+    if (!ver) {   // nachfragen - D1 bewegt nichts
+      ver = await new Promise(res => { let off = null; const t = setTimeout(() => { if (off) off(); res(''); }, 3000);
+        off = device1.onReply(x => { const m = String(x).match(/TCode v0\.(\d+)/i); if (m) { clearTimeout(t); off(); res('0.' + m[1]); } });
+        device1.sendRaw('D1'); });
+    }
+    if (!ver) add('warn', 'TCode-Version', 'keine Antwort auf D1 - in der Firmware-Weboberfläche unter „TCode version“ nachsehen');
+    else add(ver === '0.4' ? 'ok' : 'warn', 'TCode-Version', 'v' + ver + (ver === '0.4' ? '' : ' - für weiche Bewegung in der Firmware auf v0.4 stellen'));
+  }
+  const smooth = smoothMotionEnabled();
+  if (smooth && ver && ver !== '0.4') add('bad', 'Weiche Bewegung', 'an, aber das Gerät spricht v' + ver + ' - ausschalten oder Firmware auf v0.4');
+  else if (!smooth && ver === '0.4') add('warn', 'Weiche Bewegung', 'aus - das Gerät könnte es (Einstellungen → Gerät)');
+  else add('ok', 'Weiche Bewegung', smooth ? 'an' : 'aus');
+  if (con) {   // sanfte Probefahrt in die Mitte
+    try { fwGen.stop(); device1.setMotion({ texture: 'stop' }); const L = device1.limits(); await labWait(600); device1.bridgeSoft((L.minPos + L.maxPos) / 2, 2000); await labWait(2300);
+      add('ok', 'Probefahrt', 'langsam in die Mitte gefahren - hat sich das Gerät bewegt?'); } catch (e) { add('warn', 'Probefahrt', 'nicht möglich: ' + e.message); }
+  }
+  // Stimme
+  const tts = localStorage.getItem('companion_ttsSource') || 'browser';
+  const elKey = (() => { try { return !!apiKeyFor('companion_elevenKey'); } catch (e) { return false; } })();
+  if (tts !== 'elevenlabs') add('warn', 'Stimme', 'Android-Stimme eingestellt - ElevenLabs klingt deutlich besser');
+  else if (!elKey) add('bad', 'Stimme', 'ElevenLabs gewählt, aber kein Schlüssel');
+  else add('ok', 'Stimme', 'ElevenLabs, Modell ' + ({ classic: 'wie bisher (v3/Multilingual v2)', convEmotional: 'v3 Conversational (emotionale)', convAll: 'v3 Conversational', v4: 'v4', v4turbo: 'v4 Turbo' }[elevenModelChoice()] || elevenModelChoice()));
+  // Akzente
+  const accented = (() => { try { return figureArchive.map(f => latestVersion(f)).filter(v => v && accentOf(v)).map(v => v.name + ' (' + accentOf(v) + ')'); } catch (e) { return []; } })();
+  const st = accentStrength(), choice = elevenModelChoice();
+  if (!accented.length) add('warn', 'Akzente', 'keine Figur hat einen Akzent in der Stimmbeschreibung (z. B. „French accent“)');
+  else if (st === 'leicht') add('warn', 'Akzente', 'Stärke „Leicht“ - für den Test besser „Deutlich“ oder „Stark“ · ' + accented.slice(0, 5).join(', '));
+  else if (choice === 'classic' || choice === 'convEmotional') add('warn', 'Akzente', 'Stärke ' + st + ', aber nicht-emotionale Figuren sprechen mit Multilingual v2 - dort wirkt nur der Text. Für volle Wirkung Modell v4 oder v4 Turbo · ' + accented.slice(0, 5).join(', '));
+  else add('ok', 'Akzente', 'Stärke ' + st + ' · ' + accented.slice(0, 5).join(', '));
+  // Guthaben
+  try { await spRefresh(); } catch (e) { quietErr(e); }
+  const B = sp.bal || {};
+  if (B.venice) { const usd = (B.venice.usd || 0) + (B.venice.bundled || 0); add(usd < 1 && !(B.venice.diem > 0) ? 'bad' : usd < 3 && !(B.venice.diem > 0) ? 'warn' : 'ok', 'Venice-Guthaben', spUsd(usd) + (B.venice.diem ? ' + ' + B.venice.diem + ' DIEM' : '')); }
+  else add('warn', 'Venice-Guthaben', B.veniceErr || 'nicht abrufbar');
+  if (tts === 'elevenlabs') { if (B.eleven) { const left = B.eleven.limit - B.eleven.used; add(left < 10000 ? 'bad' : left < 30000 ? 'warn' : 'ok', 'ElevenLabs-Guthaben', left.toLocaleString('de-DE') + ' Zeichen frei (ein Abend braucht grob 10.000-30.000)'); } else add('warn', 'ElevenLabs-Guthaben', B.elevenErr || 'nicht abrufbar'); }
+  // Mikrofon / Spracherkennung
+  const sr = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  add(sr ? 'ok' : 'warn', 'Spracherkennung', sr ? 'vorhanden - „Für Claude speichern“ geht auch per Stimme' : 'nicht vorhanden - „Für Claude speichern“ dann tippen oder 📌 oben in der Sitzung');
+  // Leise Fehler seit dem Start
+  try { const q = quietErrList().filter(x => x.last >= (typeof sessionStart !== 'undefined' ? sessionStart : 0)); add(q.length ? 'warn' : 'ok', 'Leise Fehler', q.length ? q.length + ' Stelle(n) seit dem Start - stehen im Bericht' : 'keine seit dem Start'); } catch (e) { quietErr(e); }
+  add('ok', 'Für Claude speichern', 'im Abend „Für Claude speichern“ sagen (oder 📌), danach kurz den Grund - am Ende im Werkstattbuch „📤 Bericht für Claude“');
+  safeSet(EVE_KEY, JSON.stringify({ at: Date.now(), rows }));
+  logEvent('msg', { role: 'system', text: '🧪 Testabend-Check: ' + rows.map(r => ({ ok: '✓', warn: '!', bad: '✗' }[r[0]]) + ' ' + r[1] + ': ' + r[2]).join(' | ') });
+  return rows;
+}
 function labResults() { try { return JSON.parse(localStorage.getItem('companion_labResults') || '{}'); } catch (e) { return {}; } }
 const lab = { running: '' };
 function renderLab() {
@@ -1575,6 +1647,12 @@ function renderLab() {
   const groups = [...new Set(LAB_TESTS.map(t => t.group))];   // Reihenfolge der Gruppen folgt der empfohlenen Testreihenfolge
   v.innerHTML = `<div style="display:flex; align-items:center; gap:10px;"><h2 style="margin:0; flex:1; font-size:22px;">🧪 Testlabor</h2><button type="button" class="btn-secondary lab-x" style="width:44px; height:44px; padding:0;">✕</button></div>
     <p class="hint" style="margin:6px 0 10px;">Tests zu neuen Funktionen - einfach durchspielen und kurz sagen, wie es war. Die Antworten stehen im Protokoll (☰ → Protokoll als Datei). Läuft immer mit deinen echten Einstellungen und Grenzen.</p>
+    <div id="eveCheck" style="border:1px solid rgba(120,220,140,0.5); border-radius:12px; padding:10px; margin-bottom:12px;">
+      <b style="font-size:14px;">✅ Testabend-Check</b>
+      <p class="hint" style="margin:4px 0 8px; text-align:left;">Vor dem Testabend einmal laufen lassen (dauert etwa 10 s): prüft Gerät, TCode-Version, weiche Bewegung, Stimme, Akzente, Guthaben und Mikrofon. Ist Gerät 1 verbunden, fährt es dabei einmal langsam in die Mitte. Das Ergebnis steht im Protokoll.</p>
+      <button type="button" class="btn-primary eve-run" style="width:auto;"${lab.running ? ' disabled' : ''}>${lab.running === 'eve' ? '… prüft' : '▶ Check starten'}</button>
+      <div class="eve-out" style="margin-top:8px; font-size:13.5px; line-height:1.5; text-align:left;">${eveCheckHtml()}</div>
+    </div>
     <div style="border:1px solid rgba(255,207,77,0.45); border-radius:12px; padding:10px; margin-bottom:12px;">
       <b style="font-size:14px;">🛠 Einmal nötig: fünf Profile auf der Geräteseite eintragen</b>
       <p class="hint" style="margin:4px 0 0;">Profile aus der App heraus zu schreiben klappt nicht (der Browser blockt es) - deshalb waren in der Tempo-Leiter alle Stufen gleich. Öffne ${fwGen.base() ? `<a href="${esc(fwGen.base())}" target="_blank" rel="noopener" style="color:var(--gold, #ffcf4d);">${esc(fwGen.base())}</a>` : 'die Seite deines Geräts'} → Motion-Generator, und trag dort genau diese fünf Profile ein. Die App schaltet dann nur noch um.</p>
@@ -1596,6 +1674,7 @@ function renderLab() {
       </div>`; }).join('')).join('')}`;
   v.scrollTop = keep;
   v.querySelector('.lab-x').onclick = () => closeLab();
+  { const eb = v.querySelector('.eve-run'); if (eb) eb.onclick = async () => { if (lab.running) return; lab.running = 'eve'; renderLab(); try { await runEveCheck(); } catch (e) { quietErr(e); } finally { lab.running = ''; renderLab(); } }; }
   v.querySelectorAll('input.fwp').forEach(el => el.onchange = () => { const p = FW_PROFILES[+el.dataset.i], k = el.dataset.k;
     if (k === 'random') p.random = el.checked; else { const n = Math.round(+el.value); if (Number.isFinite(n) && n >= 0) p.ch[k] = k === 'offset' ? Math.min(9999, n) : k === 'amp' ? Math.min(100, n) : n; }
     fwSavePalette(); logEvent('msg', { role: 'system', text: `Generator-Profil ${+el.dataset.i + 1} in der App: ${p.ch.period} ms, ${p.ch.amp} %, Offset ${p.ch.offset}${p.random ? ', Zufall' : ''}` }); });

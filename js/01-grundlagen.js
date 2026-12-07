@@ -1554,8 +1554,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.85';
+const APP_VERSION = '4.86';
 const CHANGELOG = [
+  { v: '4.86', date: '2026-12-07', items: [
+    '📌 „Für Claude speichern“: Sag diesen Satz während des Abends (oder tipp ihn, oder tipp oben auf 📌), dann landet eine Markierung mit Uhrzeit und dem, was gerade lief, im Protokoll. Was du danach innerhalb von 25 Sekunden sagst, ist der Grund - es geht nur an Claude, nicht an die Figuren. Geht auch in einem Satz: „Für Claude speichern, das war zu schnell“.',
+    'Nur genau dieser Satz löst es aus, damit nichts versehentlich hängen bleibt. Alle Markierungen stehen oben im „Bericht für Claude“. In privaten Runden wird nur die Markierung gespeichert, nicht der Grund.',
+    '✅ Testabend-Check im Testlabor (☰ → Testlabor): prüft vor dem Abend Gerät und TCode-Version, weiche Bewegung, Stimme und Modell, ob die Akzente wirken können, Guthaben, Spracherkennung und leise Fehler - mit einer langsamen Probefahrt in die Mitte. Das Ergebnis steht im Protokoll.',
+    'Kleinigkeiten: Die Stimmmodelle haben kürzere Namen (passen aufs Handy), und der Hinweis nennt die Kosten je Modell.',
+  ] },
   { v: '4.85', date: '2026-12-07', items: [
     '🔌 Gerät meldet seine TCode-Version: Beim Verbinden fragt die App die Firmware (jcfain TCode ESP32 v0.57b) mit „D1" nach ihrer Version - das bewegt nichts. Die Antwort steht im Protokoll.',
     'Spricht das Gerät noch TCode v0.3, schaltet die App „Weiche Bewegung" von selbst aus, weil das Gerät deren Befehle sonst falsch versteht. Kann es v0.4 und die weiche Bewegung ist aus, kommt einmal ein Hinweis, dass man sie einschalten kann.',
