@@ -325,6 +325,34 @@ test('Antwortqualität „Beste“: drei Fassungen, Prüf-KI wählt, gewählte F
   } finally { await ctx.close(); }
 });
 
+test('Szenenbilder: Porträts als Vorlage, bei fünf Figuren die drei aus dem Moment', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      // Fünf Figuren mit Porträt vortäuschen; Bildanfragen abfangen statt sie zu schicken
+      const names = ['Vera Lind', 'Nele Hart', 'Amara Ost', 'Mira Sand', 'Jana Berg'];
+      const figs = names.map((n, i) => ({ name: n, figureId: 'test' + i }));
+      const map = Object.fromEntries(figs.map(f => [f.figureId, { id: f.figureId, versions: [{ name: f.name, gender: 'weiblich', image: 'data:image/png;base64,AAAA' }] }]));
+      getFigure = id => map[id]; latestVersion = f => f.versions[0];
+      characters.length = 0; characters.push(...figs);
+      refUrl = async v => 'ref:' + v.name;
+      makeSceneImage._promptOnly = async () => 'a cosy room';
+      let sent = null;
+      multiEditFromReferences = async (refs) => { sent = refs.map(x => x.url); return 'data:image/webp;base64,BBBB'; };
+      galleryAdd = () => {}; setPadImage = () => {};
+      history.length = 0;
+      history.push({ role: 'assistant', content: 'Mira: Komm her.\nJana: Ich halte dich.' });
+      const res = await makeSceneImage('Mira und Jana ziehen dich zu sich, Vera schaut zu.');
+      return { sent, ok: !!(res && res.dataUrl), def: refOn('scene') };
+    });
+    expect(r.def, 'Vorlagen für Szenenbilder sind nicht standardmäßig an');
+    expect(r.ok && r.sent, 'kein Bild über Vorlagen');
+    expect(r.sent.length === 3, `${r.sent.length} Vorlagen statt 3`);
+    expect(['Mira Sand', 'Jana Berg', 'Vera Lind'].every(n => r.sent.includes('ref:' + n)), 'falsche Figuren gewählt: ' + r.sent.join(', '));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();

@@ -1785,7 +1785,7 @@
       </label>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:6px 0 0 0;">
         <input type="checkbox" id="refScenes" style="width:auto;">
-        <span style="font-size:13.5px; color:var(--text);">Auch Szenenbilder mit genau einer Figur</span>
+        <span style="font-size:13.5px; color:var(--text);">Auch Szenenbilder: Porträts als Vorlage, damit jede Figur in jedem Bild gleich aussieht</span>
       </label>
       <div style="display:flex; align-items:center; gap:8px; margin:6px 0 0;">
         <span style="font-size:13px; flex:0 0 44%;">Bearbeitungsmodell</span>
@@ -3883,8 +3883,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.72';
+const APP_VERSION = '4.73';
 const CHANGELOG = [
+  { v: '4.73', date: '2026-12-07', items: [
+    '🖼 Gleiches Gesicht in jedem Bild: Szenenbilder (auch die automatischen an Wendepunkten) malen Figuren mit Porträt jetzt standardmäßig über ihr Porträt als Vorlage - vorher nur, wenn man es in den Einstellungen eigens eingeschaltet hatte; sonst entstand jedes Mal ein etwas anderes Gesicht aus der Beschreibung. Wer es ausgeschaltet hatte, behält seine Wahl (Einstellungen → Bilder → Porträt als Vorlage).',
+    'Bei mehr als drei Figuren kommen die drei ins Bild, um die es gerade geht (wer genannt wird und wer zuletzt gesprochen hat) - vorher fiel die App dann ganz auf die Beschreibung zurück.',
+  ] },
   { v: '4.72', date: '2026-12-07', items: [
     '✨ Mehrere Fassungen, die beste gewinnt: Die KI schreibt eine Antwort in zwei oder drei Fassungen, und eine Prüf-KI wählt die, die am besten auf dich eingeht, zu den Figuren passt, nichts Früherem widerspricht und sich nicht wiederholt. Fassungen mit Kauderwelsch, Wiederholungen oder Zeilen, die für dich sprechen, fliegen vorher raus.',
     'Einstellbar unter Live → Klang & Atmosphäre → „✨ Antwortqualität“: Schnell (eine Fassung), Ausgewogen (Standard: zwei Fassungen überall dort, wo ohnehin im Hintergrund geschrieben wird - Vorausdenken und Selbstlauf -, neue Nachrichten weiterhin sofort) oder Beste (immer drei Fassungen, dafür etwas längere Wartezeit). Im Protokoll steht jede Wahl mit Begründung.',
@@ -15648,7 +15652,30 @@ function sceneForRefs(plain, refs, people, extra) {
   if (scene.length > room) scene = scene.slice(0, room).replace(/[^.,;]*$/, '');
   return scene + (extra || '');
 }
+// 4.73: Bei mehr als drei Figuren passen nicht alle Vorlagen ins Bild. Statt dann ganz ohne Vorlage
+// (und mit zufälligen Gesichtern) zu malen, kommen die bis zu drei Figuren ins Bild, um die es gerade geht:
+// wer im Moment genannt wird und wer zuletzt gesprochen hat.
+function mainFiguresInMoment(figs, momentText, max) {
+  const text = String(momentText || history.slice(-3).map(m => m.content || '').join('\n'));
+  const lastSpeakers = history.filter(m => m.role === 'assistant').slice(-2).map(m => String(m.content || ''))
+    .join('\n').split('\n').map(l => (l.match(/^[\s*_]*([^:*\n]{1,30}):/) || [])[1]).filter(Boolean).map(x => x.trim().split(' ')[0].toLowerCase());
+  const score = c => {
+    const first = String(c.name || '').split(' ')[0];
+    const esc = first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mentions = (text.match(new RegExp(`\\b${esc}\\b`, 'gi')) || []).length;
+    return mentions * 2 + (lastSpeakers.includes(first.toLowerCase()) ? 3 : 0);
+  };
+  return figs.map((c, i) => ({ c, i, sc: score(c) })).sort((a, b) => b.sc - a.sc || a.i - b.i).slice(0, max).sort((a, b) => a.i - b.i).map(x => x.c);
+}
 async function makeSceneImage(momentText, castOverride) {
+  if (!makeSceneImage._noRef && refOn('scene')) {
+    const all = (castOverride || characters).filter(c => !c.isUser && !c.isNarrator);
+    if (all.length > 3 && all.filter(c => c.figureId && getFigure(c.figureId) && hasRef(latestVersion(getFigure(c.figureId)))).length >= 2) {
+      const pick = mainFiguresInMoment(all, momentText, 3);
+      logEvent('msg', { role: 'system', text: `Szenenbild: ${all.length} Figuren - ins Bild kommen die drei, um die es gerade geht: ${pick.map(c => c.name.split(' ')[0]).join(', ')}.` });
+      return makeSceneImage(momentText, pick.concat((castOverride || characters).filter(c => c.isUser)));
+    }
+  }
   // Genau eine Figur mit Porträt im Bild? Dann zuerst über die Vorlage versuchen.
   if (!makeSceneImage._noRef) {
     const figs = (castOverride || characters).filter(c => !c.isUser && !c.isNarrator);
@@ -23642,7 +23669,9 @@ function refModel() {
   if (!set || /^(qwen-image-2-edit|qwen-image-2-pro-edit|firered-image-edit)$/.test(set)) return 'qwen-edit-uncensored';
   return set;
 }
-function refOn(kind) { return localStorage.getItem(kind === 'scene' ? 'companion_refScenes' : 'companion_refPortfolio') === (kind === 'scene' ? 'true' : 'true') || (kind !== 'scene' && localStorage.getItem('companion_refPortfolio') === null); }
+// 4.73: Szenenbilder nutzen das Porträt jetzt standardmäßig als Vorlage (gleiches Gesicht in jedem Bild);
+// nur wer es ausdrücklich abgeschaltet hat, bekommt weiter Bilder allein aus der Beschreibung.
+function refOn(kind) { return localStorage.getItem(kind === 'scene' ? 'companion_refScenes' : 'companion_refPortfolio') !== 'false'; }
 // Bilder aus der Datenbank kommen als blob:-Adresse - die kennt nur dieser
 // Browser. Für Venice muss daraus echtes Base64 werden (vorher ging statt des
 // Bildes nichts mit: „image: Required").
@@ -26927,7 +26956,7 @@ els.liveSetupChip.onclick = () => { els.liveSetup.style.display = ''; els.liveSe
 els.homeStoryBtn.onclick = () => switchMode('story');
 els.homeSurpriseBtn.onclick = rollSurprise;
 { const rp = document.getElementById('refPortfolio'), rs = document.getElementById('refScenes'), rm = document.getElementById('refModel');
-  rp.checked = localStorage.getItem('companion_refPortfolio') !== 'false'; rs.checked = localStorage.getItem('companion_refScenes') === 'true'; rm.value = localStorage.getItem('companion_refModel') || '';
+  rp.checked = localStorage.getItem('companion_refPortfolio') !== 'false'; rs.checked = localStorage.getItem('companion_refScenes') !== 'false'; rm.value = localStorage.getItem('companion_refModel') || '';
   rp.onchange = () => safeSet('companion_refPortfolio', rp.checked ? 'true' : 'false');
   rs.onchange = () => safeSet('companion_refScenes', rs.checked ? 'true' : 'false');
   rm.oninput = rm.onchange = () => safeSet('companion_refModel', rm.value.trim()); }
@@ -31434,7 +31463,7 @@ const WB_SETTINGS = {
   bodyEdge:     { label: 'Körpergeräusche lösen „Kurz davor" aus', key: 'companion_bodyEdge', bool: true, def: 'true' },
   bargeIn:      { label: 'Jederzeit dazwischenreden (Kopfhörer)', key: 'companion_bargeIn', bool: true, def: 'true', el: 'bargeIn' },
   refPortfolio: { label: 'Galerie-Bilder über das Porträt als Vorlage', key: 'companion_refPortfolio', bool: true, def: 'true', el: 'refPortfolio' },
-  refScenes:    { label: 'Szenenbilder über das Porträt als Vorlage', key: 'companion_refScenes', bool: true, def: 'false', el: 'refScenes' },
+  refScenes:    { label: 'Szenenbilder über das Porträt als Vorlage', key: 'companion_refScenes', bool: true, def: 'true', el: 'refScenes' },
   readyCheck:   { label: 'Bereit-Check vor der ersten Bewegung', key: 'companion_readyCheck', bool: true, def: 'false' },
 };
 function wbGet(k) { const S = WB_SETTINGS[k]; const v = localStorage.getItem(S.key); return v == null || v === '' ? S.def : v; }
