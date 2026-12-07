@@ -1354,7 +1354,11 @@ Antworte NUR als JSON: {"aktion": "keine" | "dazu" | "raus" | "tausch", "dazu": 
     const d = { add: /dazu|tausch/.test(j.aktion) && addX ? addX.f.id : null, remove: /raus|tausch/.test(j.aktion) && remC ? remC.figureId : null, why: String(j.warum || '').slice(0, 140) };
     if (d.add && !d.remove && cast.length >= max) { const weakest = cast[0]; d.remove = weakest.figureId; }
     if (d.add || d.remove) { conductor.pending = d; logEvent('msg', { role: 'system', text: `🎼 Dirigent plant: ${d.add ? latestVersion(addX.f).name + ' dazu' : ''}${d.add && d.remove ? ', ' : ''}${d.remove ? (characters.find(c => c.figureId === d.remove) || {}).name + ' raus' : ''} - ${d.why}` }); }
-  } catch (e) { logEvent('msg', { role: 'system', text: '🎼 Dirigent: ' + e.message }); }
+  } catch (e) {
+    // 4.87: „abgebrochen“ heißt nur: Til hat weitergesprochen, die Überlegung war damit überholt - kein Fehler
+    if (e && e.aborted) whyLog('Dirigent: Überlegung verworfen, weil Til weitergesprochen hat (kein Fehler) - nach der nächsten Antwort überlegt er neu');
+    else logEvent('msg', { role: 'system', text: '🎼 Dirigent: ' + e.message });
+  }
   finally { conductor.busy = false; }
 }
 function addFigureToCast(figureId) {

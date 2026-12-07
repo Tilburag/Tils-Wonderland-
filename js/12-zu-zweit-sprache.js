@@ -467,7 +467,7 @@ document.querySelectorAll('#fwGenBox .fw-b').forEach(b => b.onclick = () => {
   if (/enable/.test(b.dataset.c)) showToast('Generator gestartet - bewegt sich das Gerät jetzt von selbst?');
 });
 { const it = document.createElement('button'); it.className = 'drawer-item'; it.id = 'navLab';
-  it.innerHTML = '<span class="glyph">🧪</span><span>Testlabor<span class="sub">Neue Funktionen ausprobieren</span></span>';
+  it.innerHTML = '<span class="glyph">🧪</span><span>Testlabor<span class="sub">Testabend-Check und Versuche</span></span>';
   els.navSetup.parentNode.insertBefore(it, els.navSetup); it.onclick = () => openLab(); }
 try { applyExperimentalUi(); } catch (e) { quietErr(e); }
 

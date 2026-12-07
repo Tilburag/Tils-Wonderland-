@@ -1006,7 +1006,9 @@ try { if (localStorage.getItem('companion_expMigrated') !== '1') { safeSet('comp
 function applyExperimentalUi() {
   const on = experimentalOn();
   const box = document.getElementById('fwGenBox'); if (box) box.style.display = on ? '' : 'none';
-  const nl = document.getElementById('navLab'); if (nl) nl.style.display = on ? '' : 'none';
+  // 4.87: Das Testlabor ist immer da (Testabend-Check) - die Versuche darin nur mit Versuchsfunktionen
+  const nl = document.getElementById('navLab'); if (nl) nl.style.display = '';
+  try { if (document.getElementById('labView')) renderLab(); } catch (e) { quietErr(e); }
   if (!on && localStorage.getItem('companion_fwGen') === '1') { safeSet('companion_fwGen', '0'); try { fwGen.stop(); } catch (e) { quietErr(e); } }
 }
 function openExperimental() {
@@ -1132,7 +1134,7 @@ function renderSettingsView() {
     if (settingsSections().some(sec => groupOf(sec) === 'misc')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'set-row'; b.innerHTML = `<span class="set-ic">⋯</span><span class="set-tx"><b>Weitere</b><s>${esc(settingsSections().filter(sec => groupOf(sec) === 'misc').map(sec => sec.querySelector('summary').textContent.trim()).join(' · ').slice(0, 80))}</s></span><span class="set-chev">›</span>`; b.onclick = () => { settingsUi.mode = 'misc'; renderSettingsView(); window.scrollTo(0, 0); }; menu.appendChild(b); }
     const links = [
       ['🎛️', 'Bewegungsmuster', 'alle Muster ansehen, testen, Lücken finden', () => openMoves()],
-    ].concat(experimentalOn() ? [['🧪', 'Testlabor', 'Versuchsfunktionen testen', () => openLab()]] : []);
+    ].concat([['🧪', 'Testlabor', experimentalOn() ? 'Testabend-Check und Versuchsfunktionen' : 'Testabend-Check vor dem Abend', () => openLab()]]);
     links.forEach(([ic, t, s, go]) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'set-row set-link';
       b.innerHTML = `<span class="set-ic">${ic}</span><span class="set-tx"><b>${esc(t)}</b><s>${esc(s)}</s></span><span class="set-chev">›</span>`;
@@ -1624,6 +1626,13 @@ async function runEveCheck() {
   else if (st === 'leicht') add('warn', 'Akzente', 'Stärke „Leicht“ - für den Test besser „Deutlich“ oder „Stark“ · ' + accented.slice(0, 5).join(', '));
   else if (choice === 'classic' || choice === 'convEmotional') add('warn', 'Akzente', 'Stärke ' + st + ', aber nicht-emotionale Figuren sprechen mit Multilingual v2 - dort wirkt nur der Text. Für volle Wirkung Modell v4 oder v4 Turbo · ' + accented.slice(0, 5).join(', '));
   else add('ok', 'Akzente', 'Stärke ' + st + ' · ' + accented.slice(0, 5).join(', '));
+  // 4.87: Bildmodell - sieht das eingestellte Modell überhaupt Bilder?
+  { const vm = (localStorage.getItem('companion_taskModel_vision') || '').trim();
+    const m = vm && typeof veniceModelCache !== 'undefined' ? veniceModelCache.find(x => x.id === vm) : null;
+    const sees = m ? !!(((m.model_spec || {}).capabilities || {}).supportsVision) : null;
+    if (!vm) add('ok', 'Bilder verstehen', 'Standard (' + taskModelName('vision') + ')');
+    else if (sees === false || BLIND_MODELS.has(vm)) add('warn', 'Bilder verstehen', vm + ' sieht keine Bilder - die App weicht auf ' + VISION_FALLBACK + ' aus. Besser in den Einstellungen leer lassen.');
+    else add('ok', 'Bilder verstehen', vm); }
   // Guthaben
   try { await spRefresh(); } catch (e) { quietErr(e); }
   const B = sp.bal || {};
@@ -1653,6 +1662,7 @@ function renderLab() {
       <button type="button" class="btn-primary eve-run" style="width:auto;"${lab.running ? ' disabled' : ''}>${lab.running === 'eve' ? '… prüft' : '▶ Check starten'}</button>
       <div class="eve-out" style="margin-top:8px; font-size:13.5px; line-height:1.5; text-align:left;">${eveCheckHtml()}</div>
     </div>
+    ${!experimentalOn() ? `<p class="hint" style="margin:0 0 12px; text-align:left;">Weitere Tests (Bewegungsgenerator der Firmware) erscheinen hier, wenn unten in den Einstellungen die Versuchsfunktionen an sind.</p>` : `
     <div style="border:1px solid rgba(255,207,77,0.45); border-radius:12px; padding:10px; margin-bottom:12px;">
       <b style="font-size:14px;">🛠 Einmal nötig: fünf Profile auf der Geräteseite eintragen</b>
       <p class="hint" style="margin:4px 0 0;">Profile aus der App heraus zu schreiben klappt nicht (der Browser blockt es) - deshalb waren in der Tempo-Leiter alle Stufen gleich. Öffne ${fwGen.base() ? `<a href="${esc(fwGen.base())}" target="_blank" rel="noopener" style="color:var(--gold, #ffcf4d);">${esc(fwGen.base())}</a>` : 'die Seite deines Geräts'} → Motion-Generator, und trag dort genau diese fünf Profile ein. Die App schaltet dann nur noch um.</p>
@@ -1671,7 +1681,7 @@ function renderLab() {
         <pre class="lab-out hint" style="white-space:pre-wrap; margin:6px 0 0; font-size:11.5px;"></pre>
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${(t.answers || []).map(([k, l]) => `<button type="button" class="lab-ans" data-a="${k}" style="padding:6px 10px; border-radius:16px; border:1px solid ${r && r.a === k ? 'var(--gold, #ffcf4d)' : 'rgba(255,255,255,0.18)'}; background:${r && r.a === k ? 'rgba(255,207,77,0.18)' : 'transparent'}; color:#fff; font-size:12.5px;">${esc(l)}</button>`).join('')}</div>
         ${r ? `<p class="hint" style="margin:6px 0 0;">Zuletzt: ${esc(r.steps ? Object.entries(r.steps).map(([k, v]) => k + ': ' + v).join(' · ') : ((t.answers || []).find(x => x[0] === r.a) || [, r.a])[1])} · ${new Date(r.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · App ${esc(r.ver || '')}</p>` : ''}
-      </div>`; }).join('')).join('')}`;
+      </div>`; }).join('')).join('')}`}`;
   v.scrollTop = keep;
   v.querySelector('.lab-x').onclick = () => closeLab();
   { const eb = v.querySelector('.eve-run'); if (eb) eb.onclick = async () => { if (lab.running) return; lab.running = 'eve'; renderLab(); try { await runEveCheck(); } catch (e) { quietErr(e); } finally { lab.running = ''; renderLab(); } }; }

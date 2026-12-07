@@ -782,6 +782,31 @@ test('Testabend-Check im Testlabor: ohne Gerät rot, mit Gerät (v0.3 + weich an
   } finally { await ctx.close(); }
 });
 
+test('Testlabor ohne Versuchsfunktionen erreichbar, Bildmodell ohne Bildeingabe weicht aus, ResizeObserver kein Programmfehler', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_experimental: '0', companion_taskModel_vision: 'blindes-modell' } });
+  try {
+    const seen = [];
+    await page.route('https://api.venice.ai/api/v1/chat/completions', r => { const b = JSON.parse(r.request().postData() || '{}'); seen.push(b.model);
+      if (b.model === 'blindes-modell') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'At most 0 image(s) may be provided in one prompt. (parameter=image)' }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }) }); });
+    const r = await page.evaluate(async () => {
+      const nl = document.getElementById('navLab'); const navShown = !!nl && getComputedStyle(nl).display !== 'none';
+      openLab(); const hasCheck = !!document.querySelector('#labView .eve-run'); const hasExp = !!document.querySelector('#labView .lab-card'); closeLab();
+      const out = await callProvider('venice', 'Test', [{ role: 'user', content: 'Bild', image: 'data:image/jpeg;base64,AAAA' }], 0, 100, { task: 'vision' });
+      const out2 = await callProvider('venice', 'Test', [{ role: 'user', content: 'Bild', image: 'data:image/jpeg;base64,AAAA' }], 0, 100, { task: 'vision' });
+      window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+      return { navShown, hasCheck, hasExp, out, out2, help: HELP.errs.map(e => e.m), log: buildSessionExport() };
+    });
+    expect(r.navShown && r.hasCheck, 'Testlabor/Check nicht erreichbar');
+    expect(!r.hasExp, 'Versuche sichtbar, obwohl Versuchsfunktionen aus');
+    expect(/ok/.test(r.out) && /ok/.test(r.out2), 'kein Ausweichen: ' + r.out);
+    expect(seen.filter(m => m === 'blindes-modell').length === 1, 'blindes Modell nicht gemerkt: ' + seen.join(','));
+    expect(/sieht keine Bilder/.test(r.log), 'Hinweis fehlt im Protokoll');
+    expect(!r.help.some(m => /ResizeObserver/.test(m)), 'ResizeObserver als Programmfehler gezählt');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];

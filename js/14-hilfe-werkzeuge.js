@@ -8,7 +8,8 @@
 // Tour durch die App geben. Gesprächstext aus Sitzungen sieht sie nur, wenn
 // man es ausdrücklich einschaltet.
 const HELP = { msgs: [], busy: false, errs: [], seenErr: 0, withText: false };
-window.addEventListener('error', e => { HELP.errs.push({ t: Date.now(), m: String(e.message || 'Fehler') + (e.lineno ? ` (Zeile ${e.lineno})` : '') }); HELP.errs = HELP.errs.slice(-15); });
+window.addEventListener('error', e => { if (/ResizeObserver loop/i.test(String(e.message || ''))) return;   // 4.87: harmlose Browser-Meldung, kein Programmfehler
+  HELP.errs.push({ t: Date.now(), m: String(e.message || 'Fehler') + (e.lineno ? ` (Zeile ${e.lineno})` : '') }); HELP.errs = HELP.errs.slice(-15); });
 window.addEventListener('unhandledrejection', e => { const r = e.reason; HELP.errs.push({ t: Date.now(), m: 'Unbehandelt: ' + String((r && r.message) || r || '?').slice(0, 200) }); HELP.errs = HELP.errs.slice(-15); });
 try { HELP.msgs = JSON.parse(localStorage.getItem('companion_helpChat') || '[]').slice(-30); } catch (e) { quietErr(e); }
 function helpSave() { try { safeSet('companion_helpChat', JSON.stringify(HELP.msgs.slice(-30))); } catch (e) { quietErr(e); } }
@@ -344,7 +345,7 @@ OV_DEFS.push(['dlSheet', () => { const v = document.getElementById('dlSheet'); r
 // - „Bericht für Claude": alles kompakt als Datei zum Weitergeben.
 const WB_KEY = 'companion_workshop';
 // Hier trage ich ein, welche Punkte mit welcher Version behoben sind
-const WB_RESOLVED = {};
+const WB_RESOLVED = { '4.87': ['W-10', 'W-18', 'W-22', 'W-29', 'W-31'] };   // ResizeObserver, Dirigent-Abbruch, Stimme doppelt, Bildmodell
 function wbLoad() {
   try { const o = JSON.parse(localStorage.getItem(WB_KEY) || 'null'); if (o && o.items) return Object.assign({ seq: 0, items: [], proposals: [], changes: [], auto: true }, o); } catch (e) { quietErr(e); }
   return { seq: 0, items: [], proposals: [], changes: [], auto: true };
@@ -583,8 +584,10 @@ async function wbReport(opts) {
   const fmt = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const lines = [];
   lines.push(`# Werkstattbericht Notizen-App`, `Erstellt ${new Date().toLocaleString('de-DE')} · App-Version ${APP_VERSION} · ${all.length} gespeicherte Sitzungen${since ? ` · letzter Bericht ${fmt(since)}` : ''}`, '');
-  lines.push(`## Offene Punkte (${auto.length})`);
-  auto.forEach(x => {
+  // 4.87: Alte Punkte (seit über 7 Tagen nicht mehr aufgetreten) nur kurz am Ende - sie stammen oft aus längst geänderten Versionen
+  const WB_OLD = 7 * 864e5, oldPts = auto.filter(x => Date.now() - (x.last || x.t) > WB_OLD), freshPts = auto.filter(x => !oldPts.includes(x));
+  lines.push(`## Offene Punkte (${freshPts.length}${oldPts.length ? `, dazu ${oldPts.length} ältere am Ende` : ''})`);
+  freshPts.forEach(x => {
     lines.push(`### ${x.id} · ${x.sev} · ${x.title}${x.count > 1 ? ` (${x.count}× in ${x.sessions.length} Sitzungen)` : ''}${x.t > since ? ' · NEU' : ''}`);
     lines.push(`Zuerst ${fmt(x.t)} (v${x.version}), zuletzt ${fmt(x.last)}.${x.reopened ? ' Wieder aufgetreten nach „erledigt".' : ''}`);
     if (x.detail) lines.push(x.detail);
@@ -593,7 +596,9 @@ async function wbReport(opts) {
     if (x.fix) lines.push('Vorschlag: ' + x.fix);
     lines.push('');
   });
-  if (!auto.length) lines.push('(keine)', '');
+  if (!freshPts.length) lines.push('(keine)', '');
+  if (oldPts.length) { lines.push(`## Ältere Punkte (${oldPts.length}) - seit über 7 Tagen nicht mehr aufgetreten, vermutlich überholt`);
+    oldPts.forEach(x => lines.push(`- ${x.id} · ${x.sev} · ${x.title}${x.count > 1 ? ` (${x.count}×)` : ''} · zuerst v${x.version}, zuletzt ${fmt(x.last || x.t)}`)); lines.push(''); }
   lines.push(`## Til hat notiert (${notes.length})`);
   notes.forEach(x => lines.push(`- ${x.id} · ${fmt(x.t)}${x.where ? ' · ' + x.where : ''}: ${x.detail || x.title}`));
   if (!notes.length) lines.push('(keine)');

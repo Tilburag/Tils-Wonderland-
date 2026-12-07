@@ -961,9 +961,10 @@ function matchVoiceName(name, who) {
   const hit = cands.find(c => c.n === want)
     || cands.find(c => c.n.startsWith(want) || want.startsWith(c.n))
     || cands.find(c => c.n.includes(want) || want.includes(c.n));
-  logEvent('msg', { role: 'system', text: hit
-    ? `Stimme für ${who || 'die Figur'}: ${hit.v.name}`
-    : `Stimme "${name}" für ${who || 'die Figur'} nicht gefunden - bitte im Editor wählen.` });
+  const line = hit ? `Stimme für ${who || 'die Figur'}: ${hit.v.name}` : `Stimme "${name}" für ${who || 'die Figur'} nicht gefunden - bitte im Editor wählen.`;
+  // 4.87: dieselbe Meldung kurz hintereinander nur einmal
+  if (!(matchVoiceName.last && matchVoiceName.last.t === line && Date.now() - matchVoiceName.last.at < 10000)) logEvent('msg', { role: 'system', text: line });
+  matchVoiceName.last = { t: line, at: Date.now() };
   return hit ? hit.v.voice_id : '';
 }
 
@@ -1554,8 +1555,16 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.86';
+const APP_VERSION = '4.87';
 const CHANGELOG = [
+  { v: '4.87', date: '2026-12-07', items: [
+    '🧪 Testlabor ist jetzt immer im Menü (☰ → Testlabor und in den Einstellungen) - bisher nur, wenn die Versuchsfunktionen an waren, deshalb war der Testabend-Check nicht zu finden. Ohne Versuchsfunktionen zeigt es nur den Check.',
+    '🖼️ Bilder verstehen: Kann das eingestellte Modell keine Bilder (Fehler „At most 0 image(s)“), nimmt die App von selbst glm-5-3-flash-uncensored und merkt sich das für die Sitzung. Der Testabend-Check warnt, wenn dort ein Modell ohne Bildsicht eingetragen ist.',
+    '🎼 Dirigent: „abgebrochen“ war kein Fehler - er hat nur aufgehört nachzudenken, weil du schon weitergesprochen hast. Steht jetzt als Erklärung im Protokoll statt als Meldung.',
+    '📒 Bericht für Claude: Punkte, die seit über 7 Tagen nicht mehr aufgetreten sind, stehen jetzt kurz am Ende unter „Ältere Punkte“ - oben nur, was wirklich aktuell ist.',
+    '✅ Im Werkstattbuch als erledigt abgehakt (behoben in 4.87): ResizeObserver-Meldungen, Dirigent „abgebrochen“, Stimme doppelt gemeldet, Bildmodell ohne Bildsicht.',
+    '🧹 Weniger Lärm im Bericht: die harmlose Browser-Meldung „ResizeObserver loop“ zählt nicht mehr als Programmfehler, und „Stimme nicht gefunden“ kommt nicht mehr doppelt.',
+  ] },
   { v: '4.86', date: '2026-12-07', items: [
     '📌 „Für Claude speichern“: Sag diesen Satz während des Abends (oder tipp ihn, oder tipp oben auf 📌), dann landet eine Markierung mit Uhrzeit und dem, was gerade lief, im Protokoll. Was du danach innerhalb von 25 Sekunden sagst, ist der Grund - es geht nur an Claude, nicht an die Figuren. Geht auch in einem Satz: „Für Claude speichern, das war zu schnell“.',
     'Nur genau dieser Satz löst es aus, damit nichts versehentlich hängen bleibt. Alle Markierungen stehen oben im „Bericht für Claude“. In privaten Runden wird nur die Markierung gespeichert, nicht der Grund.',

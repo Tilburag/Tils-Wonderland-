@@ -888,11 +888,25 @@ function toApiMessages(list, flavor) {
   });
 }
 
+// 4.87: Modelle, die laut Venice keine Bilder annehmen („At most 0 image(s)“) - gilt für diese Sitzung
+const BLIND_MODELS = new Set(); const VISION_FALLBACK = 'glm-5-3-flash-uncensored';
 async function callProvider(provider, systemPrompt, messages, temperature, maxTokens, opts) {
   const task = (opts && opts.task) || 'chat';
+  const hasImg = Array.isArray(messages) && messages.some(m => m && (m.image || (Array.isArray(m.images) && m.images.length)));
+  // 4.87: Kann das eingestellte Modell keine Bilder, gleich das bewährte sehende Modell nehmen
+  if (hasImg && provider === 'venice') {
+    const want = (opts && opts.model) || taskModelName(task) || '';
+    if (want && BLIND_MODELS.has(want)) opts = Object.assign({}, opts, { model: VISION_FALLBACK });
+  }
   try {
     return await callProviderOnce(provider, systemPrompt, messages, temperature, maxTokens || 800, opts);
   } catch (err) {
+    const used = (opts && opts.model) || taskModelName(task) || '';
+    if (hasImg && provider === 'venice' && /at most 0 image|does not support (image|vision)|image input.*not supported/i.test(String(err && err.message)) && used !== VISION_FALLBACK) {
+      BLIND_MODELS.add(used);
+      logEvent('msg', { role: 'system', text: `Bilder verstehen: ${used || 'das eingestellte Modell'} sieht keine Bilder - nehme ${VISION_FALLBACK}. Tipp: unter Einstellungen → Modelle bei „Bilder verstehen" leer lassen.` });
+      return await callProviderOnce(provider, systemPrompt, messages, temperature, maxTokens || 800, Object.assign({}, opts, { model: VISION_FALLBACK }));
+    }
     if (!err || err.code !== 'budget') throw err;
     const advice = taskThinks(task)
       ? 'Erhöhe das Budget für diese Aufgabe in den Einstellungen, oder trag dort ein Modell ohne Reasoning ein.'
