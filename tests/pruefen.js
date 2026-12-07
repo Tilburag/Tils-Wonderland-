@@ -353,6 +353,49 @@ test('Szenenbilder: Porträts als Vorlage, bei fünf Figuren die drei aus dem Mo
   } finally { await ctx.close(); }
 });
 
+test('Bewegungsprofil: Kurz davor merkt die Bewegung davor, Phase zählt, Kompass für die KI', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(() => {
+      // Gerät läuft: schnell, kurzer Hub oben, gleichmäßig
+      device1.getState = () => ({ texture: 'smooth', bpm: 130, low: 700, high: 900 });
+      device1.isConnected = () => true;
+      const t = Date.now();
+      prof.recent = [];
+      for (let i = 0; i < 8; i++) { profSnapshot(); prof.recent[prof.recent.length - 1].t = t - (8 - i) * 5000; }
+      hrRecordEvent('edge'); hrRecordEvent('edge');
+      // Puls-Lernen in der Phase „mittendrin“: langsam wirkt, sehr schnell eher nicht
+      const S = llGet().stats;
+      S['ph:mittel|tempo:langsam'] = { sum: 60, n: 20, likes: 0, lk: 0 };
+      S['ph:mittel|tempo:sehr schnell'] = { sum: -50, n: 20, likes: 0, lk: 0 };
+      ll.cache = null;
+      arousal = 55;
+      const P = profSummary();
+      return { trig: P.triggers.edge, hint: profileHint(), dash: profileDashHtml(), motion: buildMotionPromptForDevice ? true : false };
+    });
+    expect(r.trig.n === 2 && r.trig.top.tempo && r.trig.top.tempo.label === 'schnell', 'Kurz-davor-Muster falsch: ' + JSON.stringify(r.trig));
+    expect(/jetzigen Phase \(mittendrin\).*Tempo langsam/.test(r.hint), 'Phasen-Kompass fehlt: ' + r.hint);
+    expect(/Weniger: Tempo sehr schnell/.test(r.hint), 'Gegenrichtung fehlt: ' + r.hint);
+    expect(/Bis kurz vor den Höhepunkt.*Tempo schnell \(2 von 2/.test(r.hint), 'Kurz-davor-Kompass fehlt: ' + r.hint);
+    expect(/Vor „Kurz davor“ \(2×\)/.test(r.dash), 'Auswertung zeigt das Profil nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Bewegungsprofil: ohne verbundenes Gerät wird nichts gemerkt', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base);
+  try {
+    const n = await page.evaluate(() => {
+      device1.getState = () => ({ texture: 'smooth', bpm: 130, low: 700, high: 900 });
+      device1.isConnected = () => false;
+      prof.recent = []; for (let i = 0; i < 8; i++) profSnapshot();
+      hrRecordEvent('edge');
+      return profLoad().events.length;
+    });
+    expect(n === 0, 'Testlauf ohne Gerät wurde gemerkt');
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();

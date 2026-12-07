@@ -3883,8 +3883,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.73';
+const APP_VERSION = '4.74';
 const CHANGELOG = [
+  { v: '4.74', date: '2026-12-07', items: [
+    '🧭 Dein persönliches Bewegungsprofil: Die App lernt jetzt getrennt nach Phase des Abends (am Anfang, mittendrin, kurz vor dem Ende), was bei dir wirkt - am Anfang darf etwas anderes gut sein als kurz vor Schluss. Wie bisher nur mit Pulsgurt (Puls bzw. Körpergeräusche und deine 🔥 👍 👎).',
+    'Neu gemerkt: welche Bewegung in der Minute vor „Kurz davor“ und „Gekommen“ lief - das stärkste Zeichen überhaupt. Zählt nur mit verbundenem Gerät, Testläufe ohne Gerät bleiben außen vor. Dazu fließen die bei FapTap gemerkten Bewegungen mit ein.',
+    'Die Figuren und jetzt auch die Bewegungs-KI bekommen daraus einen kurzen Kompass für die jetzige Phase („mittendrin wirkt langsam mit langem Hub; bis kurz davor gebracht hat dich meist …“). Übersicht unter Auswertung → „🧭 Dein Bewegungsprofil“.',
+  ] },
   { v: '4.73', date: '2026-12-07', items: [
     '🖼 Gleiches Gesicht in jedem Bild: Szenenbilder (auch die automatischen an Wendepunkten) malen Figuren mit Porträt jetzt standardmäßig über ihr Porträt als Vorlage - vorher nur, wenn man es in den Einstellungen eigens eingeschaltet hatte; sonst entstand jedes Mal ein etwas anderes Gesicht aus der Beschreibung. Wer es ausgeschaltet hatte, behält seine Wahl (Einstellungen → Bilder → Porträt als Vorlage).',
     'Bei mehr als drei Figuren kommen die drei ins Bild, um die es gerade geht (wer genannt wird und wer zuletzt gesprochen hat) - vorher fiel die App dann ganz auf die Beschreibung zurück.',
@@ -11655,6 +11660,7 @@ function afterOrgasmPause() {
   addMsg('system', '🌿 Schön. Noch fünf Minuten zum Nachglühen, dann macht die App Pause' + (a === 'day' ? ' bis morgen.' : '.'));
 }
 function hrRecordEvent(type) {
+  try { if (type === 'edge' || type === 'came') profOnEvent(type); } catch (e) {}   // 4.74
   if (type === 'came') { try { onCame(); } catch (e) {} try { afterOrgasmPause(); } catch (e) {} }
   try { hrLogEvent(type); } catch (e) {}
   if (!hr.connected || hr.history.length < 10) return;
@@ -13844,6 +13850,7 @@ function renderDashboard() {
   if (thin) fazit.push(`${thin} Ergebnisse beruhen auf nur einer Messung - eine Wiederholung macht sie verlässlicher.`);
   html += sec('⏱ Antwortzeit', latDashHtml());
   html += sec('🧠 Live gelernt', learnedDashHtml());
+  html += sec('🧭 Dein Bewegungsprofil', profileDashHtml());
   html += sec('Fazit', fazit.length ? '<p style="font-size:14px; line-height:1.55;">' + fazit.join(' ') + '</p>' : '<p class="hint">Sobald Tests und Messungen vorliegen, steht hier deine Auswertung.</p>');
   html += `<div class="btn-row" style="margin-top:18px; flex-wrap:wrap;">
     <button class="btn-secondary" id="dashToMem" type="button" title="Passiert nach jedem Entdecken-Durchlauf automatisch - hier nur von Hand auffrischen">↻ Gedächtnis jetzt auffrischen</button>
@@ -21235,7 +21242,7 @@ async function askEnsemble(userText, options) {
       try {
         const raw = await callProvider(
           provider,
-          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() : ''),
+          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() + profileHint() : ''),
           [{ role: 'user', content: 'Gib die Bewegungsdaten für die oben angegebenen Textabschnitte zurück.' }],
           0.3,
           // Short JSON, but a reasoning model still thinks first - and an empty
@@ -24547,6 +24554,8 @@ function llTick() {
   const keys = llKeys(); if (!keys.length) return;
   const S = llGet().stats;
   keys.forEach(k => { const e = S[k] || (S[k] = { sum: 0, n: 0, likes: 0, lk: 0 }); e.sum += delta; e.n++; });
+  // 4.74: dieselbe Messung noch einmal je Phase (ruhig / mittendrin / kurz vor dem Ende)
+  profPhaseKeys(keys).forEach(k => { const e = S[k] || (S[k] = { sum: 0, n: 0, likes: 0, lk: 0 }); e.sum += delta; e.n++; });
   if (++ll.ticks % 6 === 0) llSave();
   ll.cache = null;
 }
@@ -24582,6 +24591,7 @@ function reactNow(kind, btn) {
   const keys = llKeys();
   const S = llGet().stats;
   keys.forEach(k => { const e = S[k] || (S[k] = { sum: 0, n: 0, likes: 0, lk: 0 }); e.likes += R.w; e.lk++; });
+  profPhaseKeys(keys).forEach(k => { const e = S[k] || (S[k] = { sum: 0, n: 0, likes: 0, lk: 0 }); e.likes += R.w; e.lk++; });   // 4.74
   const lastLine = (history.slice().reverse().find(m => m.role === 'assistant') || {}).content || '';
   const fig = (keys.find(k => k.startsWith('fig:')) || '').slice(4) || null;
   llGet().likes.push({ t: Date.now(), kind, fig, motion: llMotionWords(), line: String(lastLine).replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').slice(-160) });
@@ -24627,14 +24637,112 @@ function llSummary() {
   ll.cacheAt = Date.now();
   return ll.cache;
 }
+// ---------- 4.74: Persönliches Bewegungsprofil ----------
+// Führt zusammen, was die App über dich lernt: Puls bzw. Körpergeräusche und 🔥/👍/👎 je Bewegung (wie bisher,
+// nur mit Pulsgurt), jetzt zusätzlich getrennt nach Phase des Abends; welche Bewegung in der Minute vor
+// „Kurz davor“ und „Gekommen“ lief (nur mit verbundenem Gerät - Testläufe ohne Gerät zählen nicht);
+// und die Bewegungen, die du bei FapTap mit 🔥/👍 gemerkt hast. Ergebnis: ein Kompass für die Figuren
+// und die Bewegungs-KI, und eine Übersicht unter Auswertung → „Dein Bewegungsprofil“.
+const PROF_KEY = 'companion_moveProfile';
+const PROF_PHASES = [['ruhig', 'am Anfang, ruhig'], ['mittel', 'mittendrin'], ['hoch', 'kurz vor dem Ende']];
+const PROF_CATS = [['tempo', 'Tempo'], ['hub', 'Hub'], ['ort', 'Stelle'], ['art', 'Art']];
+const prof = { recent: [] };   // Bewegung der letzten 90 s (alle 5 s ein Schnappschuss)
+function profPhase() { const a = typeof arousal === 'number' ? arousal : 0; return a < 40 ? 'ruhig' : a < 75 ? 'mittel' : 'hoch'; }
+function profPhaseKeys(keys) { const ph = profPhase(); return keys.filter(k => !k.startsWith('fig:')).map(k => `ph:${ph}|${k}`); }
+function profLoad() { try { const o = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); if (o && Array.isArray(o.events)) return o; } catch (e) {} return { events: [] }; }
+function profSave(o) { o.events = o.events.slice(-80); safeSet(PROF_KEY, JSON.stringify(o)); }
+function profSnapshot() {
+  const st = device1 && device1.getState ? device1.getState() : null;
+  const moving = st && st.texture !== 'stop' && st.bpm > 0 && device1.isConnected && device1.isConnected();
+  prof.recent.push({ t: Date.now(), m: moving ? { tempo: llTempo(st.bpm), hub: llHub((st.high ?? 999) - (st.low ?? 0)), ort: llSpot(((st.low ?? 0) + (st.high ?? 999)) / 2), art: LL_TEX[st.texture] || st.texture } : null });
+  if (prof.recent.length > 18) prof.recent.shift();
+}
+setInterval(() => { try { profSnapshot(); } catch (e) {} }, 5000);
+// Was lief in der Minute davor? Gezählt wird, was dort am längsten lief.
+function profOnEvent(type) {
+  const win = prof.recent.filter(x => x.m && Date.now() - x.t <= 60000);
+  if (win.length < 3) return;   // zu wenig echte Bewegung (oder kein Gerät verbunden)
+  const keys = {};
+  PROF_CATS.forEach(([c]) => {
+    const cnt = {}; win.forEach(x => { cnt[x.m[c]] = (cnt[x.m[c]] || 0) + 1; });
+    keys[c] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+  });
+  const o = profLoad(); o.events.push({ t: Date.now(), type, keys, phase: profPhase() }); profSave(o);
+  logEvent('msg', { role: 'system', text: `🧭 Bewegungsprofil: „${type === 'edge' ? 'Kurz davor' : 'Gekommen'}“ nach ${PROF_CATS.map(([c]) => keys[c]).join(', ')} - gemerkt.` });
+}
+function profSummary() {
+  const S = llGet().stats;
+  const val = e => (e.n >= 12 ? e.sum / e.n : 0) + Math.max(-6, Math.min(6, e.likes || 0)) * 0.8;
+  const phases = {};
+  PROF_PHASES.forEach(([ph]) => {
+    const best = {}, worst = {};
+    PROF_CATS.forEach(([c]) => {
+      const rows = Object.entries(S).filter(([k, e]) => k.startsWith(`ph:${ph}|${c}:`) && (e.n >= 12 || (e.lk || 0) >= 2))
+        .map(([k, e]) => ({ label: k.split(':').pop(), v: val(e), n: e.n + (e.lk || 0) }));
+      const top = rows.filter(r => r.v > 1.2).sort((a, b) => b.v - a.v)[0];
+      const low = rows.filter(r => r.v < -1.2).sort((a, b) => a.v - b.v)[0];
+      if (top) best[c] = top; if (low) worst[c] = low;
+    });
+    phases[ph] = { best, worst };
+  });
+  const ev = profLoad().events;
+  const triggers = {};
+  ['edge', 'came'].forEach(type => {
+    const E = ev.filter(x => x.type === type);
+    const out = {};
+    PROF_CATS.forEach(([c]) => {
+      const cnt = {}; E.forEach(x => { cnt[x.keys[c]] = (cnt[x.keys[c]] || 0) + 1; });
+      const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+      if (top && top[1] >= 2 && top[1] / E.length >= 0.5) out[c] = { label: top[0], k: top[1], of: E.length };
+    });
+    triggers[type] = { n: E.length, top: out };
+  });
+  let ft = null;
+  try {
+    const L = lmLoad();
+    if (L.length) {
+      const med = a => { const b = a.filter(x => x > 0).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+      ft = { n: L.length, fire: L.filter(x => x.kind === 'fire').length, bpm: med(L.map(x => x.stats && x.stats.bpm)), len: med(L.map(x => x.stats && x.stats.len)) };
+    }
+  } catch (e) {}
+  return { phases, triggers, ft, events: ev.length };
+}
+function profWords(obj) { return PROF_CATS.filter(([c]) => obj[c]).map(([c, l]) => `${l} ${obj[c].label}`).join(', '); }
+// Kurzer Kompass für Figuren und Bewegungs-KI - nur, was belastbar ist
+function profileHint() {
+  const P = profSummary(); const ph = profPhase(); const cur = P.phases[ph];
+  const parts = [];
+  const lab = PROF_PHASES.find(x => x[0] === ph)[1];
+  if (Object.keys(cur.best).length) parts.push(`In der jetzigen Phase (${lab}) wirkt bei Til am stärksten: ${profWords(cur.best)}.`);
+  if (Object.keys(cur.worst).length) parts.push(`Weniger: ${profWords(cur.worst)}.`);
+  const tr = P.triggers.edge.n >= P.triggers.came.n ? P.triggers.edge : P.triggers.came;
+  if (Object.keys(tr.top).length) parts.push(`Bis kurz vor den Höhepunkt gebracht hat ihn bisher meist: ${PROF_CATS.filter(([c]) => tr.top[c]).map(([c, l]) => `${l} ${tr.top[c].label} (${tr.top[c].k} von ${tr.top[c].of} Mal)`).join(', ')}.`);
+  if (P.ft && P.ft.bpm) parts.push(`Bei FapTap markierte er ${P.ft.n} Bewegungen als gut, typisch etwa ${P.ft.bpm} Hübe pro Minute${P.ft.len ? `, Hub um ${P.ft.len}` : ''}.`);
+  return parts.length ? `\n\nPERSÖNLICHES BEWEGUNGSPROFIL (gelernt): ${parts.join(' ')} Ein Kompass, keine Regel - was Til gerade sagt, geht immer vor, und Abwechslung bleibt wichtig.` : '';
+}
+function profileDashHtml() {
+  const P = profSummary();
+  const anyPhase = PROF_PHASES.some(([ph]) => Object.keys(P.phases[ph].best).length || Object.keys(P.phases[ph].worst).length);
+  if (!anyPhase && !P.events && !P.ft) return '<p class="hint">Noch kein Profil. Es entsteht nebenbei: mit Pulsgurt aus Puls und 🔥 👍 👎 (je Phase des Abends), mit verbundenem Gerät aus dem, was vor „Kurz davor“ und „Gekommen“ lief, und aus den bei FapTap gemerkten Bewegungen.</p>';
+  const row = (lab, o) => `<tr><td style="opacity:0.75; padding:4px 8px 4px 0; vertical-align:top;">${lab}</td><td style="padding:4px 0;">${o.best && Object.keys(o.best).length ? '<span style="color:#5fd38a">▲</span> ' + esc(profWords(o.best)) : '<span class="hint">noch zu wenig</span>'}${o.worst && Object.keys(o.worst).length ? '<br><span style="color:#e0526b">▼</span> ' + esc(profWords(o.worst)) : ''}</td></tr>`;
+  let h = `<table style="width:100%; font-size:13.5px; border-collapse:collapse;">${PROF_PHASES.map(([ph, lab]) => row(lab, P.phases[ph])).join('')}</table>`;
+  ['edge', 'came'].forEach(type => {
+    const T = P.triggers[type]; if (!T.n) return;
+    h += `<p style="font-size:13.5px; margin:10px 0 0 0;">${type === 'edge' ? '🔥 Vor „Kurz davor“' : '💦 Vor dem Kommen'} (${T.n}×): ${Object.keys(T.top).length ? esc(PROF_CATS.filter(([c]) => T.top[c]).map(([c, l]) => `${l} ${T.top[c].label} (${T.top[c].k}/${T.top[c].of})`).join(', ')) : '<span class="hint">noch kein klares Muster</span>'}</p>`;
+  });
+  if (P.ft) h += `<p style="font-size:13.5px; margin:10px 0 0 0;">📺 Bei FapTap gemerkt: ${P.ft.n} Bewegungen (${P.ft.fire}× 🔥)${P.ft.bpm ? `, typisch ${P.ft.bpm}/min` : ''}.</p>`;
+  return h + '<p class="hint">Die Figuren und die Bewegungs-KI bekommen davon nur, was zur jetzigen Phase passt - als Kompass, nicht als Regel.</p>';
+}
+
 function learnedBlock() {
   const L = llSummary();
-  if (!L.good.length && !L.bad.length && !L.liked.length) return '';
+  const ph = profileHint();
+  if (!L.good.length && !L.bad.length && !L.liked.length) return ph;
   return `\n\nWAS DIE APP ÜBER TIL GELERNT HAT (aus euren Live-Sitzungen: Atem, Stöhnen, Puls und seine 🔥/👍/👎):`
     + (L.good.length ? ` Am stärksten reagiert er auf: ${L.good.join('; ')}.` : '')
     + (L.bad.length ? ` Weniger: ${L.bad.join('; ')}.` : '')
     + (L.liked.length ? ` Momente, die er mit 🔥 markiert hat: ${L.liked.map(x => `„…${x.line.slice(-90)}" (${x.motion})`).join(' · ')}.` : '')
-    + ' Nutze das als Kompass, nicht als starre Regel - Abwechslung und Überraschung bleiben wichtig, und was er gerade sagt, geht immer vor.';
+    + ' Nutze das als Kompass, nicht als starre Regel - Abwechslung und Überraschung bleiben wichtig, und was er gerade sagt, geht immer vor.' + ph;
 }
 function learnedDashHtml() {
   const L = llSummary();
