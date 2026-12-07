@@ -3884,8 +3884,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.75';
+const APP_VERSION = '4.76';
 const CHANGELOG = [
+  { v: '4.76', date: '2026-12-07', items: [
+    '🔁 Weiter wie letztes Mal: Auf der Startseite steht oben eine Karte mit deiner letzten Live-Runde. Ein Tipp - und es geht mit derselben Besetzung, derselben Szene, demselben Spiel und denselben Schaltern aus „Bevor es losgeht“ los. Kein Zusammenklicken mehr.',
+    'Die App merkt sich das jedes Mal, wenn du ein Live-Gespräch startest. Gibt es eine Figur inzwischen nicht mehr, fällt sie einfach weg. Läuft gerade ein Gespräch, bleibt die gewohnte „Weitermachen“-Karte.',
+  ] },
   { v: '4.75', date: '2026-12-07', items: [
     '🎵 Gerät im Takt der Stimme: Wenn eine Figur stöhnt, keucht oder „Jetzt!“, „Tiefer!“, „Fester!“ ruft, macht das Gerät genau in dem Moment einen kurzen, tiefen Akzent und kehrt dann zur laufenden Bewegung zurück. Bei einem tiefen Atemzug gibt es einen langen, langsamen Zug.',
     'Nur wenn sich das Gerät gerade bewegt - im Stand passiert nichts. Höchstens alle 2,5 Sekunden ein Akzent, damit es nicht hektisch wird. Eigene Bewegungsmarker der KI und Wortanker haben Vorrang.',
@@ -27559,6 +27563,52 @@ els.stopBtn.addEventListener('click', () => {
 function noteSession(kind, title, figs) {
   try { safeSet('companion_lastSession', JSON.stringify({ kind, title, figs: figs || [], t: Date.now() })); } catch (e) {}
 }
+// 4.76: „Weiter wie letztes Mal" - beim Live-Start ein Abbild merken: Besetzung, Szene, Spiel und
+// alle Schalter der Einrichtung. Auf der Startseite stellt ein Tipp genau das wieder her und legt los.
+const LIVE_SNAP_KEY = 'companion_lastLiveSetup';
+function liveSetupFields() {
+  return [...document.querySelectorAll('#liveSetup input[id], #liveSetup select[id], #liveSetup textarea[id]')]
+    .filter(el => el.id !== 'liveAddFigure' && el.type !== 'file' && el.type !== 'button' && el.type !== 'submit');
+}
+function saveLiveSnapshot() {
+  const figs = characters.filter(c => !c.isNarrator && c.figureId).map(c => ({ id: c.figureId, user: !!c.isUser }));
+  if (!figs.some(f => !f.user)) return null;
+  const fields = {};
+  liveSetupFields().forEach(el => { fields[el.id] = el.type === 'checkbox' || el.type === 'radio' ? !!el.checked : el.value; });
+  const snap = { figs, names: castNames(), scene: (els.liveScene.value || '').trim(), game: els.gameSelect.value || '', fields, t: Date.now() };
+  safeSet(LIVE_SNAP_KEY, JSON.stringify(snap));
+  return snap;
+}
+function lastLiveSnapshot() {
+  try { const s = JSON.parse(localStorage.getItem(LIVE_SNAP_KEY) || 'null'); return s && Array.isArray(s.figs) && s.figs.length ? s : null; } catch (e) { return null; }
+}
+// Stellt das Abbild her. Figuren, die es nicht mehr gibt, fallen still weg; fehlen alle, passiert nichts.
+function restoreLiveSnapshot(snap, opts) {
+  snap = snap || lastLiveSnapshot(); opts = opts || {};
+  if (!snap) return false;
+  const exist = snap.figs.filter(f => getFigure(f.id));
+  if (!exist.some(f => !f.user)) { showToast('Die Figuren vom letzten Mal gibt es nicht mehr'); return false; }
+  switchMode('live');
+  // ohne gemerkte Ich-Figur bleibt die bisherige stehen
+  const keepUser = !exist.some(f => f.user);
+  characters = characters.filter(c => c.isNarrator || (keepUser && c.isUser));
+  exist.forEach(f => addFigureToCast(f.id));
+  try { saveCharacters(); refreshCastViews(); } catch (e) {}
+  els.liveScene.value = snap.scene || '';
+  safeSet('companion_sceneDesc', els.liveScene.value);
+  const F = snap.fields || {};
+  const fire = el => { try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {} };
+  if (els.gameSelect.value !== (snap.game || '')) { els.gameSelect.value = snap.game || ''; fire(els.gameSelect); }
+  liveSetupFields().forEach(el => {
+    if (!(el.id in F) || el === els.gameSelect || el === els.liveScene) return;
+    if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== !!F[el.id]) { el.checked = !!F[el.id]; fire(el); } }
+    else if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === F[el.id])) return;
+    else if (el.value !== F[el.id]) { el.value = F[el.id]; fire(el); }
+  });
+  logEvent('msg', { role: 'system', text: `Weiter wie letztes Mal: ${exist.length} Figur(en), Szene und Einstellungen übernommen.` });
+  if (opts.start !== false) { enterLive(); try { els.liveStartBtn.click(); } catch (e) {} }
+  return true;
+}
 function lastSession() { try { return JSON.parse(localStorage.getItem('companion_lastSession') || 'null'); } catch (e) { return null; } }
 function playCounts() { try { return JSON.parse(localStorage.getItem('companion_playCount') || '{}'); } catch (e) { return {}; } }
 function noteRecent(key) {
@@ -27722,6 +27772,7 @@ els.liveStartBtn.addEventListener('click', () => {
   const hcOn = herCallEnabled();
   noteRecent(hcOn ? 'hercall' : (els.gameSelect.value || 'live'));
   noteSession(hcOn ? 'hercall' : 'live', hcOn ? 'Sie entscheidet' : els.gameSelect.value ? (els.gameSelect.selectedOptions[0] || {}).textContent : 'Live-Gespräch', castNames());
+  try { saveLiveSnapshot(); } catch (e) {}
   updateSessionTitle();
 });
 document.getElementById('setupSheet').querySelector('.sheet-head b').textContent = 'Bevor es losgeht';
@@ -28010,7 +28061,8 @@ function ringSulkBlock() {
 }
 function renderHomeExtras() {
   const cont = document.getElementById('homeContinue');
-  const L = lastSession();
+  const snap0 = lastLiveSnapshot();
+  const L = lastSession() || (snap0 ? { kind: 'live', title: 'Live-Gespräch', figs: snap0.names || [], t: snap0.t } : null);
   cont.innerHTML = '';
   const live = history.length > 0;
   if (L || live) {
@@ -28023,6 +28075,17 @@ function renderHomeExtras() {
     card.type = 'button'; card.className = 'home-continue';
     card.innerHTML = `<span class="hc-ic">${info.icon}</span><span class="hc-tx"><span class="hc-lbl">Weitermachen</span><b>${esc(title)}</b><span>${live ? history.length + ' Nachrichten · ' : ''}${esc(ago)}</span></span><span class="hc-go">▶</span>`;
     card.onclick = () => { if (live) { switchMode('live'); updateSessionTitle(); } else info.go(); };
+    // 4.76: kein laufendes Gespräch, aber ein gemerkter Live-Start → mit einem Tipp genauso weiter
+    const snap = !live && snap0 && (['live', 'hercall'].includes(L.kind) || snap0.t >= L.t) ? snap0 : null;
+    if (snap) {
+      const sw = new Date(snap.t), sm = Math.round((Date.now() - sw) / 60000);
+      const sago = sm < 2 ? 'gerade eben' : sm < 60 ? `vor ${sm} Min` : sm < 1440 ? `vor ${Math.round(sm / 60)} Std` : sw.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      const gname = snap.game ? ((GAME_INFO[snap.game] || {}).title || (([...els.gameSelect.options].find(o => o.value === snap.game) || {}).textContent) || '') : '';
+      const where = (snap.scene || '').split(/[.,;\n]/)[0].trim().slice(0, 40);
+      card.id = 'homeAgain';
+      card.innerHTML = `<span class="hc-ic">🔁</span><span class="hc-tx"><span class="hc-lbl">Weiter wie letztes Mal</span><b>${esc((snap.names || []).slice(0, 3).join(' & ') + ((snap.names || []).length > 3 ? ' +' + (snap.names.length - 3) : ''))}</b><span>${esc([gname, where, sago].filter(Boolean).join(' · '))} · alles wie gehabt</span></span><span class="hc-go">▶</span>`;
+      card.onclick = () => restoreLiveSnapshot(snap);
+    }
     cont.appendChild(card);
   }
   // 🌒 Abend starten: ein Tipp, alles läuft

@@ -426,6 +426,50 @@ test('Gerät im Takt der Stimme: Akzente bei Stöhnen und „Jetzt!“, langer Z
   } finally { await ctx.close(); }
 });
 
+test('Weiter wie letztes Mal: Besetzung, Szene und Schalter kommen mit einem Tipp zurück', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      const figs = figureArchive.filter(f => !(latestVersion(f) || {}).isUser).slice(0, 3);
+      if (figs.length < 3) return { skip: 'zu wenige Figuren: ' + figs.length };
+      switchMode('live');
+      characters = characters.filter(c => c.isUser || c.isNarrator);
+      figs.slice(0, 2).forEach(f => addFigureToCast(f.id));
+      els.liveScene.value = 'Eine Dachterrasse in der Nacht, warmer Wind';
+      const pace = document.getElementById('livePace');
+      const paceOld = pace.value, paceNew = [...pace.options].map(o => o.value).find(v => v !== paceOld);
+      pace.value = paceNew; pace.dispatchEvent(new Event('change', { bubbles: true }));
+      const bg = document.getElementById('bgAudioOn'); const bgWas = bg.checked;
+      bg.checked = !bgWas; bg.dispatchEvent(new Event('change', { bubbles: true }));
+      els.liveStartBtn.click();
+      const snap = lastLiveSnapshot();
+      // alles verstellen, Gespräch leeren
+      history.length = 0;
+      characters = characters.filter(c => c.isUser || c.isNarrator); addFigureToCast(figs[2].id);
+      els.liveScene.value = 'Etwas ganz anderes';
+      pace.value = paceOld; bg.checked = bgWas;
+      renderHomeExtras();
+      const card = document.getElementById('homeAgain');
+      const label = card ? card.textContent : '';
+      if (card) card.click();
+      await new Promise(r => setTimeout(r, 300));
+      return {
+        snapFigs: snap && snap.figs.length, label,
+        names: castNames(), want: figs.slice(0, 2).map(f => latestVersion(f).name.split(' ')[0]),
+        scene: els.liveScene.value, paceOk: pace.value === paceNew, bgOk: bg.checked === !bgWas, mode: currentMode,
+      };
+    });
+    if (r.skip) throw new Error(r.skip);
+    expect(r.snapFigs >= 2, 'Beim Start wurde kein Abbild gemerkt');
+    expect(/Weiter wie letztes Mal/.test(r.label), 'Startseite zeigt den Knopf nicht: ' + r.label);
+    expect(JSON.stringify(r.names) === JSON.stringify(r.want), `Besetzung ${r.names} statt ${r.want}`);
+    expect(r.scene === 'Eine Dachterrasse in der Nacht, warmer Wind', 'Szene nicht zurück: ' + r.scene);
+    expect(r.paceOk && r.bgOk, 'Schalter nicht zurück');
+    expect(r.mode === 'live', 'nicht im Live-Gespräch gelandet');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();
