@@ -1057,6 +1057,12 @@
   .me-medal { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
   .me-medal:last-child { border-bottom: 0; }
   #settingsSearch { width: 100%; box-sizing: border-box; height: 46px; border-radius: 14px; margin: 10px 0 12px; }
+  #setupPanel.set-simple .set-adv { display: none !important; }
+  #setupPanel:not(.set-simple) .set-more { display: none; }
+  .set-view { display: flex; gap: 6px; margin: 0 0 12px; }
+  .set-view button { flex: 1; width: auto; padding: 8px 10px; border-radius: 12px; font-size: 13.5px; background: var(--bg-panel); color: var(--text-dim); border: 1px solid var(--line); }
+  .set-view button.on { color: var(--text); border-color: var(--accent); }
+  .set-more { display: block; width: auto; margin: 12px 0 2px; font-size: 13px; padding: 7px 12px; opacity: 0.8; }
   .set-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--bg-panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; color: var(--text); font-family: var(--font-body); cursor: pointer; }
   .set-ic { width: 36px; height: 36px; border-radius: 10px; background: var(--bg-panel-raised); display: grid; place-items: center; flex: 0 0 36px; font-size: 17px; }
   .set-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1521,6 +1527,7 @@
         <input type="checkbox" id="liveSpatial" style="width:auto;">
         <span style="font-size:13.5px; color:var(--text);">Raumklang (mit Kopfhörern)</span>
       </label>
+      <p class="hint">Jede Figur bekommt ihren Platz: die erste links, die zweite rechts, der Erzähler in der Mitte. Flüstert eine Figur, rückt sie nah an dein Ohr. Der Ort bestimmt den Hall - im Bad hallt es, draußen klingt es offen. Nur mit ElevenLabs-Stimmen. Die Geräuschkulisse wird immer leiser, solange jemand spricht.</p>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:6px 0 0 26px;">
         <input type="checkbox" id="liveOverlap" style="width:auto;">
         <span style="font-size:13px; color:var(--text);">Stimmen dürfen sich überlappen</span>
@@ -1538,7 +1545,6 @@
         <option value="beste">Beste - immer drei Fassungen (etwas längere Wartezeit)</option>
       </select>
       <p class="hint">Bei mehreren Fassungen liest eine Prüf-KI alle und nimmt die, die am besten auf dich eingeht, zu den Figuren passt, nichts Früherem widerspricht und sich nicht wiederholt. „Ausgewogen“ macht das nur dort, wo ohnehin im Hintergrund geschrieben wird (Vorausdenken, Selbstlauf) - neue Nachrichten werden weiter sofort beantwortet. Im Protokoll steht jede Wahl mit Begründung.</p>
-      <p class="hint">Jede Figur bekommt ihren Platz: die erste links, die zweite rechts, der Erzähler in der Mitte. Flüstert eine Figur, rückt sie nah an dein Ohr. Der Ort bestimmt den Hall - im Bad hallt es, draußen klingt es offen. Nur mit ElevenLabs-Stimmen. Die Geräuschkulisse wird immer leiser, solange jemand spricht.</p>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
         <input type="checkbox" id="liveSfx" style="width:auto;">
@@ -3884,8 +3890,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.76';
+const APP_VERSION = '4.77';
 const CHANGELOG = [
+  { v: '4.77', date: '2026-12-07', items: [
+    '🧹 Aufgeräumte Einstellungen: Oben gibt es jetzt „Einfach“ und „Mehr - alle Feinheiten“. „Einfach“ (Standard) zeigt nur, was man wirklich mal umstellt. Feinschalter wie Modelle je Aufgabe, Bewegungs-Modus, Sprechpause, Musikstil, Vorausdenken, Antwortqualität, Bearbeitungsmodell oder die Spezial-Knöpfe der Sicherung sind ausgeblendet - sie gelten aber weiter mit ihren Werten.',
+    'Am Ende jedes Abschnitts steht, wie viele weitere Einstellungen es dort gibt - ein Tipp darauf schaltet auf „Mehr“. Die Suche findet immer alles, egal welche Ansicht.',
+    'Der Hinweis zum Raumklang steht wieder direkt unter seinem Schalter.',
+  ] },
   { v: '4.76', date: '2026-12-07', items: [
     '🔁 Weiter wie letztes Mal: Auf der Startseite steht oben eine Karte mit deiner letzten Live-Runde. Ein Tipp - und es geht mit derselben Besetzung, derselben Szene, demselben Spiel und denselben Schaltern aus „Bevor es losgeht“ los. Kein Zusammenklicken mehr.',
     'Die App merkt sich das jedes Mal, wenn du ein Live-Gespräch startest. Gibt es eine Figur inzwischen nicht mehr, fällt sie einfach weg. Läuft gerade ein Gespräch, bleibt die gewohnte „Weitermachen“-Karte.',
@@ -28605,6 +28616,7 @@ const settingsUi = { mode: 'menu' };
   head.id = 'settingsHead';
   head.innerHTML = `<h1 class="home-hello" style="font-size:34px;">Einstellungen</h1>
     <input type="search" id="settingsSearch" placeholder="🔍 Suchen: Stimme, PIN, Bilder …" autocomplete="off">
+    <div class="set-view" id="settingsView" role="group" aria-label="Ansicht der Einstellungen"><button type="button" data-v="einfach">Einfach</button><button type="button" data-v="mehr">Mehr - alle Feinheiten</button></div>
     <div id="settingsMenu"></div>
     <button type="button" class="btn-secondary" id="settingsBack" style="display:none; width:auto; margin:4px 0 12px;">‹ Alle Einstellungen</button>`;
   els.settingsPanel.insertBefore(head, els.settingsPanel.firstChild);
@@ -28617,8 +28629,52 @@ const settingsUi = { mode: 'menu' };
   document.getElementById('settingsSearch').oninput = (e) => { const q = e.target.value.trim(); settingsUi.mode = q ? 'search' : 'menu'; settingsUi.q = q; renderSettingsView(); };
   document.getElementById('settingsBack').onclick = () => { settingsUi.mode = 'menu'; document.getElementById('settingsSearch').value = ''; renderSettingsView(); window.scrollTo(0, 0); };
 }
+// 4.77: Einfach / Mehr. „Einfach" blendet Feinschalter aus, die man selten anfasst - ihre Werte gelten weiter.
+// Gekennzeichnet wird der Baustein im Abschnitt, dazu seine Überschrift davor und seine Hinweise danach.
+const SET_ADVANCED = [
+  'motionMode', 'motionVocab', 'taskModels',                                    // KI
+  'localSpeechOnly', 'localSpeechInfo~', 'callMode', 'speechGap', 'bodySenseWhen', 'bodyEdge!',     // Stimme
+  'liveMusicFollow', 'musicStyle', 'liveOverlap', 'livePrecog', 'liveBestOf',  // Klang
+  'liveVoiceMotion', 'liveFillers', 'fillerPreview', 'liveBeatBreath',
+  'edgeSwap',                                                                   // Edge
+  'refModel', 'padAutoImage',                                                   // Bilder
+  'importImagesBtn', 'galleryCleanBtn', 'galleryCleanInfo~',                                       // Sicherung
+];
+function settingsView() { return localStorage.getItem('companion_settingsView') === 'mehr' ? 'mehr' : 'einfach'; }
+function markAdvancedSettings() {
+  const secs = settingsSections(), per = new Map();
+  SET_ADVANCED.forEach(key => {
+    const noHints = key.endsWith('!'), uncounted = key.endsWith('~'), id = key.replace(/[!~]$/, '');
+    const el = document.getElementById(id); if (!el) return;
+    const sec = secs.find(s => s.contains(el)); if (!sec) return;
+    let row = el; while (row.parentElement && row.parentElement !== sec) row = row.parentElement;
+    if (row.parentElement !== sec) return;
+    row.classList.add('set-adv');
+    if (!uncounted) per.set(sec, (per.get(sec) || 0) + 1);
+    const bare = n => !n.querySelector('input,select,textarea,button') && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(n.tagName);
+    // Überschrift davor (Label/H3 ohne eigenes Bedienteil), notfalls über Hinweise hinweg
+    const back = []; let pv = row.previousElementSibling;
+    while (pv && pv.tagName === 'P' && pv.classList.contains('hint') && !pv.id) { back.push(pv); pv = pv.previousElementSibling; }
+    if (pv && /^(LABEL|H3|H4)$/.test(pv.tagName) && bare(pv) && !pv.classList.contains('set-adv')) { back.push(pv); back.forEach(n => n.classList.add('set-adv')); }
+    // Hinweise danach gehören dazu
+    if (!noHints) { let nx = row.nextElementSibling; while (nx && nx.tagName === 'P' && nx.classList.contains('hint') && !nx.id) { nx.classList.add('set-adv'); nx = nx.nextElementSibling; } }
+  });
+  per.forEach((cnt, sec) => {
+    if (sec.querySelector(':scope > .set-more')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-secondary set-more';
+    b.textContent = `+ ${cnt} weitere Einstellung${cnt === 1 ? '' : 'en'} hier (Ansicht „Mehr")`;
+    b.onclick = () => { safeSet('companion_settingsView', 'mehr'); renderSettingsView(); setTimeout(() => { try { sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }, 60); };
+    sec.appendChild(b);
+  });
+}
+try { markAdvancedSettings(); } catch (e) {}
+document.getElementById('settingsView').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; safeSet('companion_settingsView', b.dataset.v); renderSettingsView(); };
 function renderSettingsView() {
   const menu = document.getElementById('settingsMenu'), back = document.getElementById('settingsBack');
+  // Einfach/Mehr: die Suche findet immer alles
+  const simple = settingsView() === 'einfach' && settingsUi.mode !== 'search';
+  els.setupPanel.classList.toggle('set-simple', simple);
+  document.querySelectorAll('#settingsView button').forEach(b => b.classList.toggle('on', b.dataset.v === settingsView()));
   const panel = els.setupPanel;
   const secs = settingsSections();
   const looseParts = [...panel.children].filter(n => n.dataset && n.dataset.group);

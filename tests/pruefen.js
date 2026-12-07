@@ -470,6 +470,23 @@ test('Weiter wie letztes Mal: Besetzung, Szene und Schalter kommen mit einem Tip
   } finally { await ctx.close(); }
 });
 
+test('Einstellungen: „Einfach“ blendet Feinschalter aus, „Mehr“ und die Suche zeigen alles', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const vis = id => page.evaluate(i => { const e = document.getElementById(i); return !!e && !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); }, id);
+    await page.evaluate(() => showSettings('voice'));
+    expect(await vis('ttsSource'), 'Hauptschalter (Stimme) fehlt in „Einfach“');
+    expect(!(await vis('speechGap')), 'Feinschalter Sprechpause ist in „Einfach“ sichtbar');
+    const more = await page.evaluate(() => { const b = [...document.querySelectorAll('.set-more')].find(x => x.offsetParent); return b ? b.textContent : ''; });
+    expect(/\+ \d+ weitere/.test(more), 'Hinweis „+ N weitere“ fehlt');
+    await page.evaluate(() => { [...document.querySelectorAll('.set-more')].find(x => x.offsetParent).click(); });
+    expect(await vis('speechGap'), 'Nach „Mehr“ fehlt die Sprechpause');
+    await page.evaluate(() => { localStorage.setItem('companion_settingsView', 'einfach'); showSettings(); const s = document.getElementById('settingsSearch'); s.value = 'Antwortqualität'; s.dispatchEvent(new Event('input')); });
+    expect(await vis('liveBestOf'), 'Suche findet die ausgeblendete Antwortqualität nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();
