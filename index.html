@@ -1408,6 +1408,7 @@
         <select id="d1vibe" onchange="safeSet('companion_d1_vibe', this.value)"><option value="off">aus</option><option value="V0">an Ausgang V0</option><option value="V1">an Ausgang V1</option><option value="V2">an Ausgang V2</option></select>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1tint" style="width:auto;" onchange="safeSet('companion_tint', this.checked ? '1' : '0')">Figur und Handlung spürbar machen</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1words" style="width:auto;" onchange="safeSet('companion_wordAnchors', this.checked ? '1' : '0')">Gerät folgt den Worten (hoch, Spitze, runter, Schaft, langsam, schneller, warte …)</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="d1accents" style="width:auto;" onchange="safeSet('companion_voiceAccents', this.checked ? '1' : '0')">Gerät im Takt der Stimme: kurzer tiefer Akzent bei Stöhnen, Keuchen, „Jetzt!“ - ein langer Zug bei einem tiefen Atemzug</label>
         <label for="d1lead" style="margin-top:8px;">Zeitlicher Abgleich Gerät ↔ Stimme</label>
         <select id="d1lead" onchange="safeSet('companion_motionLead', this.value)"><option value="auto">automatisch (mit Bluetooth-Kopfhörern 0,2 s später)</option><option value="-400">Gerät 0,4 s später</option><option value="-200">Gerät 0,2 s später</option><option value="0">genau gleichzeitig</option><option value="200">Gerät 0,2 s früher</option><option value="400">Gerät 0,4 s früher</option></select>
         <p class="hint">Bluetooth-Kopfhörer spielen die Stimme etwas verzögert ab - dann muss das Gerät etwas später starten, damit „hoch" und die Bewegung zusammenfallen. Fühlt es sich zu früh oder zu spät an, hier nachstellen.</p>
@@ -3883,8 +3884,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.74';
+const APP_VERSION = '4.75';
 const CHANGELOG = [
+  { v: '4.75', date: '2026-12-07', items: [
+    '🎵 Gerät im Takt der Stimme: Wenn eine Figur stöhnt, keucht oder „Jetzt!“, „Tiefer!“, „Fester!“ ruft, macht das Gerät genau in dem Moment einen kurzen, tiefen Akzent und kehrt dann zur laufenden Bewegung zurück. Bei einem tiefen Atemzug gibt es einen langen, langsamen Zug.',
+    'Nur wenn sich das Gerät gerade bewegt - im Stand passiert nichts. Höchstens alle 2,5 Sekunden ein Akzent, damit es nicht hektisch wird. Eigene Bewegungsmarker der KI und Wortanker haben Vorrang.',
+    'Abschaltbar unter Gerät 1, direkt unter „Gerät folgt den Worten“.',
+  ] },
   { v: '4.74', date: '2026-12-07', items: [
     '🧭 Dein persönliches Bewegungsprofil: Die App lernt jetzt getrennt nach Phase des Abends (am Anfang, mittendrin, kurz vor dem Ende), was bei dir wirkt - am Anfang darf etwas anderes gut sein als kurz vor Schluss. Wie bisher nur mit Pulsgurt (Puls bzw. Körpergeräusche und deine 🔥 👍 👎).',
     'Neu gemerkt: welche Bewegung in der Minute vor „Kurz davor“ und „Gekommen“ lief - das stärkste Zeichen überhaupt. Zählt nur mit verbundenem Gerät, Testläufe ohne Gerät bleiben außen vor. Dazu fließen die bei FapTap gemerkten Bewegungen mit ein.',
@@ -6980,6 +6986,7 @@ try { const co = document.getElementById('conductorOn'); if (co) co.checked = co
 try { const ts = document.getElementById('twistSel'); if (ts) ts.value = twistSetting(); const lv = document.getElementById('lively'); if (lv) lv.checked = localStorage.getItem('companion_lively') !== '0'; } catch (e) {}
 try { const sw = document.getElementById('d1swsig'); if (sw) sw.checked = localStorage.getItem('companion_swipeSig') !== '0'; } catch (e) {}
 try { const ti = document.getElementById('d1tint'); if (ti) ti.checked = localStorage.getItem('companion_tint') !== '0'; } catch (e) {}
+try { const va = document.getElementById('d1accents'); if (va) va.checked = voiceAccentsOn(); } catch (e) {}
 try { const wa = document.getElementById('d1words'); if (wa) wa.checked = localStorage.getItem('companion_wordAnchors') !== '0'; const ld = document.getElementById('d1lead'); if (ld) ld.value = localStorage.getItem('companion_motionLead') || 'auto'; } catch (e) {}
 try { const vs = document.getElementById('d1vibe'); if (vs) vs.value = localStorage.getItem('companion_d1_vibe') || 'off'; } catch (e) {}
 const device1 = createDevice(els.connectBtn, els.bleStatus, els.motionStatus, els.motionTrackFill, 'Gerät 1', 'd1');
@@ -10024,6 +10031,38 @@ function applyCue(num, cue) {
 // ändert das Tempo - unabhängig davon, ob die KI einen Marker gesetzt hat.
 // Hat sie an der Stelle selbst einen gesetzt, gilt ihrer.
 function wordAnchorsOn() { return localStorage.getItem('companion_wordAnchors') !== '0'; }
+// ---------- 4.75: Gerät im Takt der Stimme ----------
+// Stöhnen, Keuchen, ein Aufschrei oder ein ausgerufenes „Jetzt!“ setzen einen kurzen, tiefen Akzent; ein tiefer
+// Atemzug wird zu einem langsamen, langen Zug. Danach läuft die bisherige Bewegung weiter. Steht das Gerät
+// (Pause, Bereitmachen, Stillhalten), passiert nichts - ein Akzent startet nie eine Bewegung aus dem Stand.
+function voiceAccentsOn() { return localStorage.getItem('companion_voiceAccents') !== '0'; }
+const ACCENT_RE = /\[(?:stöhnt(?: laut| auf| lustvoll| mit vollem mund)?|keucht(?: auf)?|schnappt nach luft|schreit(?: auf| lustvoll)?|ruft laut)\]|\b(?:jetzt|ja|tiefer|fester|komm|genau da)!/gi;
+const BREATH_TAG_RE = /\[(?:atmet (?:tief|schwer)(?: ein| aus)?|holt tief luft|seufzt tief)\]/gi;
+function addVoiceAccents(pieces) {
+  if (!voiceAccentsOn()) return 0;
+  let added = 0;
+  pieces.forEach(p => {
+    if (!p || !p.text || p.silent) return;
+    const text = String(p.text);
+    const found = [];
+    ACCENT_RE.lastIndex = 0; let m;
+    while ((m = ACCENT_RE.exec(text))) found.push({ at: m.index, what: 'accent', word: m[0] });
+    BREATH_TAG_RE.lastIndex = 0;
+    while ((m = BREATH_TAG_RE.exec(text))) found.push({ at: m.index, what: 'breath', word: m[0] });
+    found.sort((a, b) => a.at - b.at);
+    let lastAt = -999, n = 0;
+    found.forEach(f => {
+      if (n >= 3 || f.at - lastAt < 50) return;
+      // eigene Marker der KI und Wortanker in der Nähe gehen vor
+      if ((p.cues || []).some(c => Math.abs(c.at - f.at) <= 30)) return;
+      p.cues = (p.cues || []).concat([{ at: f.at, cue: { kind: 'anchor', what: f.what, word: f.word.replace(/[\[\]!]/g, ''), slow: false, label: 'Stimme „' + f.word + '"' } }]);
+      lastAt = f.at; n++; added++;
+    });
+    if (p.cues) p.cues.sort((a, b) => a.at - b.at);
+  });
+  if (added) logEvent('msg', { role: 'system', text: `Gerät im Takt der Stimme: ${added} Akzent(e) eingeplant.` });
+  return added;
+}
 // Positiv = Gerät früher, negativ = Gerät später als die berechnete Stelle.
 function motionLeadMs() {
   const v = localStorage.getItem('companion_motionLead') || 'auto';
@@ -10112,6 +10151,19 @@ function applyAnchor(cue) {
     if (idle) return;
     dev.runSequence([{ type: 'hold', ms: 1800 }, { type: 'osc', low, high, bpm, texture: tex, ms: 0 }]);
     what = 'kurz innehalten';
+  } else if (cue.what === 'accent' || cue.what === 'breath') {
+    // 4.75: nur auf eine laufende Bewegung, höchstens alle 2,5 s
+    if (idle || Date.now() - (applyAnchor.accentAt || 0) < 2500) return;
+    applyAnchor.accentAt = Date.now();
+    if (cue.what === 'accent') {
+      const deep = Math.max(0, low - 40);
+      const ms = Math.max(160, Math.min(320, Math.round((high - deep) / 999 * 380)));
+      dev.runSequence([{ type: 'move', to: deep, ms, ease: 'sine' }, { type: 'hold', ms: 120 }, { type: 'osc', low, high, bpm, texture: tex, ms: 0 }]);
+      what = `tiefer Akzent (auf ${deep} in ${ms} ms), dann weiter`;
+    } else {
+      dev.runSequence([{ type: 'move', to: Math.min(999, high + 40), ms: 1500, ease: 'sine' }, { type: 'move', to: Math.max(0, low - 20), ms: 1800, ease: 'sine' }, { type: 'osc', low, high, bpm, texture: tex, ms: 0 }]);
+      what = 'ein langer Zug mit dem Atem, dann weiter';
+    }
   }
   if (what) logEvent('msg', { role: 'system', text: `Gerät 1 folgt dem Wort „${cue.word}": ${what}` });
 }
@@ -21233,7 +21285,7 @@ async function askEnsemble(userText, options) {
     // Unnötige Anfahrten ("zu 950 in 1s" direkt vor einem Bereich, der 950
     // ohnehin enthält) weglassen - sie unterbrachen bei jeder Zeile den Rhythmus.
     try { fixStoryCues(pieces); } catch (e) {}
-    if (!holdNow) { try { addWordAnchors(pieces); } catch (e) {} }
+    if (!holdNow) { try { addWordAnchors(pieces); } catch (e) {} try { addVoiceAccents(pieces); } catch (e) {} }
     const sfxPlan = planSfx(pieces);
     const replyShownAt = Date.now();
 

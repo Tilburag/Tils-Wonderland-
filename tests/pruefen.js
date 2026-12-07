@@ -396,6 +396,36 @@ test('Bewegungsprofil: ohne verbundenes Gerät wird nichts gemerkt', async ({ br
   } finally { await ctx.close(); }
 });
 
+test('Gerät im Takt der Stimme: Akzente bei Stöhnen und „Jetzt!“, langer Zug beim Atem, nichts im Stand', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(() => {
+      const pieces = [{ text: 'Vera: [stöhnt] Ja, so ist es gut. Bleib genau so, ich will dich spüren. Jetzt! Gib mir alles, lass einfach los und bleib ganz bei mir. [atmet tief ein] Ganz ruhig.', cues: [] }];
+      const n = addVoiceAccents(pieces);
+      const cues = pieces[0].cues.map(c => c.cue.what + '@' + c.at);
+      const seqs = [];
+      device1.runSequence = steps => seqs.push(steps);
+      device1.getState = () => ({ texture: 'smooth', bpm: 80, low: 300, high: 700 });
+      applyAnchor.accentAt = 0;
+      applyAnchor(pieces[0].cues[0].cue);                  // Akzent
+      applyAnchor(pieces[0].cues[1].cue);                  // zu kurz danach: ausgelassen
+      applyAnchor.accentAt = 0;
+      applyAnchor(pieces[0].cues.find(c => c.cue.what === 'breath').cue);
+      const moving = seqs.length;
+      device1.getState = () => ({ texture: 'stop', bpm: 0, low: 0, high: 0 });
+      applyAnchor.accentAt = 0;
+      applyAnchor(pieces[0].cues[0].cue);
+      return { n, cues, seqs, moving, after: seqs.length };
+    });
+    expect(r.n === 3 && r.cues[0].startsWith('accent') && r.cues.some(c => c.startsWith('breath')), 'Akzente falsch eingeplant: ' + r.cues.join(', '));
+    expect(r.moving === 2, `${r.moving} Abläufe statt 2 (Abstand von 2,5 s nicht eingehalten?)`);
+    const acc = r.seqs[0];
+    expect(acc[0].type === 'move' && acc[0].to === 260 && acc[acc.length - 1].type === 'osc' && acc[acc.length - 1].low === 300 && acc[acc.length - 1].high === 700 && acc[acc.length - 1].bpm === 80, 'Akzent kehrt nicht zur alten Bewegung zurück: ' + JSON.stringify(acc));
+    expect(r.after === r.moving, 'Akzent hat ein stehendes Gerät bewegt');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 // ---------- Ablauf ----------
 (async () => {
   const server = await startServer();
