@@ -1004,6 +1004,24 @@
   .hc-go { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; flex: 0 0 40px; }
   .play-tile .pt-ic { font-size: 20px; line-height: 1; }
   .play-group { color: var(--gold); margin-top: 20px; }
+  /* 4.67: Spielen - Filter, Lieblinge, Zeilen */
+  .pl-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 0; padding: 4px 16px; }
+  .pl-chips::-webkit-scrollbar { display: none; }
+  .pl-chip { flex: none; width: auto; height: auto; border: 1px solid var(--line); border-radius: 18px; padding: 8px 14px; font-size: 13px; background: transparent; color: var(--text-dim); font-family: var(--font-body); }
+  .pl-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .pl-hero { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; }
+  .pl-hero::-webkit-scrollbar { display: none; }
+  .pl-hcard { flex: none; width: 44%; min-height: 132px; scroll-snap-align: start; position: relative; text-align: left; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 4px; color: var(--text); font-family: var(--font-body);
+    background: linear-gradient(135deg, rgba(214,178,94,0.22), var(--bg-panel) 70%); border: 1px solid rgba(214,178,94,0.3); }
+  .pl-hcard.first { width: 70%; background: linear-gradient(135deg, rgba(210,79,108,0.38), var(--bg-panel) 72%); border-color: rgba(210,79,108,0.4); }
+  .pl-hcard b { font-size: 16px; margin-top: 6px; } .pl-hcard > span:not(.pl-hic):not(.pl-play) { font-size: 12.5px; color: var(--text-dim); padding-right: 46px; }
+  .pl-hic { font-size: 28px; line-height: 1; }
+  .pl-play { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .pl-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .pl-row { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; text-align: left; background: var(--bg-panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; color: var(--text); font-family: var(--font-body); }
+  .pl-ri { width: 42px; height: 42px; flex: none; border-radius: 12px; background: var(--bg-panel-raised, #2a2125); display: flex; align-items: center; justify-content: center; font-size: 21px; }
+  .pl-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pl-tx b { font-size: 15px; } .pl-tx span { font-size: 12.5px; color: var(--text-dim); }
+  .pl-go { color: var(--text-dim); font-size: 22px; flex: none; }
   .me-card { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 20px; padding: 14px 16px; margin-top: 12px; }
   .me-bars { display: flex; align-items: flex-end; gap: 6px; height: 80px; }
   .me-bars > div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
@@ -3829,8 +3847,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.66';
+const APP_VERSION = '4.67';
 const CHANGELOG = [
+  { v: '4.67', date: '2026-12-07', items: [
+    'Spielen neu sortiert: oben Filter-Knöpfe (Alle, Begegnungen, Arcade, Mit Gerät …), die App merkt sich deine Wahl.',
+    'Weitermachen & Lieblinge: deine zuletzt und oft gespielten Spiele als große Karten zum Durchwischen, das erste mit Start-Knopf.',
+    'Alle Spiele als schlanke Zeilen mit Symbol, kurzer Beschreibung und Pfeil, leichter zu überfliegen.',
+  ] },
   { v: '4.66', date: '2026-12-07', items: [
     '🐞 Live-Gespräch: Die Knöpfe 🔥 👍 👎 am rechten Rand lagen über deinen eigenen Nachrichten - jetzt haben sie ihren eigenen Platz.',
   ] },
@@ -27826,33 +27849,56 @@ const PLAY_GROUPS = [
 {
   els.gamesPanel.innerHTML = '<h1 class="home-hello" style="font-size:36px;">Spielen</h1><div id="playGroups"></div>';
 }
+// 4.67: Spielen neu - Filter oben, Lieblinge groß zum Durchwischen, darunter schlanke Zeilen (Entwurf A)
+function playFilter() { const f = localStorage.getItem('companion_playFilter') || ''; return PLAY_GROUPS.some(([t]) => t === f) ? f : ''; }
+function playRow(k) {
+  const g = GAME_INFO[k]; if (!g) return null;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pl-row';
+  b.innerHTML = `<span class="pl-ri">${g.icon}</span><span class="pl-tx"><b>${esc(g.title)}</b><span>${esc(gameSub(k))}</span></span><span class="pl-go">›</span>`;
+  b.onclick = () => g.go(); return b;
+}
+function playHero(k, first) {
+  const g = GAME_INFO[k]; if (!g) return null;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pl-hcard' + (first ? ' first' : '');
+  b.innerHTML = `<span class="pl-hic">${g.icon}</span><b>${esc(g.title)}</b><span>${esc(gameSub(k))}</span>${first ? '<span class="pl-play" aria-hidden="true">▶</span>' : ''}`;
+  b.onclick = () => g.go(); return b;
+}
 function showGames() {
   showOnly('games');
   els.topbarWhere.textContent = ' · Spielen';
   const host = document.getElementById('playGroups');
   host.innerHTML = '';
-  // Deine Lieblinge oben (oft und kürzlich gespielt), alles andere eingeklappt unter „Alle Spiele" - nichts verschwindet
   const all = PLAY_GROUPS.flatMap(([, keys]) => keys), pc = playCounts(), now = Date.now();
   const score = k => { const e = pc[k]; if (!e) return 0; return e.n * Math.exp(-(now - e.t) / (30 * 864e5)) + (now - e.t < 7 * 864e5 ? 1 : 0); };
   recentGames().forEach((k, i) => { if (!pc[k] && all.includes(k)) pc[k] = { n: 1, t: now - i * 864e5 }; });
-  const favs = all.filter(k => score(k) > 0).sort((a, b) => score(b) - score(a)).slice(0, 4);
-  if (favs.length) {
-    const h = document.createElement('div'); h.className = 'home-label play-group'; h.textContent = 'Deine Lieblinge';
-    const grid = document.createElement('div'); grid.className = 'home-tiles';
-    favs.forEach(k => { const t = gameTile(k); if (t) grid.appendChild(t); });
-    host.append(h, grid);
-  }
-  const box = favs.length ? document.createElement('details') : host;
-  if (favs.length) { box.className = 'play-all'; box.innerHTML = '<summary class="home-label play-group" style="cursor:pointer;">Alle Spiele ▾</summary>'; host.appendChild(box); try { box.open = localStorage.getItem('companion_playAllOpen') === 'true'; box.ontoggle = () => safeSet('companion_playAllOpen', box.open ? 'true' : 'false'); } catch (e) {} }
-  PLAY_GROUPS.forEach(([title, keys]) => {
-    const h = document.createElement('div'); h.className = 'home-label play-group'; h.textContent = title;
-    const grid = document.createElement('div'); grid.className = 'home-tiles';
-    keys.forEach(k => { const t = gameTile(k); if (t) grid.appendChild(t); });
-    box.append(h, grid);
+  const filter = playFilter();
+  // Filter: alle Gruppen als Knöpfe zum Wischen
+  const chips = document.createElement('div'); chips.className = 'pl-chips';
+  [['', 'Alle']].concat(PLAY_GROUPS.map(([t]) => [t, t])).forEach(([key, label]) => {
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'pl-chip' + (key === filter ? ' on' : ''); c.textContent = label;
+    c.onclick = () => { safeSet('companion_playFilter', key); showGames(); };
+    chips.appendChild(c);
   });
-  const hint = document.createElement('p'); hint.className = 'hint'; hint.style.marginTop = '14px';
-  hint.textContent = 'Entdecken misst nur noch, was sich live nicht lernen lässt - am besten die Stimmen. Alles andere lernt die App nebenbei, solange der Pulsgurt verbunden ist.';
-  host.appendChild(hint);
+  host.appendChild(chips);
+  // Lieblinge (oft und kürzlich gespielt) - nur ohne Filter
+  const favs = all.filter(k => score(k) > 0).sort((a, b) => score(b) - score(a)).slice(0, 4);
+  if (!filter && favs.length) {
+    const h = document.createElement('div'); h.className = 'home-label play-group'; h.textContent = 'Weitermachen & Lieblinge';
+    const row = document.createElement('div'); row.className = 'pl-hero';
+    favs.forEach((k, i) => { const t = playHero(k, i === 0); if (t) row.appendChild(t); });
+    host.append(h, row);
+  }
+  PLAY_GROUPS.filter(([title]) => !filter || title === filter).forEach(([title, keys]) => {
+    const h = document.createElement('div'); h.className = 'home-label play-group'; h.textContent = `${title} · ${keys.length}`;
+    const list = document.createElement('div'); list.className = 'pl-list';
+    keys.forEach(k => { const t = playRow(k); if (t) list.appendChild(t); });
+    host.append(h, list);
+  });
+  if (!filter || filter === 'Messen') {
+    const hint = document.createElement('p'); hint.className = 'hint'; hint.style.marginTop = '14px';
+    hint.textContent = 'Entdecken misst nur noch, was sich live nicht lernen lässt - am besten die Stimmen. Alles andere lernt die App nebenbei, solange der Pulsgurt verbunden ist.';
+    host.appendChild(hint);
+  }
 }
 // Spiel wählen: Einrichtungsblatt mit vorgewähltem Spiel
 function pickGame(type) {
