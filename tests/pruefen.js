@@ -87,15 +87,17 @@ async function newPage(browser, base, opts = {}) {
 
 // ---------- die Prüfungen ----------
 const html = () => fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-// Ausgelagerte Programmteile (js/*.js), falls vorhanden
-const jsFiles = () => { const d = path.join(ROOT, 'js'); return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.js')).map(f => path.join(d, f)) : []; };
+// Ausgelagerte Programmteile (js/*.js) in Ladereihenfolge
+const jsFiles = () => { const d = path.join(ROOT, 'js'); return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.js')).sort().map(f => path.join(d, f)) : []; };
+// Der ganze Programmtext: index.html und alle js/-Dateien
+const allSource = () => [html(), ...jsFiles().map(f => fs.readFileSync(f, 'utf8'))].join('\n');
 const T = [];
 const test = (name, fn) => T.push({ name, fn });
 
 test('Syntax: alle Skriptteile lassen sich einlesen', async () => {
   const s = html();
   const blocks = [...s.matchAll(/<script(?![^>]*(?:importmap|src=))[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-  expect(blocks.length >= 2, 'Skriptteile nicht gefunden');
+  expect(blocks.length + jsFiles().length >= 2, 'Skriptteile nicht gefunden');
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pruef-'));
   blocks.forEach((b, i) => {
     const f = path.join(tmp, `teil${i}.js`);
@@ -122,10 +124,60 @@ test('Sicherheit: keine Schlüssel, keine E-Mail, Schutzregeln vorhanden', async
 });
 
 test('Version: APP_VERSION passt zum obersten Änderungseintrag', async () => {
-  const s = html();
+  const s = allSource();
   const v = (s.match(/const APP_VERSION = '([\d.]+)'/) || [])[1];
   const top = (s.match(/\{ v: '([\d.]+)', date: '/) || [])[1];
   expect(v && v === top, `APP_VERSION ${v} ≠ oberster Eintrag ${top}`);
+});
+
+test('Aufteilung: alle Programmteile eingebunden, in Reihenfolge, Start-Datei zuletzt', async () => {
+  const s = html();
+  const tags = [...s.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map(m => m[1]);
+  const files = jsFiles().map(f => 'js/' + path.basename(f));
+  expect(JSON.stringify(tags) === JSON.stringify(files), 'index.html bindet nicht genau die js/-Dateien in Reihenfolge ein: ' + tags.join(' ') + ' ≠ ' + files.join(' '));
+  if (files.length) expect(/19-start\.js$/.test(files[files.length - 1]), 'js/19-start.js muss als letzte Datei laufen');
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const missing = files.concat(['css/app.css']).filter(f => !sw.includes(`'${f}'`));
+  expect(!missing.length, 'sw.js speichert diese Dateien nicht für ohne Netz: ' + missing.join(', '));
+  // Die PIN-Sperre darf nie von einer nachgeladenen Datei abhängen
+  expect(/<script>[\s\S]*?classList\.add\('locked'\)[\s\S]*?<\/script>/.test(s) && /html\.locked body > \*:not\(#lockScreen\)/.test(s), 'PIN-Sperre steht nicht mehr direkt in index.html');
+});
+
+test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Datei zu (auch bei langsamem Netz)', async ({ browser, base }) => {
+  // Namen, die jede Datei auf oberster Ebene deklariert
+  const decl = {};
+  for (const f of jsFiles()) {
+    const src = fs.readFileSync(f, 'utf8');
+    decl[path.basename(f)] = [...src.matchAll(/^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1]);
+  }
+  const ctx = await browser.newContext({ ...playwright.devices['Pixel 7'], serviceWorkers: 'block' });
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/^https?:\/\//, async route => {
+    const url = route.request().url();
+    if (!url.startsWith(base)) return route.abort();
+    if (/\/js\//.test(url)) await sleep(100 + Math.random() * 400);   // langsames Netz: zwischen den Dateien laufen andere Aufgaben
+    return route.continue();
+  });
+  await page.addInitScript((D) => {
+    localStorage.setItem('companion_readyCheck', 'false'); localStorage.setItem('companion_incomingCalls', '0');
+    const hits = window.__hits = [];
+    Object.entries(D).forEach(([file, names]) => names.forEach(name => {
+      if (name in window) return;
+      Object.defineProperty(window, name, { configurable: true,
+        get() { const cs = document.currentScript; hits.push(`${name} (aus ${file}) gelesen in ${cs ? cs.src.split('/').pop() : 'zeitversetzter Aufgabe'}`); return undefined; },
+        set(v) { Object.defineProperty(window, name, { value: v, writable: true, configurable: true, enumerable: true }); } });
+    }));
+  }, decl);
+  try {
+    await page.goto(base + 'index.html');
+    await page.waitForFunction(() => window.__appLoading === false, null, { timeout: 30000 });
+    await sleep(2500);
+    // dlRunning fängt den frühen Blick auf „game" selbst ab (war schon immer so)
+    const hits = (await page.evaluate(() => window.__hits)).filter(h => !/^game \(/.test(h));
+    expect(!hits.length, 'Zu früher Zugriff: ' + [...new Set(hits)].slice(0, 5).join(' | '));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
 });
 
 test('Start: App lädt ohne Fehler und spricht mit keinem fremden Server', async ({ browser, base }) => {

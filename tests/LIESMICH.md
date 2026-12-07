@@ -13,3 +13,11 @@ Sicherheitsregeln (keine Schlüssel, keine E-Mail-Adresse, kein fremder Server b
 
 Voraussetzung lokal: Node.js und Playwright
 (`npm install --no-save playwright && npx playwright install chromium`).
+
+## Aufbau der App (seit 4.78)
+
+- `index.html` – Seitengerüst, PIN-Sperre (steht absichtlich direkt hier) und die Liste der Programmteile.
+- `css/app.css` – die Gestaltung.
+- `js/01-grundlagen.js` … `js/19-start.js` – das Programm, nach Themen. Die Dateien laufen in dieser Reihenfolge.
+  Was erst laufen darf, wenn alles geladen ist, gehört nach `js/19-start.js`.
+- Eine neue Datei in `js/` muss auch in `index.html` und in der Liste in `sw.js` stehen – die Prüfung „Aufteilung“ meldet es sonst.
