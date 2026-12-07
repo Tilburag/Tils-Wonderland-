@@ -977,6 +977,8 @@
   #liveReact { display: none; position: fixed; right: 26px; top: 34%; z-index: 42; }
   #liveReact .react-stack { position: static !important; }
   body.in-session.in-live #liveReact { display: block; }
+  /* 4.66: Platz für 🔥 👍 👎 am rechten Rand - vorher lagen die Knöpfe über deinen eigenen Nachrichten */
+  body.in-session.in-live .transcript { padding-right: 84px; }
   .sheet-wrap { position: fixed; inset: 0; z-index: 2080; display: none; align-items: flex-end; justify-content: center; }
   .sheet-dim { position: absolute; inset: 0; background: rgba(0,0,0,0.55); }
   .sheet-panel { position: relative; width: 100%; max-width: 560px; max-height: 88%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg-panel); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
@@ -3827,8 +3829,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.65';
+const APP_VERSION = '4.66';
 const CHANGELOG = [
+  { v: '4.66', date: '2026-12-07', items: [
+    '🐞 Live-Gespräch: Die Knöpfe 🔥 👍 👎 am rechten Rand lagen über deinen eigenen Nachrichten - jetzt haben sie ihren eigenen Platz.',
+  ] },
   { v: '4.65', date: '2026-12-07', items: [
     '🔒 Sicherheits-Runde: Beim Start spricht die App mit keinem fremden Server mehr. Die Schriften kamen bisher bei jedem Öffnen von Google (Google sah dabei deine IP-Adresse) - jetzt liegen sie bei der App. Die 3D-Bibliotheken kamen von einem fremden Server (jsDelivr) - jetzt ebenfalls bei der App, so kann dort niemand fremden Code unterschieben.',
     '🕵 Fremde Dienste (Venice, ElevenLabs, GitHub …) erfahren nicht mehr, von welcher Internet-Adresse die App kommt - vorher schickte der Browser bei jeder Anfrage mit, dass sie von deiner GitHub-Seite stammt.',
