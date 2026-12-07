@@ -3,7 +3,7 @@ function diaries() { try { return JSON.parse(localStorage.getItem('companion_dia
 async function writeDiaries(snapshot, force) {
   // 4.39: Tagebuch abgeschaltet - die Figuren lernen stattdessen nach jeder Begegnung selbst (siehe „lernt" beim Merken)
   if (true) return 0;
-  try { if (cpPrivate()) return 0; } catch (e) {}
+  try { if (cpPrivate()) return 0; } catch (e) { quietErr(e); }
   const msgs = (snapshot || history).filter(m => typeof m.content === 'string');
   const sig = msgs.length + ':' + (msgs[msgs.length - 1] || {}).content?.slice(0, 40);
   if (!force && (msgs.filter(m => m.role === 'assistant').length < 4 || localStorage.getItem('companion_diarySig') === sig)) return;
@@ -69,7 +69,7 @@ function weekStoryFacts(since) {
     if (lines.length) out.push('Was die Figuren sich gemerkt haben: ' + lines.slice(-12).join(' | '));
     const R = relations(); const rl = Object.values(R).filter(x => x && x.t && x.t > since).slice(-6).map(x => `${x.a || ''} & ${x.b || ''}: ${x.text || x.kind || ''}`).filter(x => x.length > 6);
     if (rl.length) out.push('Zwischen den Figuren: ' + rl.join(' | '));
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return out;
 }
 function weekFacts() {
@@ -97,7 +97,7 @@ async function makeRecap() {
   const fid = els.recapFigure.value; const f = figureArchive.find(x => x.id === fid);
   if (!f) return null;
   // Schon für diese Woche und diese Figur aufgenommen: dieselbe Nachricht noch einmal, statt eine neue zu erzeugen
-  try { const L0 = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); const last = L0[L0.length - 1]; if (last && last.q === 2 && last.week === weekKey(new Date()) && last.fid === fid) return { c: characterFromVersion(f), text: last.text }; } catch (e) {}
+  try { const L0 = JSON.parse(localStorage.getItem('companion_recaps') || '[]'); const last = L0[L0.length - 1]; if (last && last.q === 2 && last.week === weekKey(new Date()) && last.fid === fid) return { c: characterFromVersion(f), text: last.text }; } catch (e) { quietErr(e); }
   safeSet('companion_recapFigure', fid);
   const c = characterFromVersion(f);
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
@@ -135,7 +135,7 @@ function dedupeSentences(text) {
 }
 const recap = { token: 0, playing: false };
 async function playRecap(speak) {
-  if (recap.playing) { recap.token++; recap.playing = false; try { interruptPlayback(); } catch (e) {} els.recapPlay.textContent = '▶ Anhören'; return; }   // zweiter Tipp = Stopp
+  if (recap.playing) { recap.token++; recap.playing = false; try { interruptPlayback(); } catch (e) { quietErr(e); } els.recapPlay.textContent = '▶ Anhören'; return; }   // zweiter Tipp = Stopp
   const my = ++recap.token;
   els.recapPlay.disabled = els.recapRead.disabled = true;
   els.recapText.style.display = ''; els.recapText.textContent = 'Wird aufgenommen …';
@@ -262,13 +262,13 @@ async function autoPhantom(figureId, why) {
     // Gibt es ein Profilbild, gilt nur das Bild - Text und Bild gemischt
     // ergab widersprüchliche Merkmale (Text braun, Bild blond).
     if (v.imageKey) {
-      try { const u = await loadFullImage(v.imageKey); if (u) ph = await phantomFromImage(u, PHANTOM_FIELDS, 'Porträt der Figur'); } catch (e) {}
+      try { const u = await loadFullImage(v.imageKey); if (u) ph = await phantomFromImage(u, PHANTOM_FIELDS, 'Porträt der Figur'); } catch (e) { quietErr(e); }
     }
-    if (!Object.keys(ph).length && (v.appearance || '').trim()) { try { ph = await phantomFromText(v); } catch (e) {} }
+    if (!Object.keys(ph).length && (v.appearance || '').trim()) { try { ph = await phantomFromText(v); } catch (e) { quietErr(e); } }
     if (Object.keys(ph).length) {
       const cur = latestVersion(f); cur.phantom = ph; saveArchive();
       logEvent('msg', { role: 'system', text: `Bild-Merkmale für ${v.name} automatisch erkannt (${why}): ${phantomPhrase(ph, PHANTOM_FIELDS)}` });
-      try { if (figuresOpen) renderFigureList(); } catch (e) {}
+      try { if (figuresOpen) renderFigureList(); } catch (e) { quietErr(e); }
     }
   } finally { autoPhantomBusy.delete(figureId); }
 }
@@ -306,7 +306,7 @@ function upgradeImg(img, v) { if (!img || !v || !v.imageKey) return; hiResUrl(v)
 // Charakter schärfen: aus allem, was über die Figur bekannt ist, einen kräftigen, eigenen Kern schreiben (überschreibt den alten)
 async function sharpenCharacter(c, hint) {
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-  let mem = ''; try { mem = (typeof figureMemoryText === 'function' ? figureMemoryText(c.figureId) : '') || ''; } catch (e) {}
+  let mem = ''; try { mem = (typeof figureMemoryText === 'function' ? figureMemoryText(c.figureId) : '') || ''; } catch (e) { quietErr(e); }
   const sys = `Hier ist eine Figur aus einem erotischen Rollenspiel zwischen Erwachsenen (alle volljährig, alles einvernehmlich). Schreibe ihr einen KRÄFTIGEN, UNVERWECHSELBAREN Charakterkern, der zu allem Bisherigen passt und sie deutlich von anderen Figuren abhebt - keine Allerweltsfigur, keine Floskeln.${hint ? '\nRICHTUNG: ' + hint : ''}
 ${describeCharacter(Object.assign({}, c, { core: '' }))}
 ${mem ? 'Was sie mit Til schon erlebt hat:\n' + mem.slice(0, 1500) : ''}
@@ -357,7 +357,7 @@ Antworte NUR als JSON mit genau den fehlenden Schlüsseln.`;
     let ph = {};
     if (j.phantom && typeof j.phantom === 'object') PHANTOM_FIELDS.forEach(d => { if (d.opts.some(o => o[0] === j.phantom[d.k])) ph[d.k] = j.phantom[d.k]; });
     // Gibt es ein Porträt, ist das Bild die bessere Quelle
-    try { if (v.imageKey) { const u = await loadFullImage(v.imageKey); if (u) ph = Object.assign(ph, await phantomFromImage(u, PHANTOM_FIELDS, 'Porträt der Figur')); } } catch (e) {}
+    try { if (v.imageKey) { const u = await loadFullImage(v.imageKey); if (u) ph = Object.assign(ph, await phantomFromImage(u, PHANTOM_FIELDS, 'Porträt der Figur')); } } catch (e) { quietErr(e); }
     if (Object.keys(ph).length) { c.phantom = ph; changed.push('Phantombild'); }
   }
   if (missing.includes('signature') && j.signature) { c.signature = String(j.signature).slice(0, 400); changed.push('Markenzeichen'); }
@@ -374,9 +374,9 @@ async function finishNewFigure(figId) {
     const r = await upgradeFigure(f, true);
     const v = latestVersion(f);
     if (v && (v.signature || '').trim() && !(v.sigMotion || '').trim()) {
-      try { const c = characterFromVersion(f); const m = await sigMotionFor(c); if (m) { c.sigMotion = String(m).slice(0, 500); if (sigMotionFor.lastWords) c.sigWords = String(sigMotionFor.lastWords).slice(0, 600); storeCharacterVersion(c, false); saveArchive(); } } catch (e) {}
+      try { const c = characterFromVersion(f); const m = await sigMotionFor(c); if (m) { c.sigMotion = String(m).slice(0, 500); if (sigMotionFor.lastWords) c.sigWords = String(sigMotionFor.lastWords).slice(0, 600); storeCharacterVersion(c, false); saveArchive(); } } catch (e) { quietErr(e); }
     }
-    try { renderFigureList(); } catch (e) {}
+    try { renderFigureList(); } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: `✨ ${(v || {}).name || 'Neue Figur'} ist fertig eingerichtet${r && r.changed && r.changed.length ? ': ' + r.changed.join(', ') : ''}.` });
   } catch (e) { logEvent('msg', { role: 'system', text: 'Neue Figur fertig einrichten: ' + e.message }); }
 }
@@ -401,7 +401,7 @@ function pickVoiceFor(v, pool, figId) {
 // Alle Figuren: doppelt vergebene Stimmen neu verteilen, damit möglichst jede anders klingt
 async function spreadVoices(btn, silent) {
   if (!apiKeyFor('companion_elevenKey')) { if (!silent) showToast('Erst den ElevenLabs-Schlüssel eintragen', true); return 0; }
-  if (!elevenVoiceCache.length) { try { await loadElevenVoices(true); } catch (e) {} }
+  if (!elevenVoiceCache.length) { try { await loadElevenVoices(true); } catch (e) { quietErr(e); } }
   if (!elevenVoiceCache.length) { showToast('Keine Stimmen im ElevenLabs-Konto gefunden', true); return; }
   const figs = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
   const byVoice = {}; figs.forEach(f => { const id = latestVersion(f).elevenVoice || '-'; (byVoice[id] = byVoice[id] || []).push(f); });
@@ -410,7 +410,7 @@ async function spreadVoices(btn, silent) {
   if (!silent && !confirm(`${dups.length} Figuren teilen sich eine Stimme mit einer anderen (oder haben keine). Neue Stimmen aus deinem Konto verteilen - unbenutzte zuerst?`)) return;
   let n = 0;
   for (const f of dups) { const v = latestVersion(f), pick = pickVoiceFor(v, voicePool(v), f.id); if (pick && pick.voice_id !== v.elevenVoice) { v.elevenVoice = pick.voice_id; n++; characters.forEach(ch => { if (ch.figureId === f.id) ch.elevenVoice = pick.voice_id; }); } }
-  saveArchive(); try { saveCharacters(); } catch (e) {}
+  saveArchive(); try { saveCharacters(); } catch (e) { quietErr(e); }
   const left = Object.values(voiceUsage()).filter(k => k > 1).length;
   if (silent) { logEvent('msg', { role: 'system', text: `Stimmen verteilt: ${n} neu, ${left} noch doppelt, ${elevenVoiceCache.length} Stimmen im Konto.` }); return n; }
   showToast(`${n} Figuren neu vertont${left ? ` - ${left} Stimmen sind noch doppelt: dein Konto hat zu wenige. In ElevenLabs aus der Stimmbibliothek welche hinzufügen oder im Editor eigene erzeugen` : ''}`, !!left);
@@ -435,11 +435,11 @@ Wesen: ${String(v.notes || '').slice(0, 700)}
 Antworte NUR mit der Beschreibung.`, [{ role: 'user', content: 'Gib die Beschreibung zurück.' }], 0.6, taskBudget('draft', 300), { task: 'draft' });
         const d = String(raw || '').trim().replace(/^["'`]+|["'`]+$/g, '').slice(0, 500);
         if (d && !looksLikeThinking(d)) { latestVersion(f).voiceDescription = d; done.push('Stimmbeschreibung'); }
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
     }
     const cur = latestVersion(f);
     if (!cur.elevenVoice && apiKeyFor('companion_elevenKey')) {
-      if (!elevenVoiceCache.length) { try { await loadElevenVoices(true); } catch (e) {} }
+      if (!elevenVoiceCache.length) { try { await loadElevenVoices(true); } catch (e) { quietErr(e); } }
       if (elevenVoiceCache.length) {
         const want = cur.gender === 'weiblich' ? 'female' : cur.gender === 'maennlich' ? 'male' : '';
         const used = new Set(figureArchive.map(x => (latestVersion(x) || {}).elevenVoice).filter(Boolean));
@@ -454,9 +454,9 @@ Antworte NUR mit der Beschreibung.`, [{ role: 'user', content: 'Gib die Beschrei
       saveArchive();
       const now = latestVersion(f);
       characters.forEach(ch => { if (ch.figureId === figureId) { ch.voiceDescription = now.voiceDescription; ch.elevenVoice = now.elevenVoice; } });
-      try { saveCharacters(); } catch (e) {}
-      if (editingChar && editingChar.figureId === figureId) { editingChar.voiceDescription = now.voiceDescription; editingChar.elevenVoice = now.elevenVoice; try { renderCharacters(); } catch (e) {} }
-      try { if (figuresOpen) renderFigureList(); } catch (e) {}
+      try { saveCharacters(); } catch (e) { quietErr(e); }
+      if (editingChar && editingChar.figureId === figureId) { editingChar.voiceDescription = now.voiceDescription; editingChar.elevenVoice = now.elevenVoice; try { renderCharacters(); } catch (e) { quietErr(e); } }
+      try { if (figuresOpen) renderFigureList(); } catch (e) { quietErr(e); }
       addMsg('system', `${now.name} ist einsatzbereit: ${done.join(', ')}. Eine eigene Stimme kannst du im Editor jederzeit erzeugen.`);
     }
   } finally { voiceReadyBusy.delete(figureId); }
@@ -480,7 +480,7 @@ async function deriveAllFromPortraits(btn) {
     catch (e) { bad.push(`${name}: ${String(e.message || e).slice(0, 120)}`); }
   }
   if (btn) { btn.textContent = label; btn.disabled = false; }
-  try { renderFigureList(); } catch (e) {}
+  try { renderFigureList(); } catch (e) { quietErr(e); }
   alert(`Abgeleitet: ${ok.length ? ok.join(', ') : 'keine'}${bad.length ? '\n\nNicht geklappt:\n' + bad.join('\n') : ''}`);
 }
 // ---------- Markenzeichen (Signature Move): spicy, unverwechselbar, aus Kern und Vorlieben ----------
@@ -510,7 +510,7 @@ Antworte NUR als JSON: {"signature": "...", "geraet": "...", "worte": [{"bei": 0
   }
   if (!sig) throw new Error(why);
   let motion = j && j.geraet && parseSigMotion(j.geraet) && sigShort(j.geraet) ? String(j.geraet).trim() : '', words = motion ? sigWordsFrom(j.worte, parseSigMotion(motion)) : '';
-  if (!motion) { try { motion = await sigMotionFor(Object.assign({}, c, { signature: sig })); words = sigMotionFor.lastWords || ''; } catch (e) {} }
+  if (!motion) { try { motion = await sigMotionFor(Object.assign({}, c, { signature: sig })); words = sigMotionFor.lastWords || ''; } catch (e) { quietErr(e); } }
   return { signature: sig.slice(0, 400), motion: motion.slice(0, 500), words };
 }
 const SIG_SHAPE = 'KEINE lange Abfolge, sondern ein MOTIV wie ein Klingelton: 3-6 Schritte durch | getrennt, zusammen nur 4-10 Sekunden. Prägnant und sofort wiedererkennbar - ein eigener Rhythmus oder eine eigene Geste, die sich deutlich von gewöhnlichen Hüben abhebt (z. B. dreimal kurz an der Spitze, eine Sekunde Stille, ein einziger langer Zug bis ganz unten). Lieber ein kurzes Motiv, das man nach einmal Spüren wiedererkennt, als eine Geschichte. Das Beispiel unten zeigt nur die Schreibweise - deins ist viel kürzer.';
@@ -548,16 +548,16 @@ function playSigMotion(c, quiet) {
 const sigMoment = { token: 0, audios: [], timers: [] };
 function stopSigMoment(stopDevice) {
   sigMoment.token++; sigMoment.timers.forEach(clearTimeout); sigMoment.timers = [];
-  sigMoment.audios.forEach(a => { try { a.pause(); } catch (e) {} }); sigMoment.audios = [];
-  try { speechSynthesis.cancel(); } catch (e) {}
-  if (stopDevice && sigBarEl && document.body.contains(sigBarEl)) { try { if (device1.isConnected()) device1.runSequence([{ type: 'stop' }]); } catch (e) {} sigBarEl.remove(); sigBarEl = null; }
+  sigMoment.audios.forEach(a => { try { a.pause(); } catch (e) { quietErr(e); } }); sigMoment.audios = [];
+  try { speechSynthesis.cancel(); } catch (e) { quietErr(e); }
+  if (stopDevice && sigBarEl && document.body.contains(sigBarEl)) { try { if (device1.isConnected()) device1.runSequence([{ type: 'stop' }]); } catch (e) { quietErr(e); } sigBarEl.remove(); sigBarEl = null; }
 }
 async function sigWordAudio(v, figId, text) {
   const source = localStorage.getItem('companion_ttsSource') || 'browser';
   if (!(source === 'elevenlabs' && v.elevenVoice && apiKeyFor('companion_elevenKey'))) return null;
   const key = 'sigw:' + (figId || v.name) + ':' + v.elevenVoice + ':' + text;
   let blob = await dbGet(STORE_AUDIO, key).catch(() => null);
-  if (!blob) { blob = await elevenIntroAudio(text, v); try { await dbPut(STORE_AUDIO, key, blob); } catch (e) {} }
+  if (!blob) { blob = await elevenIntroAudio(text, v); try { await dbPut(STORE_AUDIO, key, blob); } catch (e) { quietErr(e); } }
   return blob;
 }
 async function playSigMoment(v, figId, opts) {
@@ -565,7 +565,7 @@ async function playSigMoment(v, figId, opts) {
   stopSigMoment(false); const my = ++sigMoment.token;
   const words = opts.noWords ? [] : sigWordsOf(v);
   let blobs = [];
-  if (words.length) { try { blobs = await Promise.all(words.map(w => sigWordAudio(v, figId, w.x).catch(() => null))); } catch (e) {} }
+  if (words.length) { try { blobs = await Promise.all(words.map(w => sigWordAudio(v, figId, w.x).catch(() => null))); } catch (e) { quietErr(e); } }
   if (my !== sigMoment.token) return false;
   const onDev = device1.isConnected();
   if (onDev) { device1.runSequence(steps.concat([{ type: 'stop' }])); logEvent('msg', { role: 'system', text: `Markenzeichen vorgeführt: ${v.name}` }); }
@@ -573,7 +573,7 @@ async function playSigMoment(v, figId, opts) {
   sigBar(v.name, steps);
   words.forEach((w, i) => sigMoment.timers.push(setTimeout(() => {
     if (my !== sigMoment.token) return;
-    if (blobs[i]) { const a = new Audio(URL.createObjectURL(blobs[i])); sigMoment.audios.push(a); a.play().catch(() => {}); }
+    if (blobs[i]) { const a = new Audio(URL.createObjectURL(blobs[i])); sigMoment.audios.push(a); a.play().catch(quietErr); }
     else speakWithBrowser(w.x, v);
   }, w.t)));
   return true;
@@ -596,8 +596,8 @@ function sigBar(name, steps) {
       el.querySelector('.sb-p').style.left = (e / total * 100) + '%'; el.querySelector('.sb-t').textContent = Math.ceil((total - e) / 1000) + ' s';
       const cur = human.find(h => { const m = h.match(/^([\d,]+)-([\d,]+) s/); return m && e / 1000 >= parseFloat(m[1].replace(',', '.')) && e / 1000 < parseFloat(m[2].replace(',', '.')); }); el.querySelector('.sb-now').textContent = cur ? cur.replace(/^[\d,]+-[\d,]+ s /, '') : ''; };
     tick(); sigBarTimer = setInterval(tick, 200);
-    el.querySelector('.sb-x').onclick = () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} clearInterval(sigBarTimer); el.remove(); };
-  } catch (e) {}
+    el.querySelector('.sb-x').onclick = () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } clearInterval(sigBarTimer); el.remove(); };
+  } catch (e) { quietErr(e); }
 }
 function otherSignatures(exceptId) { return figureArchive.filter(f => f.id !== exceptId).map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator && (v.signature || '').trim()).map(v => v.name + ': ' + v.signature.trim().slice(0, 160)).slice(0, 30); }
 async function refreshAllSignatures(btn) {
@@ -609,7 +609,7 @@ async function refreshAllSignatures(btn) {
     try { const c = characterFromVersion(f); const r = await freshSignature(c, otherSignatures(f.id)); c.signature = r.signature; c.sigMotion = r.motion; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { signature: r.signature, sigMotion: r.motion }) : x); ok++; }
     catch (e) { bad.push(name + ': ' + e.message); }
   }
-  btn.disabled = false; btn.textContent = label; try { renderFigureList(); } catch (e) {}
+  btn.disabled = false; btn.textContent = label; try { renderFigureList(); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: `Markenzeichen erneuert: ${ok} von ${list.length}${bad.length ? ' - nicht geklappt: ' + bad.join('; ') : ''}` });
   showToast(`${ok} von ${list.length} Markenzeichen erneuert${bad.length ? ' - ' + bad.length + ' nicht geklappt (siehe Protokoll)' : ''}`, !!bad.length);
 }
@@ -630,7 +630,7 @@ function diversityPlan(D) {
       if (cand && add(cand, x.k, x.minSide)) { x.need--; progress = true; } });
     if (!progress) break;
   }
-  try { const sim = cmSimilarity(D); sim.close.concat(sim.clusters.flatMap(c => c.members.slice(1).map(m => ({ a: c.members[0], b: m })))).forEach(pr => { if (plan.size >= maxMoved && !plan.has(pr.b)) return; const p = plan.get(pr.b) || { dims: {}, twin: null }; p.twin = pr.a; plan.set(pr.b, p); }); } catch (e) {}
+  try { const sim = cmSimilarity(D); sim.close.concat(sim.clusters.flatMap(c => c.members.slice(1).map(m => ({ a: c.members[0], b: m })))).forEach(pr => { if (plan.size >= maxMoved && !plan.has(pr.b)) return; const p = plan.get(pr.b) || { dims: {}, twin: null }; p.twin = pr.a; plan.set(pr.b, p); }); } catch (e) { quietErr(e); }
   return [...plan.entries()].map(([d, p]) => {
     const dir = Object.entries(p.dims).map(([k, side]) => CM_DIMS[k][side ? 3 : 2]);
     const hint = (dir.length ? `Verändere ihren Charakter deutlich in diese Richtung: ${dir.join('; ')}.` : '') + (p.twin ? ` Sie ähnelt ${p.twin.v.name} zu sehr - mach sie klar anders (anderes Motiv, anderer Ton, andere Vorlieben).` : '');
@@ -723,7 +723,7 @@ async function refreshAllFigures(btn) {
     if (ok && !stopped()) { logEvent('msg', { role: 'system', text: `Bunter Mix: ${ok} von ${mixPlan.length} umgebaut. ` + rep.join(' · ') }); await rateFigures(stale(), (i, n) => step(`Neu einschätzen … ${Math.min(n, i + 6)}/${n}`)); }
     // 2. fehlende Felder
     const filled = [];
-    for (let i = 0; i < fieldList.length && !stopped(); i++) { step(`Felder ${i + 1}/${fieldList.length} …`); try { const r = await upgradeFigure(fieldList[i].f, true); if (r && r.changed.length) filled.push(`${r.name}: ${r.changed.join(', ')}`); } catch (e) {} }
+    for (let i = 0; i < fieldList.length && !stopped(); i++) { step(`Felder ${i + 1}/${fieldList.length} …`); try { const r = await upgradeFigure(fieldList[i].f, true); if (r && r.changed.length) filled.push(`${r.name}: ${r.changed.join(', ')}`); } catch (e) { quietErr(e); } }
     // 3. Markenzeichen (ganz neu) und 4. nur Gerätebewegung
     let sigs = 0, motions = 0; const sigFail = [];
     const SL = sigList();
@@ -735,11 +735,11 @@ async function refreshAllFigures(btn) {
     if (!stopped()) {
       step('Beziehungen …');
       relMentions().forEach(m => { const { text, clean } = relExtract(m); if (!text) return; upd(m.f, clean); const old = relGet(m.f, m.g) || {}; relSet(m.f, m.g, { kind: old.kind || '', text: [old.text, text].filter(Boolean).join(' ').slice(0, 600), by: old.by || 'du' }); relTaken++; });
-      if (wantRel) { safeSet('companion_relSuggestAt', String(Date.now())); try { (await relSuggest()).forEach(x => { if (!relGet(x.fa, x.fb)) { relSet(x.fa, x.fb, { kind: x.kind, text: x.text, by: 'Vorschlag' }); relNew++; } }); } catch (e) {} }
+      if (wantRel) { safeSet('companion_relSuggestAt', String(Date.now())); try { (await relSuggest()).forEach(x => { if (!relGet(x.fa, x.fb)) { relSet(x.fa, x.fb, { kind: x.kind, text: x.text, by: 'Vorschlag' }); relNew++; } }); } catch (e) { quietErr(e); } }
     }
     // 6. Stimmen
-    let voices = 0; if (!stopped() && dupVoices) { step('Stimmen …'); try { voices = await spreadVoices(null, true) || 0; } catch (e) {} }
-    try { renderFigureList(); } catch (e) {}
+    let voices = 0; if (!stopped() && dupVoices) { step('Stimmen …'); try { voices = await spreadVoices(null, true) || 0; } catch (e) { quietErr(e); } }
+    try { renderFigureList(); } catch (e) { quietErr(e); }
     const Dn = charMapData().filter(d => d.ai), sim = Dn.length > 2 ? cmSimilarity(Dn) : null;
     const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Gerätebewegungen neu: ${motions}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
     logEvent('msg', { role: 'system', text: 'Alle auf aktuellen Stand: ' + msg.replace(/\n+/g, ' · ') });
@@ -842,11 +842,11 @@ async function rollbackAndRefresh(btn) {
   // Fehlende Felder ergänzen und Merkmale aus dem (alten) Porträt erkennen
   for (let i = 0; i < cand.length; i++) {
     if (btn) btn.textContent = `Bereite neu auf … ${i + 1}/${cand.length}`;
-    try { await upgradeFigure(cand[i], true); } catch (e) {}
-    try { await autoPhantom(cand[i].id, 'zurückgesetzt'); } catch (e) {}
+    try { await upgradeFigure(cand[i], true); } catch (e) { quietErr(e); }
+    try { await autoPhantom(cand[i].id, 'zurückgesetzt'); } catch (e) { quietErr(e); }
   }
   if (btn) btn.textContent = '↩︎ Heute zurücksetzen & neu aufbereiten';
-  try { renderFigureList(); } catch (e) {}
+  try { renderFigureList(); } catch (e) { quietErr(e); }
   alert(`${n} Figuren auf den Stand vor heute zurückgesetzt und neu aufbereitet:\n` + report.join('\n'));
   return n;
 }
@@ -881,7 +881,7 @@ async function generateImageDirect(prompt, seed, noRetry) {
       + (/\b(nude|naked)\b/i.test(prompt) ? ', clothes, clothing, bra, panties' : ''), width: 832, height: 1216, format: 'webp', safe_mode: false, hide_watermark: true, ...(seed ? { seed } : {}) }),
   });
   if (!res.ok) {
-    let d = ''; try { d = JSON.stringify(await res.json()).slice(0, 200); } catch (e) {}
+    let d = ''; try { d = JSON.stringify(await res.json()).slice(0, 200); } catch (e) { quietErr(e); }
     if (res.status === 400 && seed && !noRetry) return generateImageDirect(prompt, 0, true);
     throw new Error('Bildfehler ' + res.status + (d ? ': ' + d : ''));
   }
@@ -926,7 +926,7 @@ async function editFromReference(refDataUrl, prompt) {
     // abgelehnt oder unkenntlich gemacht und die App fiel still auf Text zurück.
     body: JSON.stringify({ model: refModel(), prompt: prompt.slice(0, 1400), image: String(refDataUrl).split(',')[1], safe_mode: false, aspect_ratio: '2:3', output_format: 'webp' }),
   });
-  if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('Bearbeitung ' + res.status + (d ? ': ' + d : '')); }
+  if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (e) { quietErr(e); } throw new Error('Bearbeitung ' + res.status + (d ? ': ' + d : '')); }
   if (res.headers.get('x-venice-is-blurred') === 'true' || res.headers.get('x-venice-is-content-violation') === 'true') throw new Error('vom Anbieter unkenntlich gemacht');
   const ct = res.headers.get('content-type') || '';
   let blob;
@@ -946,7 +946,7 @@ async function multiEditFromReferences(refs, prompt) {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ modelId: refModel(), prompt: prompt.slice(0, 1490), images, safe_mode: false, aspect_ratio: '2:3', output_format: 'webp' }),
   });
-  if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (e) {} throw new Error('Mehrfach-Bearbeitung ' + res.status + (d ? ': ' + d : '')); }
+  if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (e) { quietErr(e); } throw new Error('Mehrfach-Bearbeitung ' + res.status + (d ? ': ' + d : '')); }
   if (res.headers.get('x-venice-is-blurred') === 'true' || res.headers.get('x-venice-is-content-violation') === 'true') throw new Error('vom Anbieter unkenntlich gemacht');
   const blob = await res.blob();
   if (!blob || blob.size < 2000) throw new Error('leeres Bild');
@@ -986,7 +986,7 @@ Antworte NUR als JSON-Array mit 8 Strings.`, [{ role: 'user', content: 'Gib das 
       const m = String(raw || '').match(/\[[\s\S]*\]/);
       const arr = m ? JSON.parse(m[0]).map(x => String(x).replace(/["„“”]/g, '').trim()).filter(x => x.length > 8).slice(0, 10) : [];
       if (arr.length >= 4) { v.places = arr; v.placesSrc = src; saveArchive(); }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
   const pool = (Array.isArray(v.places) && v.places.length >= 4) ? v.places.slice() : ['in a sunlit loft apartment', 'on a quiet beach at golden hour', 'in a cozy cabin by the fireplace', 'in a lush garden with soft evening light', 'on a rooftop terrace at dusk'];
   for (let k = pool.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [pool[k], pool[r]] = [pool[r], pool[k]]; }
@@ -999,7 +999,7 @@ async function makePortfolio(figure, btn, opts) {
   const want = opts.max == null ? PORTFOLIO_SHOTS.length : opts.max;
   if (want <= 0) return 0;
   const c = characterFromVersion(figure);
-  try { await ensureLookTag(c); } catch (e) {}
+  try { await ensureLookTag(c); } catch (e) { quietErr(e); }
   const st = figureStats(figure);
   const look = [c.lookTag || '', phantomPhrase(c.phantom, PHANTOM_FIELDS)].filter(Boolean).join(', ');
   const outfit = ((String(v.appearance || '').match(/Kleidung\s*:\s*(.+)/i) || [])[1] || 'a stylish outfit').slice(0, 120);
@@ -1011,9 +1011,9 @@ async function makePortfolio(figure, btn, opts) {
   let n = 0;
   // Das vorhandene Porträt als Vorlage - das erste Bild (Porträt) ist es dann selbst
   let ref = null, refLow = false;
-  if ((refOn('portfolio') || v.anchorKey) && hasRef(v)) { try { const r = await refInfo(v); ref = r.url || null; refLow = r.low; } catch (e) {} }
+  if ((refOn('portfolio') || v.anchorKey) && hasRef(v)) { try { const r = await refInfo(v); ref = r.url || null; refLow = r.low; } catch (e) { quietErr(e); } }
   // Ein pixeliges Vorschaubild kommt nicht selbst als Porträt in die Galerie - das Porträt wird dann neu gemacht
-  if (ref && !refLow && n < want) { try { if (!galleryFor(figure.id).some(g => /Porträt/.test(g.note || ''))) { await galleryAdd(ref, 'image', [figure.id], 'Portfolio · Porträt'); n++; } } catch (e) {} }
+  if (ref && !refLow && n < want) { try { if (!galleryFor(figure.id).some(g => /Porträt/.test(g.note || ''))) { await galleryAdd(ref, 'image', [figure.id], 'Portfolio · Porträt'); n++; } } catch (e) { quietErr(e); } }
   // Welche Aufnahmen fehlen noch? Erst die Arten, die es von ihr noch nicht gibt,
   // dann der Reihe nach weiter - so wiederholt sich beim Auffüllen nichts.
   const have = portfolioImages(figure).map(g => String(g.note || '').replace(/^Portfolio · /, ''));
@@ -1055,7 +1055,7 @@ function queuePortfolio(id) {
   portfolioQueue.push(id);
   if (portfolioBusy) return;
   portfolioBusy = true;
-  (async () => { while (portfolioQueue.length) { const f = figureArchive.find(x => x.id === portfolioQueue.shift()); if (f) { try { await makePortfolio(f); } catch (e) {} } } portfolioBusy = false; })();
+  (async () => { while (portfolioQueue.length) { const f = figureArchive.find(x => x.id === portfolioQueue.shift()); if (f) { try { await makePortfolio(f); } catch (e) { quietErr(e); } } } portfolioBusy = false; })();
 }
 function portfolioImages(figure) { return galleryFor(figure.id).filter(g => g.type === 'image' && /Portfolio/.test(g.note || '')).reverse(); }
 
@@ -1064,7 +1064,7 @@ const sw = { list: [], i: 0, img: 0, urls: [] };
 function swipePairs() {
   const out = [], seen = new Set(), key = (a, b) => [a.id, b.id].sort().join('|');
   relList().forEach(x => { const k = key(x.fa, x.fb); if (seen.has(k)) return; seen.add(k); out.push({ pair: true, fa: x.fa, fb: x.fb, kind: x.r.kind || 'Beziehung', text: x.r.text || '' }); });
-  try { const D = charMapData().filter(d => d.ai); if (D.length >= 3) cmSimilarity(D).far.slice(0, 3).concat(cmSimilarity(D).far.slice(3, 6) || []).forEach(p => { const k = key(p.a.f, p.b.f); if (seen.has(k)) return; seen.add(k); out.push({ pair: true, fa: p.a.f, fb: p.b.f, kind: 'Gegensätze', text: `Laut Charakter-Karte liegen die beiden besonders weit auseinander - ${p.a.top} trifft ${p.b.top}.` }); }); } catch (e) {}
+  try { const D = charMapData().filter(d => d.ai); if (D.length >= 3) cmSimilarity(D).far.slice(0, 3).concat(cmSimilarity(D).far.slice(3, 6) || []).forEach(p => { const k = key(p.a.f, p.b.f); if (seen.has(k)) return; seen.add(k); out.push({ pair: true, fa: p.a.f, fb: p.b.f, kind: 'Gegensätze', text: `Laut Charakter-Karte liegen die beiden besonders weit auseinander - ${p.a.top} trifft ${p.b.top}.` }); }); } catch (e) { quietErr(e); }
   return out.sort(() => Math.random() - 0.5);
 }
 async function openSwipe() {
@@ -1163,14 +1163,14 @@ function flipSwipe(card, f) {
 // 4.34: Direkt ins Gespräch mit einer Figur (du + sie, Live-Gespräch startet sofort) - aus dem Durchswipen und der Figurenkarte
 function chatWithFigure(f) {
   if (!f) return;
-  try { const v = latestVersion(f); const issue = ageIssue(characterFromVersion(f)); if (issue) { showToast(`${v.name} kann nicht mitspielen (${issue})`); return; } } catch (e) {}
-  try { stopSigMoment(true); } catch (e) {}
+  try { const v = latestVersion(f); const issue = ageIssue(characterFromVersion(f)); if (issue) { showToast(`${v.name} kann nicht mitspielen (${issue})`); return; } } catch (e) { quietErr(e); }
+  try { stopSigMoment(true); } catch (e) { quietErr(e); }
   const meFig = archiveMeFigure();
   switchMode('live');
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f)].filter(Boolean);
   saveCharacters(); renderLivePanel();
   els.swipeView.style.display = 'none';
-  try { els.figCard.style.display = 'none'; } catch (e) {}
+  try { els.figCard.style.display = 'none'; } catch (e) { quietErr(e); }
   els.liveStartBtn.click();
 }
 function swipeAct(kind) {
@@ -1322,15 +1322,15 @@ async function rlGalleryUrls(f) {
 function rlFreeShown() {
   const keep = new Set([rl.prep && rl.prep.url].filter(Boolean));
   (rl.shown || []).forEach(u => {
-    if (rl.ownUrls && rl.ownUrls.has(u) && !keep.has(u)) { setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 3000); rl.ownUrls.delete(u); }
+    if (rl.ownUrls && rl.ownUrls.has(u) && !keep.has(u)) { setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) { quietErr(e); } }, 3000); rl.ownUrls.delete(u); }
   });
 }
 function openRoulette() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const all = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator && !ageIssue(characterFromVersion(f)); });
   if (!all.length) { alert('Keine Figuren zum Begegnen.'); return; }
-  try { interruptPlayback(); } catch (e) {}
-  autoPlaying = false; try { setAutoStatus(false); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+  autoPlaying = false; try { setAutoStatus(false); } catch (e) { quietErr(e); }
   memFlush(); rl.backup = { characters: characters.slice(), history: history.slice(), scene: localStorage.getItem('companion_sceneDesc'), sceneStep, readyGate };
   // Wen du länger nicht gesehen hast, kommt eher dran
   const st = rlStats();
@@ -1339,7 +1339,7 @@ function openRoulette() {
   rl.caption = localStorage.getItem('companion_rlCaption') === 'true';
   const v = rlView();
   bindReactions(v);
-  try { startMicSense(); } catch (e) {}
+  try { startMicSense(); } catch (e) { quietErr(e); }
   v.querySelector('#rlCaption').style.display = rl.caption ? 'block' : 'none';
   v.querySelector('#rlCC').style.background = rl.caption ? 'var(--accent)' : 'rgba(0,0,0,0.5)';
   v.style.display = 'flex';
@@ -1374,9 +1374,9 @@ function rlHalt() {
   clearInterval(rl.galTimer); clearInterval(rl.imgTimer);
   // Läuft noch das vorbereitete Einstiegsbild der nächsten, darf der Abbruch es
   // nicht mitreißen - laufende Anfragen enden dann von selbst und werden verworfen.
-  if (rl.prep && !rl.prep.done) { const keep = inFlight; inFlight = new Set(); try { interruptPlayback(); } catch (e) {} inFlight = keep; }
-  else { try { interruptPlayback(); } catch (e) {} }
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
+  if (rl.prep && !rl.prep.done) { const keep = inFlight; inFlight = new Set(); try { interruptPlayback(); } catch (e) { quietErr(e); } inFlight = keep; }
+  else { try { interruptPlayback(); } catch (e) { quietErr(e); } }
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
 }
 // Wischen wie bei Tinder: rechts = gefiel mir, links = nicht meins, hoch =
 // neutral - immer weiter zur Nächsten. Die Karte folgt dem Finger, ein Stempel
@@ -1405,7 +1405,7 @@ function rlBindSwipe(v) {
     const horiz = Math.abs(dx) >= Math.abs(dy);
     stamps.forEach(s => { const d = s.dataset.dir; s.style.opacity = String(d === 'right' ? (horiz ? r : 0) : d === 'left' ? (horiz ? l : 0) : (!horiz ? u : 0)); });
   };
-  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { quietErr(e); } };
   const reset = (anim) => {
     stage.style.transition = anim ? 'transform 0.28s cubic-bezier(.2,.9,.3,1.3)' : 'none';
     stage.style.transform = '';
@@ -1421,7 +1421,7 @@ function rlBindSwipe(v) {
   stage.addEventListener('pointermove', e => {
     if (!active || e.pointerId !== pid) return;
     dx = e.clientX - sx; dy = e.clientY - sy;
-    if (!moved && Math.hypot(dx, dy) > 12) { moved = true; try { stage.setPointerCapture(pid); } catch (err) {} }
+    if (!moved && Math.hypot(dx, dy) > 12) { moved = true; try { stage.setPointerCapture(pid); } catch (err) { quietErr(err); } }
     if (!moved) return;
     const ty = Math.min(dy, 0) + Math.max(dy, 0) * 0.25;
     stage.style.transform = `translate(${dx}px, ${ty}px) rotate(${dx / 20}deg)`;
@@ -1454,7 +1454,7 @@ function rlBindSwipe(v) {
       busy = false;
       logEvent('msg', { role: 'system', text: `Zufallsbegegnung weggewischt (${d === 'right' ? 'gefiel mir' : d === 'left' ? 'nicht meins' : 'neutral'}).` });
       // 4.42: Wisch-Urteil geht ins Selbstlernen der Figur (vor dem Wechsel, damit es beim Merken dabei ist)
-      try { if (rl.fig && d !== 'up') { const nm = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & '); const secs = Math.round((Date.now() - (rl.start || Date.now())) / 1000); sessReacts.push({ t: Date.now(), icon: d === 'right' ? '💖 gefiel ihm' : '✖ nicht seins', fig: nm, line: `Zufallsbegegnung, nach ${secs} s weitergewischt` }); } } catch (e) {}
+      try { if (rl.fig && d !== 'up') { const nm = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & '); const secs = Math.round((Date.now() - (rl.start || Date.now())) / 1000); sessReacts.push({ t: Date.now(), icon: d === 'right' ? '💖 gefiel ihm' : '✖ nicht seins', fig: nm, line: `Zufallsbegegnung, nach ${secs} s weitergewischt` }); } } catch (e) { quietErr(e); }
       rlNextFigure();
     }, 320);
   };
@@ -1482,7 +1482,7 @@ async function rlNextFigure() {
   memFlush();   // 4.42: VOR dem Besetzungswechsel - vorher wurde das alte Gespräch unter der neuen Figur gemerkt
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f), rl.fig2 ? characterFromVersion(rl.fig2) : null].filter(Boolean);
   rl.hrPeak = 0; rl.hrStart = 0;
-  try { if (hr.connected && hr.bpm) { rl.hrStart = hrMean(Date.now() - 20000, Date.now()) || hr.bpm; rl.hrPeak = rl.hrStart; } } catch (e) {}
+  try { if (hr.connected && hr.bpm) { rl.hrStart = hrMean(Date.now() - 20000, Date.now()) || hr.bpm; rl.hrPeak = rl.hrStart; } } catch (e) { quietErr(e); }
   history = [];
   sceneStep = INTRO_STEPS + 1;   // kein Kennenlern-Stillstand - sie darf sofort
   readyGate = 'ready';
@@ -1539,14 +1539,14 @@ function rlPrepareNext() {
       return res && res.dataUrl;
     } finally { rl.imgBusy = false; if (prep) prep.done = true; }
   })();
-  url.catch(() => {});
+  url.catch(quietErr);
   const prep = rl.prep = { i, fig2: pick.fig2, opener: pick.opener, url, done: false };
 }
 // Venice-Guthaben leer: nicht weiter alle paar Sekunden anfragen, sondern anhalten und es sagen
 function rlCreditsEmpty() {
   if (!rl.active) return;
   rl.token++; clearInterval(rl.imgTimer); clearInterval(rl.galTimer); rl.prep = null;
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   rl.halted = true;
   const v = rlView();
   v.querySelector('#rlCaption').style.display = 'block';
@@ -1640,7 +1640,7 @@ function closeRoulette(toLive) {
   if (!rl.active) return;
   rlRecord();
   rl.active = false; rl.prep = null;
-  try { rlFreeShown(); } catch (e) {}
+  try { rlFreeShown(); } catch (e) { quietErr(e); }
   clearInterval(rl.uiTimer);
   const v = rlView(); v.style.display = 'none';
   if (toLive && rl.fig) {
@@ -1651,19 +1651,19 @@ function closeRoulette(toLive) {
     saveCharacters(); renderLivePanel();
     const names = characters.filter(c => !c.isUser).map(c => c.name).join(' und ');
     els.liveScene.value = `Aus dem Zufalls-Videochat ist ein echtes Treffen geworden: Til ist jetzt bei ${names} zuhause, ihr seid im selben Raum - kein Bildschirm mehr dazwischen.`;
-    try { sceneImageMemory.state = ''; } catch (e) {}
+    try { sceneImageMemory.state = ''; } catch (e) { quietErr(e); }
     els.liveStartBtn.click();
     return;
   }
   rlHalt();
   rl.fig = null;
-  try { if (rl.callHere && callActive) endCall('Anruf beendet.'); } catch (e) {}
+  try { if (rl.callHere && callActive) endCall('Anruf beendet.'); } catch (e) { quietErr(e); }
   rl.callHere = false;
   const b = rl.backup; rl.backup = null;
   if (b) {
     memFlush();
     characters = b.characters; history = b.history; sceneStep = b.sceneStep; readyGate = b.readyGate;
     if (b.scene === null) localStorage.removeItem('companion_sceneDesc'); else safeSet('companion_sceneDesc', b.scene);
-    try { saveCharacters(); } catch (e) {}
+    try { saveCharacters(); } catch (e) { quietErr(e); }
   }
 }

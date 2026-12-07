@@ -82,6 +82,11 @@ async function newPage(browser, base, opts = {}) {
   await page.goto(base + 'index.html');
   await page.waitForFunction(() => typeof APP_VERSION === 'string' && typeof showOnly === 'function', null, { timeout: 15000 });
   await sleep(opts.settle ?? 1500);
+  // Mit QE_BERICHT=datei: beim Schließen die leisen Fehler der Seite dort anhängen (zur Fehlersuche)
+  if (process.env.QE_BERICHT) {
+    const close = ctx.close.bind(ctx);
+    ctx.close = async () => { try { const l = await page.evaluate(() => typeof quietErrList === 'function' ? quietErrList() : []); fs.appendFileSync(process.env.QE_BERICHT, JSON.stringify(l) + '\n'); } catch (e) {} return close(); };
+  }
   return { ctx, page, errors, foreign };
 }
 
@@ -535,6 +540,28 @@ test('Einstellungen: „Einfach“ blendet Feinschalter aus, „Mehr“ und die 
     expect(await vis('speechGap'), 'Nach „Mehr“ fehlt die Sprechpause');
     await page.evaluate(() => { localStorage.setItem('companion_settingsView', 'einfach'); showSettings(); const s = document.getElementById('settingsSearch'); s.value = 'Antwortqualität'; s.dispatchEvent(new Event('input')); });
     expect(await vis('liveBestOf'), 'Suche findet die ausgeblendete Antwortqualität nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Leise Fehler: abgefangene Fehler werden mit Ort gemerkt, harmlose nicht, Bericht nennt sie', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      quietErrClear();
+      for (let i = 0; i < 3; i++) { try { null.x; } catch (e) { quietErr(e); } }
+      try { JSON.parse('{kaputt'); } catch (e) { quietErr(e); }
+      const ab = new Error('x'); ab.name = 'AbortError'; quietErr(ab);
+      const list = quietErrList();
+      const rep = await wbReport({});
+      return { n: list.length, first: list[0], rep: /## Leise Fehler \(1 Stellen\)/.test(rep) && /3× TypeError/.test(rep) };
+    });
+    expect(r.n === 1, `${r.n} gemerkte Fehler statt 1 (harmlose sollten fehlen)`);
+    expect(r.first.n === 3 && /:\d+$/.test(r.first.caught), 'Anzahl oder Ort fehlt: ' + JSON.stringify(r.first));
+    expect(r.rep, 'Bericht für Claude nennt die leisen Fehler nicht');
+    await page.evaluate(() => wbOpen()); await sleep(600);
+    const ui = await page.evaluate(() => (document.getElementById('wbBody') || {}).textContent || '');
+    expect(/Leise Fehler \(1\)/.test(ui), 'Werkstattbuch zeigt den Abschnitt „Leise Fehler“ nicht');
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

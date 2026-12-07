@@ -14,7 +14,7 @@ const AV = {
 };
 const AV_CAMS = ['Blick von oben', 'Nah', 'Von der Seite'];
 function avCfg() {
-  let c = {}; try { c = JSON.parse(localStorage.getItem('companion_av3d') || '{}'); } catch (e) {}
+  let c = {}; try { c = JSON.parse(localStorage.getItem('companion_av3d') || '{}'); } catch (e) { quietErr(e); }
   return { delay: c.delay === undefined ? 80 : +c.delay, invert: !!c.invert, sleeve: c.sleeve !== false, cam: +c.cam || 0 };
 }
 function avSetCfg(k, v) { const c = avCfg(); c[k] = v; safeSet('companion_av3d', JSON.stringify(c)); }
@@ -85,7 +85,7 @@ const CLAUDE_3D = [];   // 4.59: wieder leer - Til konzentriert sich auf den Spr
   if (ch) safeSet('companion_av3dMap', JSON.stringify(m));
   if (/^claude_/.test(avDefault())) localStorage.removeItem('companion_av3dDefault');
   if (await avGet('claude_sylvara').catch(() => null)) await avDel('claude_sylvara');
-} catch (e) {} })();
+} catch (e) { quietErr(e); } })();
 async function avLoadClaude3d(it, onProgress) {
   const old = await avGet(it.key).catch(() => null);
   if (!old || !old.blob || (old.claudeVer || 0) < it.ver) {
@@ -231,7 +231,7 @@ async function avShowFigure(figId) {
 function avUnload() {
   if (!AV.vrm) return;
   AV.scene.remove(AV.vrm.scene);
-  try { AV.V.VRMUtils.deepDispose(AV.vrm.scene); } catch (e) {}
+  try { AV.V.VRMUtils.deepDispose(AV.vrm.scene); } catch (e) { quietErr(e); }
   if (AV.sleeve) { AV.scene.remove(AV.sleeve); AV.sleeve = null; }
   AV.vrm = null; AV.key = null;
 }
@@ -243,7 +243,7 @@ async function avLoadVrm(blob) {
   let gltf; try { gltf = await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
   const vrm = gltf.userData.vrm; if (!vrm) throw new Error('keine VRM-Daten');
   avUnload();
-  try { V.VRMUtils.removeUnnecessaryVertices(gltf.scene); V.VRMUtils.combineSkeletons(gltf.scene); } catch (e) {}
+  try { V.VRMUtils.removeUnnecessaryVertices(gltf.scene); V.VRMUtils.combineSkeletons(gltf.scene); } catch (e) { quietErr(e); }
   V.VRMUtils.rotateVRM0(vrm);
   vrm.scene.traverse(o => { o.frustumCulled = false; });
   AV.scene.add(vrm.scene);
@@ -423,7 +423,7 @@ function avFrame() {
     const v = latestVersion(getFigure(AV.figId) || { versions: [] }) || {};
     const talking = AV.speaker && v.name && AV.speaker === v.name && someoneSpeaking();
     const mouth = talking ? 0.12 + 0.55 * Math.abs(Math.sin(t * 13.1) * Math.sin(t * 7.7 + 1)) : 0;
-    const set = (n, x) => { try { em.setValue(n, x); } catch (e) {} };
+    const set = (n, x) => { try { em.setValue(n, x); } catch (e) { quietErr(e); } };
     set('blink', bl); set('aa', mouth); set('oh', talking ? 0.15 * Math.abs(Math.sin(t * 5.3)) : 0.04 + 0.12 * aro);
     set('relaxed', 0.25 + 0.45 * aro); set('happy', talking ? 0.12 : 0.18 * (1 - aro));
   }
@@ -499,10 +499,10 @@ async function avSheet() {
   body.querySelector('#avsSleeve').onchange = e => avSetCfg('sleeve', e.target.checked);
   openSheet('av3dSheet');
   // fehlende Vorschaubilder einmalig aus der VRM-Datei holen und die Liste dann neu zeichnen
-  (async () => { let ch = false; for (const m of list) { if (m.thumb) continue; try { const r = await avGet(m.key); if (!r || !r.blob || r.thumbTried) continue; const t = await avThumbFromBuf(await r.blob.arrayBuffer()); await avSetRec(m.key, { thumb: t || '', thumbTried: true }); if (t) { const bt = document.querySelector(`#av3dSheet button[data-act="use"][data-k="${CSS.escape(m.key)}"]`); if (bt) { const im = document.createElement('img'); im.src = t; im.alt = ''; im.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;'; bt.firstChild && bt.firstChild.nodeType === 3 ? bt.replaceChild(im, bt.firstChild) : bt.prepend(im); } } } catch (e) {} } })();
+  (async () => { let ch = false; for (const m of list) { if (m.thumb) continue; try { const r = await avGet(m.key); if (!r || !r.blob || r.thumbTried) continue; const t = await avThumbFromBuf(await r.blob.arrayBuffer()); await avSetRec(m.key, { thumb: t || '', thumbTried: true }); if (t) { const bt = document.querySelector(`#av3dSheet button[data-act="use"][data-k="${CSS.escape(m.key)}"]`); if (bt) { const im = document.createElement('img'); im.src = t; im.alt = ''; im.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;'; bt.firstChild && bt.firstChild.nodeType === 3 ? bt.replaceChild(im, bt.firstChild) : bt.prepend(im); } } } catch (e) { quietErr(e); } } })();
 }
 // Das frühere Testmodell wirkt zu jung für diese Szene - entfernen
-(async () => { try { if (await avGet('test')) { await avDel('test'); const m = avMap(); Object.keys(m).forEach(id => { if (m[id] === 'test') delete m[id]; }); safeSet('companion_av3dMap', JSON.stringify(m)); if (avDefault() === 'test') localStorage.removeItem('companion_av3dDefault'); } } catch (e) {} })();
+(async () => { try { if (await avGet('test')) { await avDel('test'); const m = avMap(); Object.keys(m).forEach(id => { if (m[id] === 'test') delete m[id]; }); safeSet('companion_av3dMap', JSON.stringify(m)); if (avDefault() === 'test') localStorage.removeItem('companion_av3dDefault'); } } catch (e) { quietErr(e); } })();
 // ---------- Einstiege ----------
 {
   // In der Sitzung: 🧍 oben
@@ -523,7 +523,7 @@ async function avSheet() {
         btn.onclick = () => avOpen(figure.id);
         row.insertBefore(btn, row.children[1] || null);
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return r;
   };
   // Sitzung verlassen schließt auch die 3D-Ansicht

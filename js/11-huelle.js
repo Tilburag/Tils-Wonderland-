@@ -9,7 +9,7 @@
 
 // ---------- Sitzungs-Merkzettel: Weitermachen und Zuletzt gespielt ----------
 function noteSession(kind, title, figs) {
-  try { safeSet('companion_lastSession', JSON.stringify({ kind, title, figs: figs || [], t: Date.now() })); } catch (e) {}
+  try { safeSet('companion_lastSession', JSON.stringify({ kind, title, figs: figs || [], t: Date.now() })); } catch (e) { quietErr(e); }
 }
 // 4.76: „Weiter wie letztes Mal" - beim Live-Start ein Abbild merken: Besetzung, Szene, Spiel und
 // alle Schalter der Einrichtung. Auf der Startseite stellt ein Tipp genau das wieder her und legt los.
@@ -41,11 +41,11 @@ function restoreLiveSnapshot(snap, opts) {
   const keepUser = !exist.some(f => f.user);
   characters = characters.filter(c => c.isNarrator || (keepUser && c.isUser));
   exist.forEach(f => addFigureToCast(f.id));
-  try { saveCharacters(); refreshCastViews(); } catch (e) {}
+  try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); }
   els.liveScene.value = snap.scene || '';
   safeSet('companion_sceneDesc', els.liveScene.value);
   const F = snap.fields || {};
-  const fire = el => { try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {} };
+  const fire = el => { try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { quietErr(e); } };
   if (els.gameSelect.value !== (snap.game || '')) { els.gameSelect.value = snap.game || ''; fire(els.gameSelect); }
   liveSetupFields().forEach(el => {
     if (!(el.id in F) || el === els.gameSelect || el === els.liveScene) return;
@@ -54,18 +54,18 @@ function restoreLiveSnapshot(snap, opts) {
     else if (el.value !== F[el.id]) { el.value = F[el.id]; fire(el); }
   });
   logEvent('msg', { role: 'system', text: `Weiter wie letztes Mal: ${exist.length} Figur(en), Szene und Einstellungen übernommen.` });
-  if (opts.start !== false) { enterLive(); try { els.liveStartBtn.click(); } catch (e) {} }
+  if (opts.start !== false) { enterLive(); try { els.liveStartBtn.click(); } catch (e) { quietErr(e); } }
   return true;
 }
 function lastSession() { try { return JSON.parse(localStorage.getItem('companion_lastSession') || 'null'); } catch (e) { return null; } }
 function playCounts() { try { return JSON.parse(localStorage.getItem('companion_playCount') || '{}'); } catch (e) { return {}; } }
 function noteRecent(key) {
-  try { const c = playCounts(); c[key] = { n: ((c[key] || {}).n || 0) + 1, t: Date.now() }; safeSet('companion_playCount', JSON.stringify(c)); } catch (e) {}
+  try { const c = playCounts(); c[key] = { n: ((c[key] || {}).n || 0) + 1, t: Date.now() }; safeSet('companion_playCount', JSON.stringify(c)); } catch (e) { quietErr(e); }
   try {
     const list = JSON.parse(localStorage.getItem('companion_recentGames') || '[]').filter(k => k !== key);
     list.unshift(key);
     safeSet('companion_recentGames', JSON.stringify(list.slice(0, 6)));
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function recentGames() { try { return JSON.parse(localStorage.getItem('companion_recentGames') || '[]'); } catch (e) { return []; } }
 function castNames(list) { return (list || characters).filter(c => !c.isUser && !c.isNarrator).map(c => String(c.name).split(' ')[0]); }
@@ -77,7 +77,7 @@ function castNames(list) { return (list || characters).filter(c => !c.isUser && 
     if (typeof orig !== 'function') return;
     window[name] = function () {
       const r = orig.apply(this, arguments);
-      Promise.resolve(r).then(() => { try { noteRecent(kind); noteSession(kind, title(), castNames()); } catch (e) {} });
+      Promise.resolve(r).then(() => { try { noteRecent(kind); noteSession(kind, title(), castNames()); } catch (e) { quietErr(e); } });
       return r;
     };
   };
@@ -99,13 +99,13 @@ function renderStatusChip() {
 }
 setInterval(renderStatusChip, 1000); renderStatusChip();
 function openStatusSheet() {
-  if (!openStatusSheet.devLoaded) { openStatusSheet.devLoaded = true; micDevices().then(() => { try { if (document.getElementById('statusSheet') && document.getElementById('statusSheet').style.display !== 'none') openStatusSheet(); } catch (e) {} }); }
+  if (!openStatusSheet.devLoaded) { openStatusSheet.devLoaded = true; micDevices().then(() => { try { if (document.getElementById('statusSheet') && document.getElementById('statusSheet').style.display !== 'none') openStatusSheet(); } catch (e) { quietErr(e); } }); }
   const wrap = sheetWrap('statusSheet', 'Verbindungen');
   const body = wrap.querySelector('.sheet-body');
   const row = (icon, title, sub, on, btnLabel, act) => {
     const r = document.createElement('div'); r.className = 'conn-row';
     r.innerHTML = `<span class="conn-ic">${icon}</span><span class="conn-tx"><b>${esc(title)}</b><s>${esc(sub)}</s></span>${btnLabel ? `<button type="button" class="btn-secondary conn-btn">${esc(btnLabel)}</button>` : `<i class="sdot${on ? ' on' : ''}"></i>`}`;
-    if (btnLabel) r.querySelector('button').onclick = () => { try { act(); } catch (e) {} setTimeout(fill, 600); };
+    if (btnLabel) r.querySelector('button').onclick = () => { try { act(); } catch (e) { quietErr(e); } setTimeout(fill, 600); };
     return r;
   };
   const fill = () => {
@@ -153,7 +153,7 @@ function openStatusSheet() {
         + (hm.value === 'scribe' ? 'Deine Stimme geht an ElevenLabs (kostet etwas pro Minute Zuhören). ' + (hsm.value === 'headset' ? 'Mit Kopfhörer-Mikrofon klingt Bluetooth in Telefonqualität - wie bei jedem Telefonat. ' : '') : 'Android/Google pausiert beim Zuhören kurz Musik und Ton. ')
         + (bt ? 'Bluetooth-Mikrofon erkannt.' : 'Chrome sieht gerade kein Bluetooth-Mikrofon - sind die Kopfhörer verbunden?');
     };
-    const sync = () => { try { els.callMode.value = localStorage.getItem('companion_callMode') || 'lautsprecher'; const a = document.getElementById('speechMic'); if (a) a.value = speechMicMode(); const b = document.getElementById('bargeIn'); if (b) b.checked = localStorage.getItem('companion_bargeIn') !== 'false'; } catch (e) {} };
+    const sync = () => { try { els.callMode.value = localStorage.getItem('companion_callMode') || 'lautsprecher'; const a = document.getElementById('speechMic'); if (a) a.value = speechMicMode(); const b = document.getElementById('bargeIn'); if (b) b.checked = localStorage.getItem('companion_bargeIn') !== 'false'; } catch (e) { quietErr(e); } };
     snd.onchange = () => { safeSet('companion_callMode', snd.value); sync(); paint(); applyMicSettingsNow('Ton: ' + snd.value); };
     hm.onchange = () => {
       safeSet('companion_speechMic', hm.value);
@@ -211,7 +211,7 @@ const setupSheet = sheetWrap('setupSheet', 'Bevor es losgeht');
 }
 function openSetupSheet(focus) {
   openSheet('setupSheet');
-  if (focus) setTimeout(() => { try { focus.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 120);
+  if (focus) setTimeout(() => { try { focus.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { quietErr(e); } }, 120);
 }
 els.liveStartBtn.addEventListener('click', () => {
   // Der alte Handler klappte die Einrichtung weg - im Blatt soll sie bleiben
@@ -220,7 +220,7 @@ els.liveStartBtn.addEventListener('click', () => {
   const hcOn = herCallEnabled();
   noteRecent(hcOn ? 'hercall' : (els.gameSelect.value || 'live'));
   noteSession(hcOn ? 'hercall' : 'live', hcOn ? 'Sie entscheidet' : els.gameSelect.value ? (els.gameSelect.selectedOptions[0] || {}).textContent : 'Live-Gespräch', castNames());
-  try { saveLiveSnapshot(); } catch (e) {}
+  try { saveLiveSnapshot(); } catch (e) { quietErr(e); }
   updateSessionTitle();
 });
 document.getElementById('setupSheet').querySelector('.sheet-head b').textContent = 'Bevor es losgeht';
@@ -232,20 +232,20 @@ els.menuBtn.parentNode.insertBefore(sessX, els.menuBtn);
 sessX.onclick = () => leaveSession();
 function inSession() { return document.body.classList.contains('in-session'); }
 function updateSessionTitle() {
-  try { renderTopCast(null); } catch (e) {}
+  try { renderTopCast(null); } catch (e) { quietErr(e); }
   if (!inSession()) return;
   els.topbarWhere.textContent = currentMode === 'story' ? ' · Geschichte' : (castNames().length ? ' · ' + castNames().slice(0, 3).join(', ') : ' · Live');
 }
 function leaveSession() {
-  try { if (Object.keys(sg.goals).length && !sg.revealed) logEvent('msg', { role: 'system', text: 'Heimliche Ziele (nicht aufgelöst): ' + Object.entries(sg.goals).map(([n, g]) => `${n.split(' ')[0]}: ${g}`).join(' | ') }); } catch (e) {}
-  try { if (typeof callActive !== 'undefined' && callActive) endCall(); } catch (e) {}
-  try { autoPlaying = false; setAutoStatus(false); } catch (e) {}
-  try { if (game.running) endGame('verlassen'); } catch (e) {}
-  try { if (currentMode === 'story' && (story.playing || story.paused)) stopStory(); } catch (e) {}
-  try { interruptPlayback(); } catch (e) {}
-  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} });
-  try { lively.base = null; hsp.active = false; } catch (e) {}
-  try { stopMicSense(); } catch (e) {}
+  try { if (Object.keys(sg.goals).length && !sg.revealed) logEvent('msg', { role: 'system', text: 'Heimliche Ziele (nicht aufgelöst): ' + Object.entries(sg.goals).map(([n, g]) => `${n.split(' ')[0]}: ${g}`).join(' | ') }); } catch (e) { quietErr(e); }
+  try { if (typeof callActive !== 'undefined' && callActive) endCall(); } catch (e) { quietErr(e); }
+  try { autoPlaying = false; setAutoStatus(false); } catch (e) { quietErr(e); }
+  try { if (game.running) endGame('verlassen'); } catch (e) { quietErr(e); }
+  try { if (currentMode === 'story' && (story.playing || story.paused)) stopStory(); } catch (e) { quietErr(e); }
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
+  try { lively.base = null; hsp.active = false; } catch (e) { quietErr(e); }
+  try { stopMicSense(); } catch (e) { quietErr(e); }
   closeSheet('setupSheet');
   showHome();
 }
@@ -384,7 +384,7 @@ function gameSub(key) {
     if (key === 'talk') return 'üben mit Coach';
     if (key === 'showcase') return 'zwei zeigen, wie es geht';
     if (key === 'evening') return 'ein Tipp, alles läuft';
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return '';
 }
 function gameTile(key) {
@@ -408,29 +408,29 @@ function startEvening(opts) {
   if (!cast.length) { showToast('Erst eine Besetzung wählen - danach startet der Abend mit einem Tipp', true); enterLive({ setup: true }); return; }
   if (history.length) {
     if (!confirm('Das laufende Gespräch beenden und einen neuen Abend beginnen?')) return;
-    try { writeDiaries(history.slice()); } catch (e) {}
+    try { writeDiaries(history.slice()); } catch (e) { quietErr(e); }
     resetSession('abend');
-    try { els.transcript.innerHTML = ''; } catch (e) {}
+    try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }
   }
   safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_spatial', 'true');
-  try { els.callMode.value = 'kopfhoerer'; els.liveSpatial.checked = true; } catch (e) {}
-  try { ensureAudioCtx(); } catch (e) {}
+  try { els.callMode.value = 'kopfhoerer'; els.liveSpatial.checked = true; } catch (e) { quietErr(e); }
+  try { ensureAudioCtx(); } catch (e) { quietErr(e); }
   switchMode('live');
   if (opts.figureId) {   // 4.20: wer angerufen hat, ist allein mit dir dran
     characters = characters.filter(c => c.isUser || c.isNarrator);
     if (!characters.some(c => c.isUser)) { const me = archiveMeFigure(); if (me) characters.unshift(characterFromVersion(me)); }
     addFigureToCast(opts.figureId);
-    try { saveCharacters(); refreshCastViews(); } catch (e) {}
+    try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); }
   }
-  try { renderLivePanel(); } catch (e) {}
-  try { els.gameSelect.value = ''; } catch (e) {}   // ein Abend ist freies Gespräch, kein Spiel
+  try { renderLivePanel(); } catch (e) { quietErr(e); }
+  try { els.gameSelect.value = ''; } catch (e) { quietErr(e); }   // ein Abend ist freies Gespräch, kein Spiel
   logEvent('msg', { role: 'system', text: (opts.figureId ? '📞 Angenommen: ' : '🌒 Abend gestartet mit ') + castNames().join(', ') });
-  try { noteRecent('evening'); } catch (e) {}
+  try { noteRecent('evening'); } catch (e) { quietErr(e); }
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
   // Den Anruf noch im selben Tipp starten - das Mikrofon braucht die Berührung
-  try { if (!callActive && recognizer) els.talkBtn.click(); } catch (e) {}
-  if (eveningCurtain()) setTimeout(() => { try { if (inSession()) openPad(); } catch (e) {} }, 1800);
-  setTimeout(() => { if (currentMode === 'live' && inSession() && !history.length) askActive(opts.greeting || eveningGreeting(castNames()), { silent: true, speak: true }).catch(() => {}); }, 900);
+  try { if (!callActive && recognizer) els.talkBtn.click(); } catch (e) { quietErr(e); }
+  if (eveningCurtain()) setTimeout(() => { try { if (inSession()) openPad(); } catch (e) { quietErr(e); } }, 1800);
+  setTimeout(() => { if (currentMode === 'live' && inSession() && !history.length) askActive(opts.greeting || eveningGreeting(castNames()), { silent: true, speak: true }).catch(quietErr); }, 900);
 }
 // 4.20: „Sie rufen dich an" - beim Öffnen der App klingelt manchmal eine Figur an.
 // Annehmen: sie beginnt mit einem Satz, warum sie anruft. Wegdrücken: beim nächsten Mal ist sie eingeschnappt.
@@ -450,11 +450,11 @@ function ringMaybe(why) {
     const pick = Math.random() < 0.6 ? sorted[0] : pool[Math.floor(Math.random() * pool.length)];
     clearTimeout(ring.timer);
     ring.timer = setTimeout(() => { if (!inSession() && !document.hidden && !history.length) ringShow(pick.f, pick.v); }, 6000 + Math.random() * 14000);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function ringTone(on) {
   try {
-    if (ring.osc) { ring.osc.forEach(o => { try { o.stop(); } catch (e) {} }); ring.osc = null; }
+    if (ring.osc) { ring.osc.forEach(o => { try { o.stop(); } catch (e) { quietErr(e); } }); ring.osc = null; }
     if (navigator.vibrate) navigator.vibrate(on ? [600, 400, 600, 400, 600, 400, 600, 400, 600] : 0);
     if (!on) return;
     const ctx = spatial.ctx; if (!ctx || ctx.state !== 'running') return;   // Browser erlauben Ton erst nach einer Berührung - beim kalten Start reicht der Bildschirm
@@ -463,7 +463,7 @@ function ringTone(on) {
     [440, 480].forEach(f => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(t0); o.stop(t0 + 30); oscs.push(o); });
     for (let k = 0; k < 10; k++) { const a = t0 + k * 3; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.08, a + 0.05); g.gain.setValueAtTime(0.08, a + 1.2); g.gain.linearRampToValueAtTime(0, a + 1.3); }
     ring.osc = oscs;
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function ringClose() { ring.open = false; ringTone(false); const v = document.getElementById('ringScreen'); if (v) v.remove(); }
 function ringShow(f, v) {
@@ -490,7 +490,7 @@ function ringShow(f, v) {
   };
   el.querySelector('.ring-yes').onclick = () => {
     clearTimeout(missed); ringClose();
-    try { const so = JSON.parse(localStorage.getItem('companion_ringSulk') || 'null'); if (so && so.id === f.id) localStorage.removeItem('companion_ringSulk'); } catch (e) {}
+    try { const so = JSON.parse(localStorage.getItem('companion_ringSulk') || 'null'); if (so && so.id === f.id) localStorage.removeItem('companion_ringSulk'); } catch (e) { quietErr(e); }
     const late = new Date().getHours() >= 22 || new Date().getHours() < 4;
     startEvening({ figureId: f.id, greeting: `(${v.name} hat Til gerade angerufen, er hat abgenommen - ihre Stimme ist direkt an seinem Ohr. Sie sagt in zwei, drei Sätzen, warum sie anruft: sie hat an ihn gedacht, ihr ist ${late ? 'spät noch' : 'heute'} etwas passiert, oder sie hat einfach Lust auf ihn - ganz in ihrer Art. Dann lockt sie ihn mit einer Frage oder Einladung in den Abend. Noch keine Bewegung.)` });
   };
@@ -545,7 +545,7 @@ function renderHomeExtras() {
       c0.onclick = (e) => { if (e.target.closest('.hc-curtain')) { e.stopPropagation(); safeSet('companion_eveningCurtain', cur ? 'false' : 'true'); showToast(cur ? 'Abend ohne Vorhang' : 'Abend mit Vorhang - der Bildschirm wird gleich dunkel'); renderHomeExtras(); return; } startEvening(); };
       cont.appendChild(c0);
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   // Nächste Folge: die zuletzt erzählte Besetzung mit ihrem offenen Faden wieder aufnehmen
   try {
     const all = threadsAll(), th = Object.values(all).filter(x => x.ids && x.ids.length && x.next).sort((a, b) => b.t - a.t)[0];
@@ -556,12 +556,12 @@ function renderHomeExtras() {
         switchMode('live');   // lädt die Live-Besetzung - danach ersetzen (wie beim Wechsel aus der Geschichte)
         characters = characters.filter(c => c.isUser || c.isNarrator);
         th.ids.forEach(id => { if (getFigure(id)) addFigureToCast(id); });
-        try { saveCharacters(); refreshCastViews(); } catch (e) {}
+        try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); }
         enterLive({ setup: true });
       };
       cont.appendChild(c2);
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   // 🌙 Abendbegleitung: eine Figur führt dich durch den ganzen Abend
   try {
     if (!live) {
@@ -573,12 +573,12 @@ function renderHomeExtras() {
         cont.appendChild(c3);
       }
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   try {
     if (!live) { const c4 = document.createElement('button'); c4.type = 'button'; c4.className = 'home-continue'; c4.style.marginTop = '8px';
       c4.innerHTML = `<span class="hc-ic">🎧</span><span class="hc-tx"><span class="hc-lbl">Hörspiel</span><b>Mitten in einer Geschichte</b><span>die Figuren erzählen und erleben - du hörst zu, lenkst oder steigst ein</span></span><span class="hc-go">▶</span>`;
       c4.onclick = openHoerspielPicker; cont.appendChild(c4); }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   const rec = document.getElementById('homeRecent');
   rec.innerHTML = '';
   const keys = recentGames().filter(k => GAME_INFO[k] && k !== 'live').slice(0, 2);
@@ -682,7 +682,7 @@ async function foyerSay(text) {
   foyerAdd('her', text);
   foyerStopListen();
   const tk = foyer.token;
-  try { await prepareSpeech(text, FOYER_ROLE, false, { level: 0 }).play(); } catch (e) {}
+  try { await prepareSpeech(text, FOYER_ROLE, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
   if (foyer.open && tk === foyer.token && foyer.wantMic && !foyer.plan) foyerListen();
 }
 function foyerListen() {
@@ -695,10 +695,10 @@ function foyerListen() {
     r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { foyer.wantMic = false; foyerStatus(); } };
     foyer.rec = r;
   }
-  try { foyer.rec.start(); foyer.listening = true; } catch (e) {}
+  try { foyer.rec.start(); foyer.listening = true; } catch (e) { quietErr(e); }
   foyerStatus();
 }
-function foyerStopListen() { foyer.listening = false; try { foyer.rec && foyer.rec.abort(); } catch (e) {} }
+function foyerStopListen() { foyer.listening = false; try { foyer.rec && foyer.rec.abort(); } catch (e) { quietErr(e); } }
 async function foyerHear(text) {
   if (foyer.busy) return;
   foyerAdd('me', text); foyer.msgs.push({ role: 'user', content: text });
@@ -746,21 +746,21 @@ function foyerLaunch() {
     dlLaunch();
     return;
   }
-  try { if (game.running) endGame('neues Spiel'); } catch (e) {}
-  try { resetSession('Empfang'); els.transcript.innerHTML = ''; } catch (e) {}
+  try { if (game.running) endGame('neues Spiel'); } catch (e) { quietErr(e); }
+  try { resetSession('Empfang'); els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }
   switchMode('live');
   const meFig = archiveMeFigure();
   const me = characters.find(c => c.isUser) || (meFig ? characterFromVersion(meFig) : null);
   characters = [me, ...P.ids.map(id => characterFromVersion(getFigure(id)))].filter(Boolean);
   saveCharacters();
-  try { if (!history.length) els.transcript.innerHTML = ''; } catch (e) {}
+  try { if (!history.length) els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }
   safeSet('companion_sceneDesc', P.scene);
-  try { els.liveScene.value = P.scene; renderLivePanel(); } catch (e) {}
+  try { els.liveScene.value = P.scene; renderLivePanel(); } catch (e) { quietErr(e); }
   els.gameSelect.value = ''; safeSet('companion_game', '');
   els.liveStartBtn.click();
 }
 function openFoyer() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const w = foyerUi();
   foyer.token++; foyer.open = true; foyer.msgs = []; foyer.plan = null; foyer.busy = false;
   w.querySelector('.fy-log').innerHTML = ''; w.querySelector('.fy-plan').style.display = 'none'; w.querySelector('.fy-go').style.display = 'none';
@@ -768,14 +768,14 @@ function openFoyer() {
   sel.innerHTML = '<option value="">automatisch</option>' + ((typeof elevenVoiceCache !== 'undefined' && elevenVoiceCache) || []).map(v => `<option value="${esc(v.voice_id)}">${esc(v.name)}</option>`).join('');
   sel.value = localStorage.getItem('companion_foyerVoice') || '';
   w.style.display = 'flex';
-  if (!elevenVoiceCache.length) { try { loadElevenVoices(true); } catch (e) {} }
+  if (!elevenVoiceCache.length) { try { loadElevenVoices(true); } catch (e) { quietErr(e); } }
   const h = new Date().getHours();
   const hi = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
   foyerSay(`${hi}, Til. Schön, dass du da bist. Worauf hast du heute Lust - und wie viel Zeit hast du?`);
 }
 function closeFoyer() {
   foyer.open = false; foyer.token++; foyerStopListen();
-  try { interruptPlayback(); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   const w = document.getElementById('foyerSheet'); if (w) w.style.display = 'none';
 }
 
@@ -788,8 +788,8 @@ function brMeasure() {
   try {
     const now = Date.now(), b = micSense.breaths.filter(x => now - x.t < 45000).map(x => x.t);
     if (b.length >= 4) { const d = []; for (let i = 1; i < b.length; i++) d.push(b[i] - b[i - 1]); d.sort((x, y) => x - y); const med = d[Math.floor(d.length / 2)]; if (med > 1500 && med < 15000) return Math.round(600000 / med) / 10; }
-  } catch (e) {}
-  try { const r = breathRate(Date.now() - 60000, Date.now()); if (r && r > 3 && r < 40) return Math.round(r * 10) / 10; } catch (e) {}
+  } catch (e) { quietErr(e); }
+  try { const r = breathRate(Date.now() - 60000, Date.now()); if (r && r > 3 && r < 40) return Math.round(r * 10) / 10; } catch (e) { quietErr(e); }
   return null;
 }
 function brUi() {
@@ -809,7 +809,7 @@ function brUi() {
   document.body.appendChild(v);
   v.querySelector('.br-x').onclick = brStop;
   v.querySelectorAll('.br-m').forEach(b => b.onclick = () => { br.mode = b.dataset.m; br.lastAdjust = 0; brPaint(); logEvent('msg', { role: 'system', text: `🌬️ Atem führen: ${br.mode}` }); });
-  v.querySelector('.br-mic').onclick = () => { safeSet('companion_micSense', 'true'); try { startMicSense(); } catch (e) {} brPaint(); };
+  v.querySelector('.br-mic').onclick = () => { safeSet('companion_micSense', 'true'); try { startMicSense(); } catch (e) { quietErr(e); } brPaint(); };
   br.v = v; return v;
 }
 function brPaint() {
@@ -844,13 +844,13 @@ function brBeat() {
   const c = br.v.querySelector('.br-circle');
   c.style.transition = `transform ${half}ms cubic-bezier(0.37,0,0.63,1)`; c.style.transform = up ? 'scale(2.1)' : 'scale(1)';
   br.v.querySelector('.br-word').textContent = up ? 'einatmen' : 'ausatmen';
-  try { if (device1.isConnected()) device1.runSequence([{ type: 'move', to: up ? 900 : 120, ms: half, ease: 'sine' }]); } catch (e) {}
+  try { if (device1.isConnected()) device1.runSequence([{ type: 'move', to: up ? 900 : 120, ms: half, ease: 'sine' }]); } catch (e) { quietErr(e); }
   br.timer = setTimeout(brBeat, half);
 }
 function openBreathLead() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const v = brUi();
-  if (micSenseEnabled()) { try { startMicSense(); } catch (e) {} }
+  if (micSenseEnabled()) { try { startMicSense(); } catch (e) { quietErr(e); } }
   br.measured = brMeasure(); br.rate = br.measured || 12; br.target = br.rate; br.lastAdjust = Date.now();
   br.on = true; br.startedAt = Date.now(); br.phaseUp = false;
   v.style.display = 'flex'; brPaint();
@@ -859,7 +859,7 @@ function openBreathLead() {
 }
 function brStop() {
   br.on = false; clearTimeout(br.timer);
-  try { device1.setMotion({ texture: 'stop' }); } catch (e) {}
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   if (br.v) br.v.style.display = 'none';
   logEvent('msg', { role: 'system', text: `🌬️ Atem führen beendet nach ${Math.round((Date.now() - br.startedAt) / 60000)} Min, zuletzt ${br.rate.toFixed(1)}/Min (Atem ${br.measured || '?'})` });
 }
@@ -938,7 +938,7 @@ function pickGame(type) {
     els.liveArousal.checked = true; els.liveEdging.checked = true; els.liveEdging.disabled = els.liveEdgeGoal.disabled = false;
     const rules = document.querySelector('.rules-in-sheet'); if (rules) rules.open = true;
   }
-  try { herCall.on = false; updateArousalUI(); } catch (e) {}
+  try { herCall.on = false; updateArousalUI(); } catch (e) { quietErr(e); }
   const g = hc || type === 'live' ? '' : type;
   els.gameSelect.value = g;
   safeSet('companion_game', g);
@@ -967,7 +967,7 @@ function showMe() {
   els.topbarWhere.textContent = ' · Ich';
   try { renderMeSummary(); } catch (e) { console.error(e); }
   try { renderDashboard(); } catch (e) { console.error(e); }
-  try { renderWellCal && renderWellCal(); } catch (e) {}
+  try { renderWellCal && renderWellCal(); } catch (e) { quietErr(e); }
 }
 // Statistik/Auswertung öffnen heißt seit der neuen Hülle: die Ich-Seite
 function openDashboard(e) { if (e && e.preventDefault) e.preventDefault(); showMe(); }
@@ -997,12 +997,12 @@ function renderMeSummary() {
 // Was noch nicht zuverlässig läuft, ist im Standard aus und nur über den unauffälligen Knopf ganz unten in den Einstellungen
 // erreichbar: der Bewegungsgenerator der Firmware (Gerät rechnet selbst) mit Testlabor, und die 3D-Figuren.
 function experimentalOn() { return localStorage.getItem('companion_experimental') === '1'; }
-try { if (localStorage.getItem('companion_expMigrated') !== '1') { safeSet('companion_fwGen', '0'); safeSet('companion_expMigrated', '1'); } } catch (e) {}
+try { if (localStorage.getItem('companion_expMigrated') !== '1') { safeSet('companion_fwGen', '0'); safeSet('companion_expMigrated', '1'); } } catch (e) { quietErr(e); }
 function applyExperimentalUi() {
   const on = experimentalOn();
   const box = document.getElementById('fwGenBox'); if (box) box.style.display = on ? '' : 'none';
   const nl = document.getElementById('navLab'); if (nl) nl.style.display = on ? '' : 'none';
-  if (!on && localStorage.getItem('companion_fwGen') === '1') { safeSet('companion_fwGen', '0'); try { fwGen.stop(); } catch (e) {} }
+  if (!on && localStorage.getItem('companion_fwGen') === '1') { safeSet('companion_fwGen', '0'); try { fwGen.stop(); } catch (e) { quietErr(e); } }
 }
 function openExperimental() {
   const m = document.createElement('div'); m.style.cssText = 'position:fixed; inset:0; z-index:3200; background:rgba(0,0,0,0.75); display:flex; align-items:flex-end; justify-content:center;';
@@ -1020,7 +1020,7 @@ function openExperimental() {
     <button type="button" class="btn-primary" id="expClose">Fertig</button></div>`;
   document.body.appendChild(m);
   m.querySelector('#expOn').onchange = e => { safeSet('companion_experimental', e.target.checked ? '1' : '0'); applyExperimentalUi(); };
-  const close = () => { m.remove(); try { renderSettingsView(); } catch (e) {} };
+  const close = () => { m.remove(); try { renderSettingsView(); } catch (e) { quietErr(e); } };
   m.querySelector('#expClose').onclick = close; m.onclick = e => { if (e.target === m) close(); };
 }
 
@@ -1043,7 +1043,7 @@ function groupSub(key) {
     if (key === 'safe') return `PIN ${pinIsSet() ? 'an' : 'aus'} · Sicherung exportieren und einspielen`;
     if (key === 'sync') { if (localStorage.getItem('companion_syncOn') !== '1') return 'Handy ↔ Tablet gleich halten · noch aus'; const l = +localStorage.getItem('companion_syncLastAt') || 0; return 'an' + (l ? ' · zuletzt ' + new Date(l).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ' · noch kein Abgleich'); }
     if (key === 'view') return 'Bühne, Balken, Untertitel';
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return '';
 }
 const settingsUi = { mode: 'menu' };
@@ -1099,11 +1099,11 @@ function markAdvancedSettings() {
     if (sec.querySelector(':scope > .set-more')) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-secondary set-more';
     b.textContent = `+ ${cnt} weitere Einstellung${cnt === 1 ? '' : 'en'} hier (Ansicht „Mehr")`;
-    b.onclick = () => { safeSet('companion_settingsView', 'mehr'); renderSettingsView(); setTimeout(() => { try { sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }, 60); };
+    b.onclick = () => { safeSet('companion_settingsView', 'mehr'); renderSettingsView(); setTimeout(() => { try { sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { quietErr(e); } }, 60); };
     sec.appendChild(b);
   });
 }
-try { markAdvancedSettings(); } catch (e) {}
+try { markAdvancedSettings(); } catch (e) { quietErr(e); }
 document.getElementById('settingsView').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; safeSet('companion_settingsView', b.dataset.v); renderSettingsView(); };
 function renderSettingsView() {
   const menu = document.getElementById('settingsMenu'), back = document.getElementById('settingsBack');
@@ -1236,7 +1236,7 @@ function mvItems() {
 function mvStopPlay(silent) {
   if (mv.raf) cancelAnimationFrame(mv.raf); mv.raf = 0;
   if (mv.play) { const p = mv.play; mv.play = null; clearTimeout(p.timer);
-    if (p.dev) try { p.dev.runSequence([{ type: 'stop' }]); } catch (e) {}
+    if (p.dev) try { p.dev.runSequence([{ type: 'stop' }]); } catch (e) { quietErr(e); }
     if (p.edge) edge.override = { kind: 'fix', a: 0, b: 0, until: Date.now() + 800 }; }
   document.querySelectorAll('#mvView .mv-mark').forEach(m => m.style.display = 'none');
   const s = document.querySelector('#mvView .mv-sleeve'); if (s) s.style.bottom = '45%';
@@ -1311,7 +1311,7 @@ function mvRender() {
       ${it.tempo ? `<p class="hint" style="margin:0 0 10px;">So rufen die Figuren es ab: <code>&lt;&lt;muster ${esc(it.id)} ${mv.tempo}&gt;&gt;</code></p>` : ''}
       <h3 style="font-size:15px; margin:12px 0 6px;">Alle ${items.length}</h3>
       <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px;">${items.map((x, i) => { let mini = '';
-        try { if (x.edge) mini = mvEdgeSvg(mvEdgeSim(x.id, 4000), 140, 46, 4000); else { const st = x.steps() || []; const tt = mvTotal(st) || 12000; mini = mvSvg(mvSim(st, tt), 140, 46, tt, { sw: 1.3 }); } } catch (e) {}
+        try { if (x.edge) mini = mvEdgeSvg(mvEdgeSim(x.id, 4000), 140, 46, 4000); else { const st = x.steps() || []; const tt = mvTotal(st) || 12000; mini = mvSvg(mvSim(st, tt), 140, 46, tt, { sw: 1.3 }); } } catch (e) { quietErr(e); }
         return `<button type="button" class="mv-pick" data-i="${i}" style="text-align:left; padding:6px; border-radius:10px; border:1px solid ${i === mv.idx ? 'var(--gold, #ffcf4d)' : 'rgba(255,255,255,0.12)'}; background:rgba(255,255,255,0.03); color:#fff; min-width:0;"><div style="font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:3px;">${esc(x.name)}</div>${mini}</button>`; }).join('')}</div>`;
   }
   v.innerHTML = `<div style="display:flex; align-items:center; gap:10px;"><h2 style="margin:0; flex:1; font-size:22px;">🎛️ Bewegungsmuster</h2><button type="button" class="btn-secondary mv-x" style="width:44px; height:44px; padding:0;">✕</button></div>
@@ -1466,7 +1466,7 @@ function labAsk(title, question, answers) {
     m.querySelector('.la-send').onclick = sendNote;
     m.querySelector('.la-note').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendNote(); } });
     // Tastatur auf dem Handy: das Blatt bleibt über der Tastatur sichtbar
-    try { if (window.visualViewport) { const fit = () => { if (!document.body.contains(m)) { visualViewport.removeEventListener('resize', fit); return; } m.style.bottom = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'; }; visualViewport.addEventListener('resize', fit); } } catch (e) {}
+    try { if (window.visualViewport) { const fit = () => { if (!document.body.contains(m)) { visualViewport.removeEventListener('resize', fit); return; } m.style.bottom = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'; }; visualViewport.addEventListener('resize', fit); } } catch (e) { quietErr(e); }
   });
 }
 const FEEL = [['smooth', '✓ smooth'], ['ruck', 'kleiner Ruck'], ['sprung', 'deutlicher Sprung / Stoß'], ['nichts', 'nichts passiert']];
@@ -1533,7 +1533,7 @@ LAB_TESTS.push({ id: 'fw-phase', ver: '3.78', title: 'Welle oben starten (weiche
 // Übergangstests sind durch die neue Übergangslogik überholt). Neu: Tempo-Leiter und Übergänge mit der neuen Logik.
 { const keep = ['fw-each']; for (let i = LAB_TESTS.length - 1; i >= 0; i--) if (!keep.includes(LAB_TESTS[i].id)) LAB_TESTS.splice(i, 1); }
 const LAB_GEN = '3.81';
-try { if (localStorage.getItem('companion_labGen') !== LAB_GEN) { localStorage.removeItem('companion_labResults'); safeSet('companion_labGen', LAB_GEN); } } catch (e) {}
+try { if (localStorage.getItem('companion_labGen') !== LAB_GEN) { localStorage.removeItem('companion_labResults'); safeSet('companion_labGen', LAB_GEN); } } catch (e) { quietErr(e); }
 const FW_LADDER = [600, 400, 300, 220, 160, 120];
 LAB_TESTS.push({ id: 'fw-speed', ver: '3.80', title: 'Tempo-Leiter: wie schnell geht es sauber?', group: 'Bewegungsgenerator',
   what: 'Der Generator fährt sechs Stufen je 4 s, immer schneller (600 → 400 → 300 → 220 → 160 → 120 ms je ganzem Hub), mittlere Hublänge um die Mitte. Unten steht jeweils, welche Stufe gerade läuft.',
@@ -1602,7 +1602,7 @@ function renderLab() {
   v.querySelectorAll('.lab-jog').forEach(b => b.onclick = () => { if (!device1.isConnected()) { showToast('Gerät 1 ist nicht verbunden', true); return; } if (lab.running) { showToast('Erst den laufenden Test abwarten'); return; }
     fwGen.stop(); device1.setMotion({ texture: 'stop' }); const L = device1.limits(), pos = L.minPos + (L.maxPos - L.minPos) * (+b.dataset.v) / 100;
     setTimeout(() => { device1.bridgeSoft(pos, 2000); logEvent('msg', { role: 'system', text: `🧪 Anfahren: ${b.dataset.v} % (Lage ${Math.round(pos)})` }); }, 700); });
-  const rc = v.querySelector('#labRanges'); if (rc) rc.onchange = async () => { safeSet('companion_fwRanges', rc.checked ? '1' : '0'); localStorage.removeItem('companion_fwRangeSynced'); if (rc.checked) await fwSyncRanges(false); else { try { const j = await fwChannelsGet(); const ch = j.channelProfile.find(c => c && c.name === 'L0'); if (ch) { ch.rangeLimitEnabled = false; await fwChannelsPost(j); } device1.sendRaw('#channel-ranges-disable'); } catch (e) {} } renderLab(); };
+  const rc = v.querySelector('#labRanges'); if (rc) rc.onchange = async () => { safeSet('companion_fwRanges', rc.checked ? '1' : '0'); localStorage.removeItem('companion_fwRangeSynced'); if (rc.checked) await fwSyncRanges(false); else { try { const j = await fwChannelsGet(); const ch = j.channelProfile.find(c => c && c.name === 'L0'); if (ch) { ch.rangeLimitEnabled = false; await fwChannelsPost(j); } device1.sendRaw('#channel-ranges-disable'); } catch (e) { quietErr(e); } } renderLab(); };
   v.querySelectorAll('.lab-card').forEach(card => {
     const t = LAB_TESTS.find(x => x.id === card.dataset.id), out = card.querySelector('.lab-out');
     const say = (s) => { out.textContent = (out.textContent + '\n' + s).trim(); logEvent('msg', { role: 'system', text: `🧪 ${t.title}: ${s}` }); };
@@ -1613,22 +1613,22 @@ function renderLab() {
           for (let i = 0; i < t.steps.length; i++) { const st = t.steps[i]; let ans;
             do { say2(`Schritt ${i + 1}/${t.steps.length}: ${st.t}`); fwGen.stop(); device1.setMotion({ texture: 'stop' }); await labWait(900); await st.play(); fwGen.stop(); device1.setMotion({ texture: 'stop' }); ans = await labAsk(`${t.title} · Schritt ${i + 1}/${t.steps.length}`, `${st.t}\n${st.q}`, st.answers); } while (ans === 'repeat');
             if (ans) { res[i + 1] = (ans.a === 'notiz' ? 'Notiz' : ans.a) + (ans.note ? ' (' + ans.note + ')' : ''); say2(`→ ${ans.label}${ans.note ? ' - ' + ans.note : ''}`); } else say2('→ übersprungen'); }
-          all[t.id] = { a: 'steps', steps: res, at: Date.now(), ver: APP_VERSION }; safeSet('companion_labResults', JSON.stringify(all)); try { t.onSteps && t.onSteps(res); } catch (e) {}
+          all[t.id] = { a: 'steps', steps: res, at: Date.now(), ver: APP_VERSION }; safeSet('companion_labResults', JSON.stringify(all)); try { t.onSteps && t.onSteps(res); } catch (e) { quietErr(e); }
           logEvent('msg', { role: 'system', text: `🧪 Ergebnis „${t.title}": ${Object.entries(res).map(([k, v]) => k + ': ' + v).join(' · ')}` });
         } else {
           let ans;
           do { await t.run(say2); ans = await labAsk(t.title, t.watch, t.answers); } while (ans === 'repeat');
-          if (ans) { const all = labResults(); all[t.id] = { a: ans.a, note: ans.note, at: Date.now(), ver: APP_VERSION }; safeSet('companion_labResults', JSON.stringify(all)); logEvent('msg', { role: 'system', text: `🧪 Ergebnis „${t.title}": ${ans.label}${ans.note ? ' - ' + ans.note : ''}` }); try { t.onAnswer && t.onAnswer(ans.a); } catch (e) {} }
+          if (ans) { const all = labResults(); all[t.id] = { a: ans.a, note: ans.note, at: Date.now(), ver: APP_VERSION }; safeSet('companion_labResults', JSON.stringify(all)); logEvent('msg', { role: 'system', text: `🧪 Ergebnis „${t.title}": ${ans.label}${ans.note ? ' - ' + ans.note : ''}` }); try { t.onAnswer && t.onAnswer(ans.a); } catch (e) { quietErr(e); } }
         }
-      } catch (e) { say2('abgebrochen: ' + e.message); try { const m = document.getElementById('labAsk'); if (m) m.remove(); } catch (er) {} } finally { lab.running = ''; const keepOut = o2 ? o2.textContent : ''; renderLab(); const o3 = document.querySelector(`.lab-card[data-id="${t.id}"] .lab-out`); if (o3) o3.textContent = keepOut; } };
+      } catch (e) { say2('abgebrochen: ' + e.message); try { const m = document.getElementById('labAsk'); if (m) m.remove(); } catch (er) { quietErr(er); } } finally { lab.running = ''; const keepOut = o2 ? o2.textContent : ''; renderLab(); const o3 = document.querySelector(`.lab-card[data-id="${t.id}"] .lab-out`); if (o3) o3.textContent = keepOut; } };
     card.querySelectorAll('.lab-ans').forEach(b => b.onclick = () => { const all = labResults(); all[t.id] = { a: b.dataset.a, at: Date.now(), ver: APP_VERSION }; safeSet('companion_labResults', JSON.stringify(all));
-      logEvent('msg', { role: 'system', text: `🧪 Ergebnis „${t.title}": ${((t.answers || []).find(x => x[0] === b.dataset.a) || [, b.dataset.a])[1]}` }); try { t.onAnswer && t.onAnswer(b.dataset.a); } catch (e) {} showToast('Danke - steht im Protokoll'); renderLab(); });
+      logEvent('msg', { role: 'system', text: `🧪 Ergebnis „${t.title}": ${((t.answers || []).find(x => x[0] === b.dataset.a) || [, b.dataset.a])[1]}` }); try { t.onAnswer && t.onAnswer(b.dataset.a); } catch (e) { quietErr(e); } showToast('Danke - steht im Protokoll'); renderLab(); });
   });
 }
 function openLab() {
   let v = document.getElementById('labView');
   if (!v) { v = document.createElement('div'); v.id = 'labView'; v.style.cssText = 'position:fixed; inset:0; z-index:3001; background:#0c080a; color:#fff; overflow:auto; padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 28px; font-size:14px;'; document.body.appendChild(v); }
-  try { setDrawer(false); } catch (e) {}
+  try { setDrawer(false); } catch (e) { quietErr(e); }
   renderLab();
 }
 function closeLab() { const v = document.getElementById('labView'); if (v) v.remove(); }

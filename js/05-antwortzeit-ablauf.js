@@ -18,7 +18,7 @@ function warmConnections() {
   if (Date.now() - warmAt < 40000) return;
   warmAt = Date.now();
   const hosts = ['https://api.venice.ai'];
-  try { if (apiKeyFor('companion_apiKey_elevenlabs')) hosts.push('https://api.elevenlabs.io'); } catch (e) {}
+  try { if (apiKeyFor('companion_apiKey_elevenlabs')) hosts.push('https://api.elevenlabs.io'); } catch (e) { quietErr(e); }
   hosts.forEach(h => {
     const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = 'anonymous';
     document.head.appendChild(l); setTimeout(() => l.remove(), 30000);
@@ -155,7 +155,7 @@ function writesForUser(text) {
 async function judgeReplies(cands, messages) {
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const L = 'ABCDE';
-  const cast = aiCast().map(c => { let g = ''; try { const v = figureVersionByName(c.name); g = v ? figureGist(v) : ''; } catch (e) {} return `- ${c.name}${g ? ': ' + String(g).slice(0, 220) : ''}`; }).join('\n');
+  const cast = aiCast().map(c => { let g = ''; try { const v = figureVersionByName(c.name); g = v ? figureGist(v) : ''; } catch (e) { quietErr(e); } return `- ${c.name}${g ? ': ' + String(g).slice(0, 220) : ''}`; }).join('\n');
   const hist = (messages || history).slice(-6).map(m => `${m.role === 'user' ? 'TIL' : 'FIGUREN'}: ${String(m.content || '').replace(/<<[^>]*>>/g, '').slice(0, 700)}`).join('\n\n');
   const sys = `Du bist Lektorin für ein interaktives Hörspiel für Erwachsene. Wähle von mehreren möglichen nächsten Antworten die beste. Kriterien, das Wichtigste zuerst:
 1. Sie geht auf Tils letzte Nachricht ein und befolgt seinen Wunsch.
@@ -639,12 +639,12 @@ function extractJson(raw) {
 // Liest die Fehlermeldung einer Anbieterantwort, egal ob JSON oder HTML.
 async function apiErrorText(res) {
   let raw = '';
-  try { raw = await res.text(); } catch (e) {}
+  try { raw = await res.text(); } catch (e) { quietErr(e); }
   try {
     const d = JSON.parse(raw);
     const e = d && d.error;
     if (e) return typeof e === 'string' ? e : (e.message || JSON.stringify(e)).slice(0, 300);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return res.statusText || (raw ? 'Server lieferte keine lesbare Fehlermeldung' : 'ohne Inhalt');
 }
 
@@ -701,7 +701,7 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     ? await readChatStream(res, onDelta)
     : await res.json();
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-  try { noteModelUse(taskName, model, data.model || '', Date.now() - t0); } catch (e) {}
+  try { noteModelUse(taskName, model, data.model || '', Date.now() - t0); } catch (e) { quietErr(e); }
 
   const choice = data.choices && data.choices[0];
   const message = choice && choice.message;
@@ -745,7 +745,7 @@ async function readChatStream(res, onDelta) {
     let idle;
     const step = await Promise.race([rd.read(), new Promise(r => { idle = setTimeout(() => r({ stalled: true }), 30000); })]);
     clearTimeout(idle);
-    if (step.stalled) { try { rd.cancel(); } catch (e) {} throw new Error('Die Antwort kam ins Stocken (30 s ohne Daten) - abgebrochen.'); }
+    if (step.stalled) { try { rd.cancel(); } catch (e) { quietErr(e); } throw new Error('Die Antwort kam ins Stocken (30 s ohne Daten) - abgebrochen.'); }
     if (step.done) break;
     buf += dec.decode(step.value, { stream: true });
     let k;
@@ -761,7 +761,7 @@ async function readChatStream(res, onDelta) {
       if (!c) continue;
       let t = c.delta && c.delta.content;
       if (Array.isArray(t)) t = t.map(x => (x && x.text) || '').join('');
-      if (t) { content += t; try { onDelta(visible(content)); } catch (e) {} }
+      if (t) { content += t; try { onDelta(visible(content)); } catch (e) { quietErr(e); } }
       if (c.finish_reason) finish = c.finish_reason;
     }
   }
@@ -799,7 +799,7 @@ function taskModelName(task) {
   const set = (localStorage.getItem('companion_taskModel_' + task) || '').trim();
   if (!set && task === 'vision' && (localStorage.getItem('companion_llmProvider') || '') === 'venice') {
     // Sieht das Gesprächsmodell selbst Bilder, nimm es (gleiche Offenheit wie im Gespräch) - sonst mistral
-    try { if (chatModelSeesImages() === true) return chatModelId(); } catch (e) {}
+    try { if (chatModelSeesImages() === true) return chatModelId(); } catch (e) { quietErr(e); }
     return 'glm-5-3-flash-uncensored';
   }
   return set;
@@ -1242,7 +1242,7 @@ function scheduleOrgasmCard() {
     // Wie es dazu kam - die letzten Zeilen der Figuren, für das Lagerfeuer
     how: history.filter(m => m.role === 'assistant' && typeof m.content === 'string').slice(-2).map(m => m.content).join(' ').replace(/\s+/g, ' ').slice(-400),
   };
-  if (!ctx.peak) { try { ctx.peak = Math.max(...hr.history.filter(h => h.t > Date.now() - 120000).map(h => h.bpm)) || null; } catch (e) {} }
+  if (!ctx.peak) { try { ctx.peak = Math.max(...hr.history.filter(h => h.t > Date.now() - 120000).map(h => h.bpm)) || null; } catch (e) { quietErr(e); } }
   // Sofort zählen - auch ohne Bewertung
   const list0 = orgasmLog(); list0.push(ctx); if (list0.length > 300) list0.splice(0, list0.length - 300);
   safeSet('companion_orgasms', JSON.stringify(list0));
@@ -1332,7 +1332,7 @@ function preferenceBrief() {
   const byCat = cat => Object.values(st).filter(e => (e.cat || 'fetish') === cat && m(e) != null).sort((a, b) => m(b) - m(a));
   const top = (cat, k) => byCat(cat).filter(e => m(e) > 2).slice(0, k).map(e => e.label);
   const skipped = Object.values(st).filter(e => e.skips && (m(e) == null || m(e) < 3)).map(e => e.label);
-  let L = null; try { L = labAnalyze(); } catch (e) {}
+  let L = null; try { L = labAnalyze(); } catch (e) { quietErr(e); }
   const bestTempo = L && L.tempo && L.tempo.length ? L.tempo.slice().sort((a, b) => b.m - a.m)[0].k : null;
   const bestVoice = byCat('voice')[0];
   const vEntry = bestVoice ? Object.entries(st).find(([, e]) => e === bestVoice) : null;
@@ -1689,7 +1689,7 @@ function nextAdaptive(cat) {
 
 const VOICE_TEST_TEXT = 'Hey… da bist du ja. Komm ein bisschen näher… noch näher. Ich hab den ganzen Abend an dich gedacht, weißt du das? An deine Hände… an deinen Atem auf meiner Haut. Mmh… schließ die Augen. Hör einfach nur zu. Ich will, dass du jedes Wort spürst, das ich dir sage… ganz langsam… so ist gut. Du bist so schön, wenn du so still daliegst und nur auf mich hörst.';
 let discVoiceAudio = null;
-function stopDiscVoice() { if (discVoiceAudio) { try { discVoiceAudio.pause(); } catch (e) {} discVoiceAudio = null; } }
+function stopDiscVoice() { if (discVoiceAudio) { try { discVoiceAudio.pause(); } catch (e) { quietErr(e); } discVoiceAudio = null; } }
 function discVoiceModel() { return elevenModelFor(true); }
 // Besetzung für einen Figurentest tauschen und danach zurück
 function discSwapCast(tr) {
@@ -1784,14 +1784,14 @@ function discAdvance(skipped) {
     d.phase = 'test';
   }
   d.phaseStart = Date.now();
-  [device1, device2].forEach(x => { try { x.reapply(); } catch (e) {} });
+  [device1, device2].forEach(x => { try { x.reapply(); } catch (e) { quietErr(e); } });
   stopDiscVoice();
   const cur = discCurrent();
   discSwapCast(cur);
   if (cur && cur.cat === 'voice') {
     if (d.phase === 'cool') {
       // Ruhe für die Messung und die Stimmprobe schon vorbereiten
-      try { interruptPlayback(); } catch (e) {}
+      try { interruptPlayback(); } catch (e) { quietErr(e); }
       fillerUrl(cur.x, discVoiceModel(), VOICE_TEST_TEXT, true).catch(() => null);
     } else {
       fillerUrl(cur.x, discVoiceModel(), VOICE_TEST_TEXT, true).then(url => {
@@ -1800,7 +1800,7 @@ function discAdvance(skipped) {
         a.loop = true;
         routeAudio(a, 'voice', null, '');
         discVoiceAudio = a;
-        a.play().catch(() => {});
+        a.play().catch(quietErr);
       }).catch(() => null);
     }
   }
@@ -1835,7 +1835,7 @@ function discFinish() {
   game.discSummary = discSummary(store);
   addMsg('system', '🔬 Ergebnis (über alle bisherigen Tests):\n' + game.discSummary.text);
   // Automatisch ins gemeinsame Gedächtnis - vorher nur per Knopf in der Auswertung.
-  try { discToMemory(true); } catch (e) {}
+  try { discToMemory(true); } catch (e) { quietErr(e); }
   renderGameHud();
 }
 function discSummary(store) {
@@ -1871,7 +1871,7 @@ function discToMemory(quiet) {
     const t = best(L && L.tempo), h = best(L && L.stroke), a = best(L && L.texture);
     const bits = [t && t.m > 1 ? 'Tempo ' + t.k : '', h && h.m > 1 ? 'Hub ' + h.k : '', a && a.m > 1 ? 'Art ' + a.k : ''].filter(Boolean);
     if (bits.length) parts.push('stärkste Bewegung laut Puls: ' + bits.join(', '));
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   if (!parts.length) { if (!quiet) addMsg('system', 'Noch keine eindeutigen Ergebnisse zum Übernehmen.'); return; }
   const line = `- Puls-Test (${date}): ${parts.join('; ')}.`;
   const old = sharedProfile().split('\n').filter(l => !/^- Puls-Test/.test(l)).join('\n').trim();
@@ -1916,7 +1916,7 @@ function gameTurnPrompt() {
 // Kurze Ringglocke beim Zugwechsel
 const BELL_SFX = { key: 'bell', label: 'Ringglocke', prompt: 'A single short boxing ring bell ding, clear and bright', dur: 1.5 };
 function ringBell(times) {
-  for (let i = 0; i < (times || 1); i++) setTimeout(() => { try { playSfx(BELL_SFX, playbackGeneration); } catch (e) {} }, i * 450);
+  for (let i = 0; i < (times || 1); i++) setTimeout(() => { try { playSfx(BELL_SFX, playbackGeneration); } catch (e) { quietErr(e); } }, i * 450);
 }
 // Im Duell sprechen nur die beiden - und die, die nicht dran ist, höchstens einmal.
 function enforceTurn(lines) {
@@ -2037,7 +2037,7 @@ function startGame(type, opts) {
     const [a, b] = opts.a && opts.b ? [opts.a, opts.b] : duelists();
     Object.assign(game.duel, { a, b, rounds: parseInt(els.gameRounds.value, 10), turnMs: parseInt(els.gameTurn.value, 10) * 1000, round: 1, turn: 0, turnStarted: Date.now(), winner: null });
     addMsg('system', `🎮 Duell: ${a} gegen ${b}, ${game.duel.rounds} Runden. ${a} beginnt.`);
-    try { ringBell(1); } catch (e) {}
+    try { ringBell(1); } catch (e) { quietErr(e); }
     if (!opts.noAuto) startAutoForGame();
   } else if (type === 'tournament') {
     if (cast.length < 3) { addMsg('system', 'Für ein Turnier braucht es mindestens drei Figuren in der Besetzung.'); game.running = false; return; }
@@ -2050,7 +2050,7 @@ function startGame(type, opts) {
     return;
   } else if (type === 'discover') {
     if (!startDiscover()) return;
-    try { device1.setMotion(Object.assign({}, DISC_REST)); } catch (e) {}
+    try { device1.setMotion(Object.assign({}, DISC_REST)); } catch (e) { quietErr(e); }
     startAutoForGame();
   } else if (type === 'adventure') {
     addMsg('system', '🎮 Abenteuer mit Entscheidungen beginnt.');
@@ -2070,8 +2070,8 @@ function gameTick() {
     if (lvl !== game.level) {
       game.level = lvl;
       logEvent('msg', { role: 'system', text: `Challenge: Stufe ${lvl} von ${game.levels}.` });
-      try { ringBell(1); showToast(`Challenge: Stufe ${lvl} von ${game.levels}`); } catch (e) {}
-      [device1, device2].forEach(d => { try { d.reapply(); } catch (e) {} });
+      try { ringBell(1); showToast(`Challenge: Stufe ${lvl} von ${game.levels}`); } catch (e) { quietErr(e); }
+      [device1, device2].forEach(d => { try { d.reapply(); } catch (e) { quietErr(e); } });
     }
     if (el >= game.durationMs) {
       game.phase = 'won';
@@ -2096,7 +2096,7 @@ function gameTick() {
         game.phase = 'vote';
         autoPlaying = false; setAutoStatus(false);
         autoLoopToken++;
-        try { interruptPlayback(); } catch (e) {}
+        try { interruptPlayback(); } catch (e) { quietErr(e); }
         ringBell(2);
         addMsg('system', game.type === 'tournament' ? `⚔️ ${game.duel.a.split(' ')[0]} oder ${game.duel.b.split(' ')[0]} - wer kommt weiter?` : '⚔️ Alle Runden vorbei - wer war besser?');
         // Beide werben jetzt um die Stimme
@@ -2175,7 +2175,7 @@ function endGame(reason) {
   if (!game.running) return;
   // Entdecken: Was bis hierher gemessen wurde, geht nicht mehr verloren -
   // auch wenn das Spiel durch „Gekommen", Stopp oder die Pause endet.
-  try { if (game.type === 'discover' && game.disc && !game.disc.saved && game.disc.results && game.disc.results.length) discFinish(); } catch (e) {}
+  try { if (game.type === 'discover' && game.disc && !game.disc.saved && game.disc.results && game.disc.results.length) discFinish(); } catch (e) { quietErr(e); }
   clearInterval(game.timer);
   stopDiscVoice();
   if (game.disc && game.disc.origCast) { characters = game.disc.origCast; game.disc.origCast = null; saveCharacters(); }
@@ -2184,11 +2184,11 @@ function endGame(reason) {
   releaseForced = false;
   // Was das Spiel zuletzt erzwungen hat (z. B. 190 Hübe im harten Durchhalten),
   // darf nicht einfach weiterlaufen.
-  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} });
+  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
   if (autoPlaying) { autoPlaying = false; setAutoStatus(false); }
   logEvent('msg', { role: 'system', text: 'Spiel beendet (' + reason + ').' });
   if (reason === 'aufgegeben') addMsg('system', '🏳️ Challenge aufgegeben.');
-  try { writeDiaries(history.slice()); } catch (e) {}
+  try { writeDiaries(history.slice()); } catch (e) { quietErr(e); }
   renderGameHud();
   updateGameOptions();
 }
@@ -2226,7 +2226,7 @@ function turnAlmostOver() {
 // Zugwechsel: laufende Antwort sofort beenden und mit der neuen Figur weitermachen
 function cutForTurn() {
   autoLoopToken++;          // alte Schleife beendet sich, ohne den Selbstlauf auszuschalten
-  try { interruptPlayback(); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   autoPlaying = true; setAutoStatus(true);
   setTimeout(() => { if (autoPlaying && game.running) runAutoLoop(); }, 450);
 }

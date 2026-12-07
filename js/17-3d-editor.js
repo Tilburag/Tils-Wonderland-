@@ -16,7 +16,7 @@ function avkLookGet(figId, key) {
   const a = avkLookAll(), s = a[avkLookKey(figId, key)];
   // Umstellung 3.08: Figuren aus „Anime aus Bild" waren als „ausgezogen" markiert und trugen das Outfit trotzdem -
   // jetzt heißt das: angezogen (im Outfit), eigene Kleidung des Modells aus
-  try { if (s && s.fromImage && s.ownClothOff === undefined) { s.ownClothOff = true; avkLookSet(figId, key, s); const m = avkVrmNudeMap(); if (m[avkNudeKey(key, figId)] === undefined && (s.outfit || []).length) avkSetNude(key, false, figId); } } catch (e) {}
+  try { if (s && s.fromImage && s.ownClothOff === undefined) { s.ownClothOff = true; avkLookSet(figId, key, s); const m = avkVrmNudeMap(); if (m[avkNudeKey(key, figId)] === undefined && (s.outfit || []).length) avkSetNude(key, false, figId); } } catch (e) { quietErr(e); }
   if (s && !s.auto) return Object.assign({}, LOOK_DEF, s, { cloth: Object.assign({}, s.cloth || {}) });
   return Object.assign({}, LOOK_DEF, avkLookFromPhantom(figId), { auto: true, cloth: Object.assign({}, (s && s.cloth) || {}) });
 }
@@ -53,7 +53,7 @@ function avkLookFromPhantomPh(ph, v) {
     if (sk && !/fair/.test(SK)) Object.assign(out, { tone: sk[1], skinWarm: sk[2], toneAmt: 0.9 });
     const spec = [ph.ears, ph.species, v && v.appearance, v && v.description].filter(Boolean).join(' ').toLowerCase();
     if (/pointed ears|elf ears|\b(?!elfenbein)(elf|elfe|elfin|elfen|elven|elvish|elbin|elbe|elben)\w*|spitze ohren|spitzohr/.test(spec)) out.elf = 1;
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   const cl = (k, a, b) => { if (out[k] !== undefined) out[k] = Math.max(a, Math.min(b, out[k])); };
   cl('bust', 0.7, 1.5); cl('hips', 0.9, 1.2); cl('butt', 0.9, 1.22); cl('thigh', 0.88, 1.2); cl('waist', 0.85, 1.1);
   return out;
@@ -84,7 +84,7 @@ function avkLookBones(vrm, L) {
   else { const c = raw('upperChest') || raw('chest'); if (c && L.bust !== 1) local(c, 1 + (L.bust - 1) * 0.25, 1, 1 + (L.bust - 1) * 0.5); }
   U.lookHasBust = busts.length > 0;
   vrm.scene.updateMatrixWorld(true);
-  try { vrm.springBoneManager && vrm.springBoneManager.setInitState(); vrm.springBoneManager.reset(); } catch (e) {}
+  try { vrm.springBoneManager && vrm.springBoneManager.setInitState(); vrm.springBoneManager.reset(); } catch (e) { quietErr(e); }
 }
 // ---------- Umfärben (Schattierung bleibt erhalten) ----------
 const AVK_RECOLOR = new Map();
@@ -105,7 +105,7 @@ function avkRecolorTex(tex, key, fn) {
   ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'channel', 'anisotropy', 'generateMipmaps'].forEach(p => { if (tex[p] !== undefined) nt[p] = tex[p]; });
   nt.repeat.copy(tex.repeat); nt.offset.copy(tex.offset); nt.rotation = tex.rotation; nt.center.copy(tex.center);
   nt.needsUpdate = true;
-  if (AVK_RECOLOR.size > 40) { const first = AVK_RECOLOR.keys().next().value; const t0 = AVK_RECOLOR.get(first); AVK_RECOLOR.delete(first); try { t0.dispose(); } catch (e) {} }
+  if (AVK_RECOLOR.size > 40) { const first = AVK_RECOLOR.keys().next().value; const t0 = AVK_RECOLOR.get(first); AVK_RECOLOR.delete(first); try { t0.dispose(); } catch (e) { quietErr(e); } }
   AVK_RECOLOR.set(ck, nt); return nt;
 }
 function avkLookColors(vrm, L) {
@@ -162,7 +162,7 @@ function avkTexAvg(tex) {
     const d = g.getImageData(0, 0, 128, 128).data; let r = 0, gg = 0, b = 0, n = 0;
     for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; const R = d[i] / 255, G = d[i + 1] / 255, Bb = d[i + 2] / 255, l = (Math.max(R, G, Bb) + Math.min(R, G, Bb)) / 2; if (l < 0.35 || l > 0.985) continue; if (R < G || R < Bb) continue; r += R; gg += G; b += Bb; n++; }
     if (n > 50) out = [r / n, gg / n, b / n];
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   AVK_TEXAVG.set(tex.uuid, out); return out;
 }
 // Hautfarben von sehr hell (0) bis dunkel (1)
@@ -189,7 +189,7 @@ function avkLookCloth(vrm, L) {
   avkClothList(vrm).forEach((meshes, n) => { if (avkClothHidden(L, n)) meshes.forEach(o => { o.visible = false; }); });
 }
 function avkClothHidden(L, n) {
-  let desc = ''; try { const f = getFigure(AV.figId), v = f && latestVersion(f); desc = ((v && (v.appearance || '')) + ' ' + ((v && v.style) || '')).toLowerCase(); } catch (e) {}
+  let desc = ''; try { const f = getFigure(AV.figId), v = f && latestVersion(f); desc = ((v && (v.appearance || '')) + ' ' + ((v && v.style) || '')).toLowerCase(); } catch (e) { quietErr(e); }
   const accOk = /hase|häschen|bunny|ohren|katze|kitty|fuchs|tier|schwanz|cosplay|kostüm|elfe|teufel|hörner|engel|flügel|haarreif|schleife/.test(desc);
   const explicitOn = L.cloth && L.cloth[n] === true;
   return (L.cloth && L.cloth[n] === false) || (L.ownClothOff && !explicitOn) || (/^Accessoire/.test(n) && !accOk && !explicitOn);
@@ -273,7 +273,7 @@ function avkElfEarsVrm(vrm, amt) {
   };
   // Kleidung: einzelne Stücke bleiben aus, auch wenn sie „angezogen" ist
   const oCl = avkVrmClothes;
-  avkVrmClothes = function (vrm, nude) { const n = oCl.apply(this, arguments); try { if (AVK.look) avkLookCloth(vrm, AVK.look); } catch (e) {} try { const om = (vrm.scene.userData.outfitMeshes || []); om.forEach(m => { m.visible = !nude; }); return n + om.length; } catch (e) {} return n; };
+  avkVrmClothes = function (vrm, nude) { const n = oCl.apply(this, arguments); try { if (AVK.look) avkLookCloth(vrm, AVK.look); } catch (e) { quietErr(e); } try { const om = (vrm.scene.userData.outfitMeshes || []); om.forEach(m => { m.visible = !nude; }); return n + om.length; } catch (e) { quietErr(e); } return n; };
   // Wesen: Werte aus dem Editor fließen in die Eigenheiten
   const oP = avkPersona;
   avkPersona = function (figId) {
@@ -350,7 +350,7 @@ function avkEditFrame(dt, t) {
   const em = vrm.expressionManager;
   if (em) {
     AVKE.blinkAt = AVKE.blinkAt || tt + 2; let bl = 0; if (tt > AVKE.blinkAt) { const u = tt - AVKE.blinkAt; bl = u < 0.07 ? u / 0.07 : u < 0.17 ? 1 - (u - 0.07) / 0.1 : 0; if (u > 0.17) AVKE.blinkAt = tt + P.blink * (0.5 + Math.random()); }
-    const set = (n, x) => { try { em.setValue(n, Math.max(0, Math.min(1, x))); } catch (e) {} };
+    const set = (n, x) => { try { em.setValue(n, Math.max(0, Math.min(1, x))); } catch (e) { quietErr(e); } };
     set('blink', bl); set('happy', P.smile + 0.08 * Math.sin(tt * 0.4)); set('relaxed', 0.25); ['aa', 'oh', 'ih', 'ee', 'ou', 'surprised', 'angry', 'blinkLeft'].forEach(n => set(n, 0));
   }
   // Kamera
@@ -544,7 +544,7 @@ function avkEdOpen(mode) {
       body.appendChild(swatches(Object.values(AVK_HAIR).map((c, i) => [['Platinblond', 'Goldblond', 'Dunkelblond', 'Hellbraun', 'Kastanie', 'Schwarz', 'Rotbraun', 'Rot', 'Grau'][i], c, {}]).concat([['Glatze', 'radial-gradient(#d8b9a2,#a07a62)', {}]]), () => {}));
       body.lastChild.querySelectorAll('button').forEach((b, i) => { const c = Object.values(AVK_HAIR)[i]; b.onclick = () => { if (c) { avkSetOverride('__me', 'hair', 'color', c); avkSetOverride('__me', 'hair', 'bald', false); } else avkSetOverride('__me', 'hair', 'bald', true); meChanged(); }; });
       body.appendChild(head('Penis'));
-      const penSet = (k, v) => { let o = {}; try { o = JSON.parse(localStorage.getItem('companion_pen3d') || '{}'); } catch (e) {} o[k] = v; safeSet('companion_pen3d', JSON.stringify(o)); AVKE.dirty = true; clearTimeout(AVKE.penT); AVKE.penT = setTimeout(avkEdPenRebuild, 250); };
+      const penSet = (k, v) => { let o = {}; try { o = JSON.parse(localStorage.getItem('companion_pen3d') || '{}'); } catch (e) { quietErr(e); } o[k] = v; safeSet('companion_pen3d', JSON.stringify(o)); AVKE.dirty = true; clearTimeout(AVKE.penT); AVKE.penT = setTimeout(avkEdPenRebuild, 250); };
       body.appendChild(meSl('plen', 'Länge', 0.09, 0.24, 0.005, ps.length, x => (x * 100).toFixed(1) + ' cm', v => penSet('length', v)));
       body.appendChild(meSl('pgir', 'Umfang', 0.09, 0.17, 0.005, ps.girth, x => (x * 100).toFixed(1) + ' cm', v => penSet('girth', v)));
       body.appendChild(meSl('pcur', 'Krümmung (nach unten ↔ oben)', -0.1, 0.15, 0.005, ps.curve, x => Math.round(x * 100), v => penSet('curve', v)));
@@ -630,7 +630,7 @@ async function avkEdClose(save) {
   bm.onclick = () => avkEdOpen('me');
   avkSideCol().insertBefore(bm, b.nextSibling);
   setInterval(() => { b.style.display = AVK.on && AVK.vrmMode ? '' : 'none'; bm.style.display = AVK.on && AVK.vrmMode ? '' : 'none'; }, 800);
-  const oClose = avClose; avClose = function () { if (AVKE.on) { AVKE.on = false; document.getElementById('avkEd')?.remove(); document.getElementById('avkEdZoom')?.remove(); avView().classList.remove('avkEditing'); try { avkStudio(false); } catch (e) {} } return oClose.apply(this, arguments); };
+  const oClose = avClose; avClose = function () { if (AVKE.on) { AVKE.on = false; document.getElementById('avkEd')?.remove(); document.getElementById('avkEdZoom')?.remove(); avView().classList.remove('avkEditing'); try { avkStudio(false); } catch (e) { quietErr(e); } } return oClose.apply(this, arguments); };
   // Wechsel des Modells/der Figur: alten Umfärbe-Speicher behalten, Aussehen neu
   const oUn = avkUnload; avkUnload = function () { AVK.look = null; return oUn.apply(this, arguments); };
 }
@@ -849,7 +849,7 @@ function avkMoodApply() {
   if (AVK.camFill) AVK.camFill.intensity = M.flame > 2 ? 0.5 : 0.7;
 }
 {
-  const oL = avkLights; avkLights = function (on) { const r = oL.apply(this, arguments); if (on) try { avkMoodApply(); } catch (e) {} return r; };
+  const oL = avkLights; avkLights = function (on) { const r = oL.apply(this, arguments); if (on) try { avkMoodApply(); } catch (e) { quietErr(e); } return r; };
   const oSheet = avSheet;
   avSheet = async function () {
     await oSheet.apply(this, arguments);
@@ -868,7 +868,7 @@ function avkMoodApply() {
     box.querySelector('#avkAnimeBtn').onclick = async () => { const bt = box.querySelector('#avkAnimeBtn'); bt.disabled = true; try { const fig = AV.figId || AVK.figId; closeSheet('av3dSheet'); const r = await avkAnimeFromImage(fig, t => avHint(t)); avHint('Modell: ' + r.model); } catch (e) { alert('Anime aus Bild ging nicht: ' + e.message); } bt.disabled = false; };
     box.querySelector('#avkAutoAnimeOn').onchange = e => safeSet('companion_av3dAutoAnime', e.target.checked ? 'true' : 'false');
     box.querySelector('#avkContactOn').onchange = e => { safeSet('companion_av3dContact', e.target.checked ? 'true' : 'false'); };
-    box.querySelector('#avkCapOn').onchange = e => { safeSet('companion_av3dCap', e.target.checked ? 'true' : 'false'); try { avCaption(); } catch (x) {} };
+    box.querySelector('#avkCapOn').onchange = e => { safeSet('companion_av3dCap', e.target.checked ? 'true' : 'false'); try { avCaption(); } catch (x) { quietErr(x); } };
     box.querySelector('#avkBlendOn').onchange = e => { safeSet('companion_av3dBlend', e.target.checked ? 'true' : 'false'); };
   };
 }
@@ -937,7 +937,7 @@ function avkSurfBuild(meshes, skipBone) {
   meshes.forEach(o => {
     const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight; if (!si || !sw) return;
     // Kleidung merken: liegt sie über der Haut, legt sich deine Hand auf den Stoff, nicht darunter
-    try { const nm = (o.name || '') + ' ' + ([].concat(o.material).map(m => (m && m.name) || '').join(' ')); o.userData.avkCloth = typeof AVK_CLOTH_RX !== 'undefined' && AVK_CLOTH_RX.test(nm) && !/body|skin|Accessory|Acce/i.test(nm) ? (/Skirt|Onepiece|Dress|Bottoms|Coat|Jacket/i.test(nm) ? 0.09 : 0.035) : 0; } catch (e) {}
+    try { const nm = (o.name || '') + ' ' + ([].concat(o.material).map(m => (m && m.name) || '').join(' ')); o.userData.avkCloth = typeof AVK_CLOTH_RX !== 'undefined' && AVK_CLOTH_RX.test(nm) && !/body|skin|Accessory|Acce/i.test(nm) ? (/Skirt|Onepiece|Dress|Bottoms|Coat|Jacket/i.test(nm) ? 0.09 : 0.035) : 0; } catch (e) { quietErr(e); }
     for (let i = 0; i < P.count; i += stride) { let bi = 0, bw = -1; const ix = [], wt = []; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > 0.001) { ix.push(si.getComponent(i, k)); wt.push(w); } if (w > bw) { bw = w; bi = si.getComponent(i, k); } } if (skipBone && skipBone.test(o.skeleton.bones[bi].name || '')) continue; S.list.push({ o, i, cloth: o.userData.avkCloth, bone: o.skeleton.bones[bi], hasN: !!N, ix, wt, lp: [P.getX(i), P.getY(i), P.getZ(i)], ln: N ? [N.getX(i), N.getY(i), N.getZ(i)] : null }); }
   });
   S.hasCloth = S.list.some(s => s.cloth);
@@ -1120,7 +1120,7 @@ function avkOutfitApply(vrm, outfit) {
   (U.outfitMeshes || []).forEach(m => { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
   U.outfitMeshes = [];
   if (!outfit || !outfit.length) return;
-  setTimeout(() => { try { if (AV.vrm === vrm && avkVrmNude(AV.key, {})) (U.outfitMeshes || []).forEach(m => { m.visible = false; }); } catch (e) {} }, 0);   // ausgezogen: auch das Outfit
+  setTimeout(() => { try { if (AV.vrm === vrm && avkVrmNude(AV.key, {})) (U.outfitMeshes || []).forEach(m => { m.visible = false; }); } catch (e) { quietErr(e); } }, 0);   // ausgezogen: auch das Outfit
   const R = avkBodyRest(vrm), V = (x, y, z) => new T.Vector3(x, y, z);
   outfit.forEach((g, gi) => {
     if (!g || !g.t || g.on === false) return;
@@ -1166,7 +1166,7 @@ function avkOutfitApply(vrm, outfit) {
 }
 function avkHumanName(vrm, bone) {
   const U = vrm.scene.userData;
-  if (!U.humanNames) { U.humanNames = new Map(); try { const hb = vrm.humanoid.humanBones || vrm.humanoid.rawHumanBones; Object.entries(hb).forEach(([k, v]) => { if (v && v.node) U.humanNames.set(v.node, k); }); } catch (e) {} }
+  if (!U.humanNames) { U.humanNames = new Map(); try { const hb = vrm.humanoid.humanBones || vrm.humanoid.rawHumanBones; Object.entries(hb).forEach(([k, v]) => { if (v && v.node) U.humanNames.set(v.node, k); }); } catch (e) { quietErr(e); } }
   // nicht-menschliche Knochen (z. B. Brust-Federn): Name des nächsten menschlichen Elternknochens
   let b = bone; while (b && !U.humanNames.has(b)) b = b.parent;
   return b ? U.humanNames.get(b) : '';
@@ -1254,7 +1254,7 @@ async function avkSheet(main, thumbs) {
 }
 async function avkAnimeFromImage(figId, onMsg, opts) {
   opts = opts || {};
-  const say = t => { try { onMsg && onMsg(t); } catch (e) {} };
+  const say = t => { try { onMsg && onMsg(t); } catch (e) { quietErr(e); } };
   const f = getFigure(figId), v = f && latestVersion(f); if (!v) throw new Error('Figur nicht gefunden');
   const url = v.imageKey ? await loadFullImage(v.imageKey).catch(() => null) : (v.image || null);
   if (!url) throw new Error('Diese Figur hat noch kein Bild');
@@ -1262,7 +1262,7 @@ async function avkAnimeFromImage(figId, onMsg, opts) {
   for (const m of await avList()) { if (m.key === '__kit') continue; const r = await avGet(m.key).catch(() => null); if (r && r.blob) recs.push({ key: m.key, name: r.name || m.name || 'Modell', thumb: r.thumb || '', sexual: (r.meta || {}).sexual }); }
   if (!recs.length) throw new Error('Lade zuerst mindestens ein VRM-Modell (⚙ → 3D-Modelle)');
   // Modelle ohne Vorschaubild: eingebautes Bild aus der VRM-Datei holen
-  for (const r of recs) { if (r.thumb) continue; try { const rec = await avGet(r.key); const t = await avThumbFromBuf(await rec.blob.arrayBuffer()); if (t) { r.thumb = t; await avSetRec(r.key, { thumb: t, thumbTried: true }); } } catch (e) {} }
+  for (const r of recs) { if (r.thumb) continue; try { const rec = await avGet(r.key); const t = await avThumbFromBuf(await rec.blob.arrayBuffer()); if (t) { r.thumb = t; await avSetRec(r.key, { thumb: t, thumbTried: true }); } } catch (e) { quietErr(e); } }
   const cands = recs.filter(r => r.thumb).slice(0, 10);
   say('Ich schaue mir ihr Bild an …');
   // viele Bild-Modelle nehmen nur EIN Bild je Anfrage: Porträt links, nummerierte Modelle rechts auf ein Blatt
@@ -1307,7 +1307,7 @@ Regeln: Farben als Hex so, wie sie wirken (Haare: Mittelton, nicht Glanzlichter)
   L.fromImage = v.imageKey || (v.image || '').slice(-40);
   avkLookSet(figId, pick.key, L);
   if (opts.show !== false && AV.open) { say('Anime-Figur wird gebaut …'); AV.key = null; await avShowFigure(figId); }
-  try { logEvent('msg', { role: 'system', text: `3D: Anime aus Bild für ${v.name}: Modell „${pick.name}"${j.reason ? ' - ' + j.reason : ''}` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `3D: Anime aus Bild für ${v.name}: Modell „${pick.name}"${j.reason ? ' - ' + j.reason : ''}` }); } catch (e) { quietErr(e); }
   say('Fertig - mit ✏️ kannst du alles weiter anpassen');
   return { model: pick.name, look: L, reason: j.reason || '' };
 }
@@ -1331,7 +1331,7 @@ function avkStripFromText(tx) {
 // Kleidungsstücke der Figur nach Bereich (Modell-eigene und selbst entworfene)
 function avkStripPieces(vrm) {
   const out = [], part = n => /bra|top|shirt|jacket|coat|onepiece|dress|kleid|tops|choker|glove/i.test(n) ? 'top' : /under|pant|skirt|bottom|short|slip/i.test(n) ? 'bottom' : /sock|shoe|boot|stocking|leg/i.test(n) ? 'legs' : 'other';
-  try { avkClothList(vrm).forEach((meshes, n) => { if (/accessor|ear|tail|horn|hat|ribbon/i.test(n)) return; const p = /onepiece|dress|kleid/i.test(n) ? 'dress' : part(n); out.push({ name: n, meshes, part: p, gen: false }); }); } catch (e) {}
+  try { avkClothList(vrm).forEach((meshes, n) => { if (/accessor|ear|tail|horn|hat|ribbon/i.test(n)) return; const p = /onepiece|dress|kleid/i.test(n) ? 'dress' : part(n); out.push({ name: n, meshes, part: p, gen: false }); }); } catch (e) { quietErr(e); }
   (vrm.scene.userData.outfitMeshes || []).forEach(m => { const g = m.userData.garment || ''; const p = /bra|top|bodysuit|choker|gloves/.test(g) ? (g === 'bodysuit' ? 'dress' : 'top') : /panties|shorts|skirt/.test(g) ? 'bottom' : 'legs'; out.push({ name: g, meshes: [m], part: p, gen: true }); });
   return out;
 }
@@ -1351,7 +1351,7 @@ function avkStripStart(mode, parts) {
   const D = 5.2, slots = pcs.length;
   pcs.forEach((p, i) => { p.at = 0.9 + (D - 2.2) * (slots > 1 ? i / (slots - 1) : 0.5); p.done = false; p.meshes.forEach(m => { if (!m.userData.stripMat) { m.material = [].concat(m.material).map(x => x.clone()); if (m.material.length === 1) m.material = m.material[0]; m.userData.stripMat = true; } [].concat(m.material).forEach(mm => { mm.userData.op0 = mm.userData.op0 === undefined ? (mm.opacity === undefined ? 1 : mm.opacity) : mm.userData.op0; }); if (mode === 'on') { m.visible = true; [].concat(m.material).forEach(mm => { mm.transparent = true; mm.opacity = 0; mm.needsUpdate = true; }); } }); });
   AVK.strip = { mode, pcs, t: 0, dur: D };
-  try { if (AVK.react) AVK.react(mode === 'off' ? 'user' : 'user'); } catch (e) {}
+  try { if (AVK.react) AVK.react(mode === 'off' ? 'user' : 'user'); } catch (e) { quietErr(e); }
 }
 function avkStripStep(dt) {
   const S = AVK.strip; if (!S) return;
@@ -1367,7 +1367,7 @@ function avkStripStep(dt) {
         if (!p.gen) { const L = AVK.look || {}; L.cloth = L.cloth || {}; if (S.mode === 'off') L.cloth[p.name] = false; else delete L.cloth[p.name]; }
         else { const L = AVK.look; if (L && L.outfit) L.outfit.forEach(g => { if (g.t === p.name) g.on = S.mode === 'on'; }); }
         if (AVK.look && AV.key) avkLookSet(AV.figId || AVK.figId, AV.key, Object.assign({}, AVK.look, { auto: false }));
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
     }
   });
   if (S.t > S.dur) {
@@ -1424,7 +1424,7 @@ async function avkLayersLoad(L) {
   let loaded = false;
   for (const id of ids) {
     if (AVK.layerImg[id]) continue;
-    try { const r = await avGet('__layer_' + id); if (r && r.blob) { AVK.layerImg[id] = await createImageBitmap(r.blob); loaded = true; } } catch (e) {}
+    try { const r = await avGet('__layer_' + id); if (r && r.blob) { AVK.layerImg[id] = await createImageBitmap(r.blob); loaded = true; } } catch (e) { quietErr(e); }
   }
   return loaded;
 }
@@ -1460,7 +1460,7 @@ async function avkLayerAdd(file, kind) {
   const oA = avkApplyLook;
   avkApplyLook = function (vrm, L, parts) {
     const r = oA.apply(this, arguments);
-    if (L && ((L.layers && L.layers.length) || L.normal) && (!parts || parts.colors)) avkLayersLoad(L).then(ch => { if (ch && AV.vrm === vrm) oA.call(this, vrm, L, { colors: true }); }).catch(() => {});
+    if (L && ((L.layers && L.layers.length) || L.normal) && (!parts || parts.colors)) avkLayersLoad(L).then(ch => { if (ch && AV.vrm === vrm) oA.call(this, vrm, L, { colors: true }); }).catch(quietErr);
     return r;
   };
 }
@@ -1477,12 +1477,12 @@ async function avkAutoAnime(figId) {
     const key = avMap()[figId]; const cur = key ? avkLookAll()[avkLookKey(figId, key)] : null;
     const tag = v.imageKey || (v.image || '').slice(-40); if (cur && cur.fromImage === tag) return;
     const r = await avkAnimeFromImage(figId, null, { show: false });
-    try { logEvent('msg', { role: 'system', text: `3D: ${v.name} hat jetzt eine passende Anime-Figur (${r.model})` }); } catch (e) {}
-  } catch (e) { try { logEvent('msg', { role: 'system', text: '3D: Anime-Figur nicht abgeleitet - ' + e.message }); } catch (x) {} }
+    try { logEvent('msg', { role: 'system', text: `3D: ${v.name} hat jetzt eine passende Anime-Figur (${r.model})` }); } catch (e) { quietErr(e); }
+  } catch (e) { try { logEvent('msg', { role: 'system', text: '3D: Anime-Figur nicht abgeleitet - ' + e.message }); } catch (x) { quietErr(x); } }
 }
 {
-  if (typeof generateCharacterImage === 'function') { const o = generateCharacterImage; generateCharacterImage = async function (c) { const r = await o.apply(this, arguments); try { if (c && c.figureId) setTimeout(() => avkAutoAnime(c.figureId), 1500); } catch (e) {} return r; }; }
-  if (typeof deriveFigureFromPortrait === 'function') { const o = deriveFigureFromPortrait; deriveFigureFromPortrait = async function (figure) { const r = await o.apply(this, arguments); try { if (figure && figure.id) setTimeout(() => avkAutoAnime(figure.id), 1500); } catch (e) {} return r; }; }
+  if (typeof generateCharacterImage === 'function') { const o = generateCharacterImage; generateCharacterImage = async function (c) { const r = await o.apply(this, arguments); try { if (c && c.figureId) setTimeout(() => avkAutoAnime(c.figureId), 1500); } catch (e) { quietErr(e); } return r; }; }
+  if (typeof deriveFigureFromPortrait === 'function') { const o = deriveFigureFromPortrait; deriveFigureFromPortrait = async function (figure) { const r = await o.apply(this, arguments); try { if (figure && figure.id) setTimeout(() => avkAutoAnime(figure.id), 1500); } catch (e) { quietErr(e); } return r; }; }
 }
 
 // Mehrere VRM-Modelle auf einmal hinzufügen
@@ -1506,7 +1506,7 @@ const AVK2 = { vrm: null, figId: null, key: null, loading: false, checkAt: 0, t:
 function avk2Enabled() { return localStorage.getItem('companion_av3dSecond') === 'true'; }
 function avk2Unload() {
   if (!AVK2.vrm) { AVK2.figId = AVK2.key = null; return; }
-  try { AV.scene.remove(AVK2.vrm.scene); AV.V.VRMUtils.deepDispose(AVK2.vrm.scene); } catch (e) {}
+  try { AV.scene.remove(AVK2.vrm.scene); AV.V.VRMUtils.deepDispose(AVK2.vrm.scene); } catch (e) { quietErr(e); }
   AVK2.vrm = null; AVK2.figId = AVK2.key = null;
 }
 function avk2Pick() {
@@ -1528,10 +1528,10 @@ async function avk2Load(figId, key) {
     const loader = new AV.GLTFLoader(); loader.register(p => new AV.V.VRMLoaderPlugin(p));
     const url = URL.createObjectURL(rec.blob); let gltf; try { gltf = await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
     const vrm = gltf.userData.vrm; if (!vrm) throw new Error('keine VRM-Daten');
-    try { AV.V.VRMUtils.removeUnnecessaryVertices(gltf.scene); AV.V.VRMUtils.combineSkeletons(gltf.scene); } catch (e) {}
+    try { AV.V.VRMUtils.removeUnnecessaryVertices(gltf.scene); AV.V.VRMUtils.combineSkeletons(gltf.scene); } catch (e) { quietErr(e); }
     AV.V.VRMUtils.rotateVRM0(vrm);
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; } });
-    if (!avk2Enabled() || !AVK.on) { try { AV.V.VRMUtils.deepDispose(vrm.scene); } catch (e) {} return; }
+    if (!avk2Enabled() || !AVK.on) { try { AV.V.VRMUtils.deepDispose(vrm.scene); } catch (e) { quietErr(e); } return; }
     avk2Unload();
     AV.scene.add(vrm.scene); AVK2.vrm = vrm; AVK2.figId = figId; AVK2.key = key; AVK2.t = 0;
     AVK2.k0 = (vrm.meta && vrm.meta.metaVersion === '0') ? -1 : 1;
@@ -1544,7 +1544,7 @@ async function avk2Load(figId, key) {
       try { avkApplyLook(vrm, L, { bones: true, colors: true, elf: true, outfit: true }); } catch (e) { avkLog('Zweite Figur, Aussehen: ' + e.message); }
       avkVrmClothes(vrm, nude); avkClothList(vrm).forEach((ms, n) => { if (avkClothHidden(L, n)) ms.forEach(o => { o.visible = false; }); });
       (vrm.scene.userData.outfitMeshes || []).forEach(m => { m.visible = !nude; });
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     const f = getFigure(figId), v = f && latestVersion(f); AVK2.name = v ? v.name : '';
     avkLog('Zweite Figur: ' + (AVK2.name || '?') + ' (' + (rec.name || 'Modell') + ')');
   } catch (e) { avkLog('Zweite Figur ließ sich nicht laden: ' + e.message); AVK2.failKey = key; }
@@ -1629,7 +1629,7 @@ function avk2Frame(dt, t) {
     if (AVK2.blinkT < 0 && tt > AVK2.blinkAt) AVK2.blinkT = 0;
     let bl = 0; if (AVK2.blinkT >= 0) { AVK2.blinkT += dt; bl = AVK2.blinkT < 0.07 ? AVK2.blinkT / 0.07 : AVK2.blinkT < 0.17 ? 1 - (AVK2.blinkT - 0.07) / 0.1 : 0; if (AVK2.blinkT >= 0.17) { AVK2.blinkT = -1; AVK2.blinkAt = tt + 2 + Math.random() * 4; } }
     const lip = AV.lip, o = mineTalking && lip ? Math.min(1, lip.level * 1.6) : 0, sh = (lip && lip.shape) || {};
-    const set = (n, v) => { try { em.setValue(n, v); } catch (e) {} };
+    const set = (n, v) => { try { em.setValue(n, v); } catch (e) { quietErr(e); } };
     set('blink', bl); ['aa', 'oh', 'ih', 'ee', 'ou'].forEach(n => set(n, o * (sh[n] || 0)));
     set('happy', mineTalking ? 0.3 : 0.15); set('relaxed', 0.3);
   }
@@ -1709,7 +1709,7 @@ async function avk2MaybeSwap(role, text) {
     const sel = document.getElementById('av3dFig'); if (sel) sel.value = newMain;
     AV.key = null; avkUnload(); await avShowFigure(newMain);
     for (let i = 0; i < 60 && !AVK.on; i++) await new Promise(r => setTimeout(r, 100));
-    if (pose) { try { avkSetPose(pose); for (let i = 0; i < 30; i++) avkPlace(0.5, 1 / 30); } catch (e) {} }
+    if (pose) { try { avkSetPose(pose); for (let i = 0; i < 30; i++) avkPlace(0.5, 1 / 30); } catch (e) { quietErr(e); } }
     avkLog('Rollentausch: ' + (AVK2.name || '?') + ' übernimmt');
   } catch (e) { avkLog('Rollentausch: ' + e.message); }
   finally { if (f) setTimeout(() => { f.style.opacity = '0'; }, 80); AVK2.swapping = false; }
@@ -1735,7 +1735,7 @@ function avkZoomBind() {
   // Doppeltippen: Zoom zurücksetzen
   let lastTap = 0; cv.addEventListener('pointerup', e => { const n = performance.now(); if (n - lastTap < 300 && pts.size === 0) { avZoomSet(AV.camMode, 1); avHint('Zoom zurückgesetzt'); } lastTap = n; });
 }
-setInterval(() => { try { if (AV.open) avkZoomBind(); } catch (e) {} }, 1000);
+setInterval(() => { try { if (AV.open) avkZoomBind(); } catch (e) { quietErr(e); } }, 1000);
 
 // ---------- „Gestalte mich": dein Körper aus deinem Profilbild ----------
 async function avkMeFromImage() {
@@ -1759,11 +1759,11 @@ Schätze nur, was zu sehen ist; ist etwas nicht erkennbar, lass das Feld weg.`;
   const H = { 'platinum blonde': 'platinum blonde', 'golden blonde': 'golden blonde', 'dark blonde': 'dark blonde', 'light brown': 'light brown hair', 'chestnut brown': 'chestnut brown hair', black: 'black hair', auburn: 'auburn hair', red: 'fiery red hair', silver: 'silver hair' }[j.hair];
   if (j.hair === 'bald') avkSetOverride('__me', 'hair', 'bald', true); else if (H && AVK_HAIR[H]) { avkSetOverride('__me', 'hair', 'color', AVK_HAIR[H]); avkSetOverride('__me', 'hair', 'bald', false); }
   const EY = { blue: '#3f78b8', green: '#4c8a4a', brown: '#5a3a1e', grey: '#7a8088' }[j.eyes]; if (EY) avkSetOverride('__me', 'look', 'iris', EY);
-  try { logEvent('msg', { role: 'system', text: `3D: Gestalte mich - ${[j.build, j.age && j.age + ' J.', j.skin, j.hair, j.eyes].filter(Boolean).join(', ')}` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `3D: Gestalte mich - ${[j.build, j.age && j.age + ' J.', j.skin, j.hair, j.eyes].filter(Boolean).join(', ')}` }); } catch (e) { quietErr(e); }
   return 'Aus deinem Bild: ' + [{ slim: 'schlank', average: 'normal', athletic: 'sportlich', muscular: 'muskulös', heavy: 'kräftig' }[j.build], j.hair === 'bald' ? 'Glatze' : null].filter(Boolean).join(', ') + ' - mit den Reglern feinjustieren';
 }
 
 {
   const one = document.getElementById('ptOne');
-  if (one) one.onclick = () => { try { pvStop(); pv.cur = -1; } catch (e) {} openPitches(true, 1); };
+  if (one) one.onclick = () => { try { pvStop(); pv.cur = -1; } catch (e) { quietErr(e); } openPitches(true, 1); };
 }

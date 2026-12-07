@@ -125,7 +125,7 @@ function loadArchive() {
     figureArchive = [];
   }
   if (!Array.isArray(figureArchive)) figureArchive = [];
-  if (purgeIntimate()) setTimeout(() => { try { saveArchive(); } catch (e) {} }, 0);
+  if (purgeIntimate()) setTimeout(() => { try { saveArchive(); } catch (e) { quietErr(e); } }, 0);
 }
 
 // Das Archiv trägt die Vorschaubilder und ist damit der größte Posten im
@@ -135,8 +135,8 @@ function loadArchive() {
 function purgeIntimate() {
   let n = 0;
   const strip = c => { if (!c || typeof c !== 'object') return; ['intimate', 'intimateFields', 'intimateViews'].forEach(k => { if (k in c) { delete c[k]; n++; } }); };
-  try { figureArchive.forEach(f => (f.versions || []).forEach(strip)); } catch (e) {}
-  try { (typeof characters !== 'undefined' ? characters : []).forEach(strip); } catch (e) {}
+  try { figureArchive.forEach(f => (f.versions || []).forEach(strip)); } catch (e) { quietErr(e); }
+  try { (typeof characters !== 'undefined' ? characters : []).forEach(strip); } catch (e) { quietErr(e); }
   return n;
 }
 function saveArchive() {
@@ -152,7 +152,7 @@ function newFigureId() {
 // figure itself and not the place it happened to be used.
 function voiceLabel(v) {
   if (!v || !v.elevenVoice) return 'keine eigene Stimme';
-  try { const vc = (typeof elevenVoiceCache !== 'undefined' ? elevenVoiceCache : []).find(x => x.voice_id === v.elevenVoice || x.name === v.elevenVoice); if (vc) return vc.name.split(/\s[-–]\s/)[0]; } catch (e) {}
+  try { const vc = (typeof elevenVoiceCache !== 'undefined' ? elevenVoiceCache : []).find(x => x.voice_id === v.elevenVoice || x.name === v.elevenVoice); if (vc) return vc.name.split(/\s[-–]\s/)[0]; } catch (e) { quietErr(e); }
   return String(v.elevenVoice).slice(0, 24);
 }
 function versionFromCharacter(c, versionNumber) {
@@ -300,9 +300,9 @@ function castAgeProblems() {
 
 function addFigureToArchive(c) {
   // Neue Figur sofort einsatzfähig: Stimmbeschreibung und eine gewürfelte Stimme
-  if (c && !c.isUser) setTimeout(() => { try { const f = figureArchive.slice().reverse().find(x => (latestVersion(x) || {}).name === c.name); if (f) ensureVoiceReady(f.id); } catch (e) {} }, 3000);
-  setTimeout(() => { try { const f = figureArchive[figureArchive.length - 1]; const v = f && latestVersion(f); if (v && !v.isUser && !v.isNarrator && v.name === c.name && apiKeyFor('companion_apiKey_venice')) queuePortfolio(f.id); } catch (e) {} }, 1500);
-  if (c && !c.isUser && !c.isNarrator && (!c.phantom || !Object.keys(c.phantom).length)) setTimeout(() => { try { const f = figureArchive.find(x => (latestVersion(x) || {}).name === c.name); if (f) autoPhantom(f.id, 'neue Figur'); } catch (e) {} }, 2500);
+  if (c && !c.isUser) setTimeout(() => { try { const f = figureArchive.slice().reverse().find(x => (latestVersion(x) || {}).name === c.name); if (f) ensureVoiceReady(f.id); } catch (e) { quietErr(e); } }, 3000);
+  setTimeout(() => { try { const f = figureArchive[figureArchive.length - 1]; const v = f && latestVersion(f); if (v && !v.isUser && !v.isNarrator && v.name === c.name && apiKeyFor('companion_apiKey_venice')) queuePortfolio(f.id); } catch (e) { quietErr(e); } }, 1500);
+  if (c && !c.isUser && !c.isNarrator && (!c.phantom || !Object.keys(c.phantom).length)) setTimeout(() => { try { const f = figureArchive.find(x => (latestVersion(x) || {}).name === c.name); if (f) autoPhantom(f.id, 'neue Figur'); } catch (e) { quietErr(e); } }, 2500);
   const figure = { id: newFigureId(), versions: [versionFromCharacter(c, 1)] };
   figureArchive.push(figure);
   return figure;
@@ -459,7 +459,7 @@ function deviceStyleAuto(c) {
 }
 const MAGIC_RE = /magisch|übernatürlich|nymphe|geist\b|fee\b|\bfae\b|zauberin|elf|elfe|dämon|faun|kristall|nebel|schatten|sternen|salamander|motte|gestaltwandl|dryade|sirene|succub|wesen aus/i;
 function isMagicalFigure(c) {
-  try { if (speciesInfo(c.appearance).nonHuman) return true; } catch (e) {}
+  try { if (speciesInfo(c.appearance).nonHuman) return true; } catch (e) { quietErr(e); }
   return MAGIC_RE.test(String(c.appearance || '') + ' ' + String(c.notes || '').slice(0, 400));
 }
 // Sichtbares Zeichen der Verwandlung: kurzer Farbschleier und eine Zeile im Protokoll
@@ -467,14 +467,14 @@ const GESTALT = { wasser: ['🌊', 'Wasser', 'rgba(60,140,255,0.28)'], nebel: ['
 function gestaltFx(kind) {
   const g = GESTALT[kind]; if (!g) return;
   const who = currentSpeaker && Date.now() - currentSpeakerAt < 20000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker).split(' ')[0] : 'Sie';
-  try { logEvent('msg', { role: 'system', text: `${g[0]} Verwandlung: ${who} wird zu ${g[1]}.` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `${g[0]} Verwandlung: ${who} wird zu ${g[1]}.` }); } catch (e) { quietErr(e); }
   try {
     const v = document.createElement('div');
     v.style.cssText = `position:fixed; inset:0; z-index:2500; pointer-events:none; background:radial-gradient(circle at 50% 45%, ${g[2]}, transparent 75%); opacity:0; transition:opacity 1.2s;`;
     document.body.appendChild(v); requestAnimationFrame(() => { v.style.opacity = '1'; });
     setTimeout(() => { v.style.opacity = '0'; }, 2600); setTimeout(() => v.remove(), 4200);
     showToast(`${g[0]} ${who} wird zu ${g[1]}`);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function describeCharacter(c) {
   const parts = [];
@@ -524,7 +524,7 @@ async function elevenCall(path, payload) {
   });
   if (!res.ok) {
     let detail = '';
-    try { detail = JSON.stringify(await res.json()).slice(0, 260); } catch (e) {}
+    try { detail = JSON.stringify(await res.json()).slice(0, 260); } catch (e) { quietErr(e); }
     throw new Error('ElevenLabs ' + res.status + (detail ? ': ' + detail : ''));
   }
   return res.json();
@@ -549,7 +549,7 @@ Antworte NUR mit JSON: {"description": "...", "text": "..."}`;
 
 function playBase64Mp3(b64) {
   const audio = new Audio('data:audio/mpeg;base64,' + b64);
-  audio.play().catch(() => {});
+  audio.play().catch(quietErr);
   return audio;
 }
 
@@ -558,7 +558,7 @@ function playBase64Mp3(b64) {
 function chooseVoicePreview(name, previews) {
   return new Promise(resolve => {
     let playing = null;
-    const stop = () => { if (playing) { try { playing.pause(); } catch (e) {} playing = null; } };
+    const stop = () => { if (playing) { try { playing.pause(); } catch (e) { quietErr(e); } playing = null; } };
     const dialog = document.createElement('div');
     dialog.className = 'choice-dialog';
     const box = document.createElement('div');
@@ -1089,7 +1089,7 @@ async function makeSceneImage(momentText, castOverride) {
           const scene = sceneForRefs(plain, refs, figs.concat(me ? [me] : []), maleAnatomyLine(plain, castOverride));
           const url = await multiEditFromReferences(refs, multiReferencePrompt(refs, scene));
           logEvent('msg', { role: 'system', text: `Szenenbild über ${refs.length} Vorlagen (${refModel()}): ${refs.map(r => r.who.split(',')[0]).join(', ')}.` });
-          try { setPadImage(url); } catch (e) {}
+          try { setPadImage(url); } catch (e) { quietErr(e); }
           galleryAdd(url, 'image', withMe(multi.map((mv, k) => figs[k].figureId), plain, castOverride), momentText ? 'Geschichte' : 'Szenenbild');
           return { dataUrl: url, prompt: plain };
         }
@@ -1116,7 +1116,7 @@ async function makeSceneImage(momentText, castOverride) {
           url = await editFromReference(ref, referencePrompt(plain.slice(0, 1150) + maleAnatomyLine(plain, castOverride), fv.gender));
         }
         logEvent('msg', { role: 'system', text: `Szenenbild über Vorlage (${refModel()}).` });
-        try { setPadImage(url); } catch (e) {}
+        try { setPadImage(url); } catch (e) { quietErr(e); }
         galleryAdd(url, 'image', meUrl ? [f.id, me.figureId] : withMe([f.id], plain, castOverride), momentText ? 'Geschichte' : 'Szenenbild');
         return { dataUrl: url, prompt: plain };
       } catch (e) {
@@ -1141,7 +1141,7 @@ makeSceneImage._promptOnly = async function (momentText, castOverride) {
 };
 async function makeSceneImageText(momentText, castOverride) {
   const castForTags = (castOverride || characters).filter(x => !x.isNarrator);
-  for (const c of castForTags) { try { await ensureLookTag(c); } catch (e) {} }
+  for (const c of castForTags) { try { await ensureLookTag(c); } catch (e) { quietErr(e); } }
   const key = apiKeyFor('companion_apiKey_venice');
   let model = modelFor('companion_imageModel') || 'venice-sd35';
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
@@ -1198,14 +1198,14 @@ async function makeSceneImageText(momentText, castOverride) {
   });
   if (res.status === 400 && sceneImageMemory.seed) {
     // Lehnt das Modell den Startwert ab, ohne ihn weiter - lieber ein Bild als keins
-    let d = ''; try { d = JSON.stringify(await res.clone().json()).slice(0, 160); } catch (e) {}
+    let d = ''; try { d = JSON.stringify(await res.clone().json()).slice(0, 160); } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: 'Bildfehler 400 mit Startwert (' + d + ') - versuche ohne.' });
     sceneImageMemory.seed = 0;
     return makeSceneImageText(momentText, castOverride);
   }
   if (!res.ok) {
     let detail = '';
-    try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) {}
+    try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) { quietErr(e); }
     throw new Error(res.status + (detail ? ': ' + detail : ''));
   }
   // Venice kennzeichnet Bilder, die es unkenntlich gemacht hat - die zeigen
@@ -1224,7 +1224,7 @@ async function makeSceneImageText(momentText, castOverride) {
   sceneImageMemory.framings.push(framing[0]);
   if (sceneImageMemory.framings.length > 6) sceneImageMemory.framings.shift();
   logEvent('msg', { role: 'system', text: `Szenenbild (${model}, Ausschnitt ${framing[0]}): ${prompt.slice(0, 400)}` });
-  try { setPadImage('data:image/webp;base64,' + base64); } catch (e) {}
+  try { setPadImage('data:image/webp;base64,' + base64); } catch (e) { quietErr(e); }
   const figIds = withMe(castFigureIds(castOverride || characters), prompt, castOverride);
   galleryByImage.set(imageTag('data:image/webp;base64,' + base64), figIds);
   galleryAdd('data:image/webp;base64,' + base64, 'image', figIds, momentText ? 'Geschichte' : 'Szenenbild');
@@ -1246,7 +1246,7 @@ function maybeSendPromisedPhoto(text) {
   if (typeof rl !== 'undefined' && rl.active) { rlPromisedPhoto(line); return; }
   if (typeof spd !== 'undefined' && spd.active) {
     const my = spd.token, f = spd.list[spd.i];
-    if (f) makeSceneImage(`Ein Foto, das ${latestVersion(f).name} Til gerade zeigt: ${line.slice(0, 300)}`, [characterFromVersion(f)]).then(r => { if (r && r.dataUrl && my === spd.token) spd.st.show(r.dataUrl); }).catch(() => {});
+    if (f) makeSceneImage(`Ein Foto, das ${latestVersion(f).name} Til gerade zeigt: ${line.slice(0, 300)}`, [characterFromVersion(f)]).then(r => { if (r && r.dataUrl && my === spd.token) spd.st.show(r.dataUrl); }).catch(quietErr);
     return;
   }
   if (typeof ps !== 'undefined' && ps.active) return;   // im Fotoshooting entsteht ohnehin zu jeder Anweisung ein Foto
@@ -1501,7 +1501,7 @@ async function runSceneVideo(imageDataUrl, duration) {
     logEvent('msg', { role: 'system', text: `Video fertig nach ${Math.round((Date.now() - started) / 1000)} s (${Math.round(blob.size / 1024)} KB).` });
     galleryAdd(blob, 'video', galleryByImage.get(imageTag(imageDataUrl)) || castFigureIds(characters), 'Video ' + duration, imageDataUrl);
     // Bei Venice aufräumen - das Video liegt jetzt nur noch hier.
-    veniceVideoCall('complete', { model, queue_id: job.queue_id }, 20000).catch(() => {});
+    veniceVideoCall('complete', { model, queue_id: job.queue_id }, 20000).catch(quietErr);
   } catch (err) {
     holder.textContent = 'Video fehlgeschlagen: ' + err.message;
     logEvent('msg', { role: 'system', text: 'Video fehlgeschlagen: ' + err.message });
@@ -1712,7 +1712,7 @@ function figureSeed(c) {
   const MAX_SEED = 999999999;
   if (!figure.seed || figure.seed > MAX_SEED) {
     figure.seed = figure.seed ? (figure.seed % MAX_SEED) + 1 : 1 + Math.floor(Math.random() * (MAX_SEED - 1));
-    try { saveArchive(); } catch (e) {}
+    try { saveArchive(); } catch (e) { quietErr(e); }
   }
   return figure.seed;
 }
@@ -1740,7 +1740,7 @@ async function ensureLookTag(c) {
   const version = figure ? findVersion(figure, c.version || latestVersion(figure).v) : null;
   if (version && version.lookTag && !valid(version.lookTag)) {
     version.lookTag = ''; version.lookTagSrc = '';
-    try { saveArchive(); } catch (e) {}
+    try { saveArchive(); } catch (e) { quietErr(e); }
   }
   if (version && version.lookTag && version.lookTagSrc === rule && valid(version.lookTag)) {
     c.lookTag = version.lookTag; c.lookTagSrc = rule;
@@ -1763,7 +1763,7 @@ Antworte NUR mit der Beschreibung, ohne Anführungszeichen.`,
   c.lookTag = tag; c.lookTagSrc = rule;
   if (version) {
     version.lookTag = tag; version.lookTagSrc = rule;
-    try { saveArchive(); } catch (e) {}
+    try { saveArchive(); } catch (e) { quietErr(e); }
   }
   logEvent('msg', { role: 'system', text: `Feste Bildbeschreibung für ${c.name}: ${tag}` });
   return tag;
@@ -1861,7 +1861,7 @@ async function generateCharacterImage(c, button) {
     });
     if (!res.ok) {
       let detail = '';
-      try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) {}
+      try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) { quietErr(e); }
       throw new Error(res.status + (detail ? ': ' + detail : ''));
     }
     const body = await res.json();
@@ -1956,7 +1956,7 @@ const ME_BODY_RE = /\b(his|the man's|the viewer's|my)\s+(?:[\w-]+\s+){0,2}(hands
 function meVisible(plain, me) {
   if (!me) return false;
   const t = String(plain || '').replace(makeSceneImage.extra || '\u0000', '');
-  try { if (meInScene(t, me)) return true; } catch (e) {}
+  try { if (meInScene(t, me)) return true; } catch (e) { quietErr(e); }
   return ME_BODY_RE.test(t);
 }
 function withMe(ids, plain, cast) {
@@ -1989,7 +1989,7 @@ async function galleryRemove(entry, figureId) {
   const i = list.findIndex(g => g.key === entry.key);
   if (i < 0) return;
   list[i].figs = list[i].figs.filter(f => f !== figureId);
-  if (!list[i].figs.length) { dbDelete(STORE_IMAGES, entry.key).catch(() => {}); dbDelete(STORE_IMAGES, entry.key + '_t').catch(() => {}); list.splice(i, 1); }
+  if (!list[i].figs.length) { dbDelete(STORE_IMAGES, entry.key).catch(quietErr); dbDelete(STORE_IMAGES, entry.key + '_t').catch(quietErr); list.splice(i, 1); }
   saveGalleryIndex(list);
 }
 async function renderGallery(host, figure) {
@@ -2015,7 +2015,7 @@ async function renderGallery(host, figure) {
       im.alt = '';
       im.style.cssText = 'width:100%; height:100%; object-fit:cover;';
       cell.prepend(im);
-    }).catch(() => {});
+    }).catch(quietErr);
   }
 }
 // Ein Betrachter für die ganze Galerie: Blättern tauscht nur das Bild (kein
@@ -2103,13 +2103,13 @@ async function openGalleryViewer(items, index, figure) {
     c.image = await downscaleDataUrl(dataUrl, 192);
     c.imageKey = await storeFullImage(c.id + '_' + Date.now(), dataUrl);
     storeCharacterVersion(c, false);
-    try { syncCastFromEdit(c); } catch (err) {}
+    try { syncCastFromEdit(c); } catch (err) { quietErr(err); }
     pb.textContent = 'Porträt gesetzt ✓'; pb.disabled = true;
-    try { renderFigureList(); } catch (err) {}
+    try { renderFigureList(); } catch (err) { quietErr(err); }
     if (confirm('Soll ihr Aussehen jetzt aus diesem Bild abgeleitet werden? Dann wird es ihr Stamm-Bild und alle weiteren Bilder sehen ihr ähnlich.')) {
       pb.textContent = 'Leite Aussehen ab …';
       try { await deriveFigureFromPortrait(getFigure(figure.id)); pb.textContent = 'Aussehen abgeleitet ✓'; } catch (err) { pb.textContent = 'Ableiten misslang'; alert(err.message); }
-      try { renderFigureList(); } catch (err) {}
+      try { renderFigureList(); } catch (err) { quietErr(err); }
     }
   };
   show(idx);
@@ -2138,12 +2138,12 @@ async function deliverFile(blob, filename) {
 async function dataUrlToBlob(u) { return await (await fetch(u)).blob(); }
 
 function audioMetaTouch(key) {
-  try { const m = JSON.parse(localStorage.getItem('companion_audioMeta') || '{}'); m[key] = Date.now(); safeSet('companion_audioMeta', JSON.stringify(m)); } catch (e) {}
+  try { const m = JSON.parse(localStorage.getItem('companion_audioMeta') || '{}'); m[key] = Date.now(); safeSet('companion_audioMeta', JSON.stringify(m)); } catch (e) { quietErr(e); }
 }
 function audioMeta() { try { return JSON.parse(localStorage.getItem('companion_audioMeta') || '{}'); } catch (e) { return {}; } }
 
 function dropFullImage(key) {
-  if (key) dbDelete(STORE_IMAGES, key).catch(() => {});
+  if (key) dbDelete(STORE_IMAGES, key).catch(quietErr);
 }
 
 // Shows the stored original. Falls back to the thumbnail when there is no full
@@ -2969,7 +2969,7 @@ function introFingerprint(v) {
 async function forgetIntro(figureId) {
   const map = loadIntroMap();
   if (map[figureId]) { delete map[figureId]; saveIntroMap(map); }
-  await dbDelete(STORE_AUDIO, INTRO_PREFIX + figureId).catch(() => {});
+  await dbDelete(STORE_AUDIO, INTRO_PREFIX + figureId).catch(quietErr);
 }
 
 function buildIntroRequest(v) {
@@ -2999,7 +2999,7 @@ async function elevenIntroAudio(text, v) {
   if (!res.ok && convFailed(modelId, res.status, await errorDetail(res))) return elevenIntroAudio(text, v);
   if (!res.ok) {
     let detail = '';
-    try { const b = await res.json(); detail = b?.detail?.message || JSON.stringify(b).slice(0, 200); } catch (e) {}
+    try { const b = await res.json(); detail = b?.detail?.message || JSON.stringify(b).slice(0, 200); } catch (e) { quietErr(e); }
     throw new Error('ElevenLabs ' + res.status + (detail ? ': ' + detail : ''));
   }
   return res.blob();
@@ -3026,8 +3026,8 @@ function speakWithBrowser(text, v) {
 function introSigDemo(v, audio) {
   if (localStorage.getItem('companion_swipeSig') === '0' || !parseSigMotion(v.sigMotion)) return;
   if (!device1.isConnected()) { if (!introSigDemo.told) { introSigDemo.told = true; showToast('🎛️ Gerät 1 ist nicht verbunden - das Markenzeichen am Gerät wird beim Vorstellen nur vorgeführt, wenn es verbunden ist'); } return; }
-  const go = () => { try { playSigMoment(v, v.figureId, { quiet: true, noWords: true }); } catch (e) {} };
-  if (audio) { const at = () => { const d = isFinite(audio.duration) ? audio.duration : 8; setTimeout(() => { if (!audio.paused && previewAudio === audio) go(); }, Math.max(1200, d * 450)); }; if (audio.readyState >= 1) at(); else audio.addEventListener('loadedmetadata', at, { once: true }); audio.addEventListener('pause', () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} }, { once: true }); }
+  const go = () => { try { playSigMoment(v, v.figureId, { quiet: true, noWords: true }); } catch (e) { quietErr(e); } };
+  if (audio) { const at = () => { const d = isFinite(audio.duration) ? audio.duration : 8; setTimeout(() => { if (!audio.paused && previewAudio === audio) go(); }, Math.max(1200, d * 450)); }; if (audio.readyState >= 1) at(); else audio.addEventListener('loadedmetadata', at, { once: true }); audio.addEventListener('pause', () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } }, { once: true }); }
   else setTimeout(go, 3500);
 }
 // Jede neue Vorstellung (oder ein Weiterwischen) macht ältere ungültig: eine noch laufende Erzeugung wird dann nur noch
@@ -3035,7 +3035,7 @@ function introSigDemo(v, audio) {
 let introSeq = 0;
 async function introduceFigure(v, figureId, button, force) {
   figureId = figureId || v.figureId;
-  if (previewAudio) { try { previewAudio.pause(); } catch (e) {} previewAudio = null; }
+  if (previewAudio) { try { previewAudio.pause(); } catch (e) { quietErr(e); } previewAudio = null; }
   speechSynthesis.cancel();
   const myIntro = ++introSeq;
 
@@ -3051,7 +3051,7 @@ async function introduceFigure(v, figureId, button, force) {
       const blob = await dbGet(STORE_AUDIO, INTRO_PREFIX + figureId).catch(() => null);
       if (blob) {
         previewAudio = new Audio(URL.createObjectURL(blob));
-        previewAudio.play().catch(() => {}); introSigDemo(v, previewAudio);
+        previewAudio.play().catch(quietErr); introSigDemo(v, previewAudio);
         return;
       }
     } else if (stored.text) {
@@ -3072,7 +3072,7 @@ async function introduceFigure(v, figureId, button, force) {
     if (useEleven) {
       const blob = await elevenIntroAudio(text, v);
       if (figureId) await dbPut(STORE_AUDIO, INTRO_PREFIX + figureId, blob);
-      if (myIntro === introSeq) { try { speechSynthesis.cancel(); } catch (e) {} previewAudio = new Audio(URL.createObjectURL(blob)); previewAudio.play().catch(() => {}); introSigDemo(v, previewAudio); }
+      if (myIntro === introSeq) { try { speechSynthesis.cancel(); } catch (e) { quietErr(e); } previewAudio = new Audio(URL.createObjectURL(blob)); previewAudio.play().catch(quietErr); introSigDemo(v, previewAudio); }
     } else if (myIntro === introSeq) {
       introSigDemo(v, null); speakWithBrowser(text, v);
     }
@@ -3145,7 +3145,7 @@ function renderFigureList() {
   let prefOf = null;
   if (sortMode === 'puls') {
     const st = discStore();
-    let L = null; try { L = labAnalyze(); } catch (e) {}
+    let L = null; try { L = labAnalyze(); } catch (e) { quietErr(e); }
     const m = id => st[id] && st[id].n ? st[id].sum / st[id].n : null;
     prefOf = (f) => {
       const v = latestVersion(f); const parts = [];
@@ -3269,7 +3269,7 @@ function closeEditorSheet(figureId, noCard) {
   editorSheet = null;
   ed.style.display = 'none';
   editingChar = null;
-  try { renderFigureList(); } catch (e) {}
+  try { renderFigureList(); } catch (e) { quietErr(e); }
   const f = figureId && getFigure(figureId);
   if (f && !noCard) showFigureCard(f);
 }
@@ -3486,7 +3486,7 @@ function fmNote(src, weight) {
     L.fresh = (L.fresh || 0) + 1;
     fmSave(O);
     logEvent('msg', { role: 'system', text: `💃 ${c.name.split(' ')[0]} merkt sich ihre Bewegung (${src}): ${motionInWords(step)}.` });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function fmTop(figId, n) { const L = fmLoad()[figId]; return L ? L.moves.filter(m => m.w > 0).sort((a, b) => b.w - a.w).slice(0, n || 3) : []; }
 function fmPromptText(c) {
@@ -3515,7 +3515,7 @@ function fmEvolve(figId) {
     return true;
   } catch (e) { return false; }
 }
-function fmEvolveCast() { try { characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => fmEvolve(c.figureId)); } catch (e) {} }
+function fmEvolveCast() { try { characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => fmEvolve(c.figureId)); } catch (e) { quietErr(e); } }
 // Stimme: deutliche Zustimmung im Gespräch zählt wie 👍 bzw. 🔥
 const FM_VOICE_FIRE = /(genau so|genauso|perfekt|nicht aufhören|hör nicht auf|oh ja|wahnsinn)/i;
 const FM_VOICE_UP = /(das ist gut|das ist schön|gefällt mir|das mag ich|weiter so|so ist gut|ja,? so)/i;
@@ -3531,7 +3531,7 @@ setInterval(() => {
     if (!inSession() || Date.now() - fmHr.lastAt < 60000) return;
     const rise = lmHrRise(); if (rise == null || rise < 8) return;
     fmHr.lastAt = Date.now(); fmNote('Puls +' + rise, 1);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }, 3000);
 
 
@@ -3626,7 +3626,7 @@ Antworte NUR als JSON mit genau diesen Schlüsseln.`;
     if (j.voiceName && keys.has('voice')) { const vid = matchVoiceName(j.voiceName, c.name); if (vid && vid !== v.elevenVoice) { c.elevenVoice = vid; done.push('Stimme → ' + String(j.voiceName).split(' - ')[0]); } }
   }
   if (keys.has('sig') && (c.signature || '').trim()) {
-    try { const m = await sigMotionFor(c); if (m) { c.sigMotion = m; c.sigWords = sigMotionFor.lastWords || c.sigWords || ''; done.push('Markenzeichen am Gerät'); } } catch (e) {}
+    try { const m = await sigMotionFor(c); if (m) { c.sigMotion = m; c.sigWords = sigMotionFor.lastWords || c.sigWords || ''; done.push('Markenzeichen am Gerät'); } } catch (e) { quietErr(e); }
   }
   if (done.length) { storeCharacterVersion(c, true); saveArchive(); }
   logEvent('msg', { role: 'system', text: `✨ Überarbeitet: ${v.name} - ${done.join(', ') || 'nichts geändert'}` });
@@ -3722,7 +3722,7 @@ function buildFigureExport() {
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     showToast(`📄 ${name} gespeichert (${Math.round(text.length / 1024)} KB, ${figureArchive.length} Figuren) - liegt unter Downloads, einfach bei Claude als Datei anhängen`);
   } catch (e) {
-    try { navigator.clipboard.writeText(text); showToast('Herunterladen ging nicht - stattdessen kopiert', true); } catch (er) {}
+    try { navigator.clipboard.writeText(text); showToast('Herunterladen ging nicht - stattdessen kopiert', true); } catch (er) { quietErr(er); }
   }
 }; }
 // ---------- Figuren aus einem Textblock übernehmen ----------
@@ -3949,7 +3949,7 @@ els.hrFigures.onchange = () => safeSet('companion_hrFigures', els.hrFigures.chec
 els.hrEdge.value = String(hrEdgeAt());
 els.hrEdge.onchange = () => safeSet('companion_hrEdge', els.hrEdge.value);
 els.comeBtn.onclick = () => {
-  if (currentMode === 'story') { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} setStoryStatus('Gekommen - schön. Die Geschichte läuft weiter.'); logEvent('msg', { role: 'system', text: 'Gekommen (Geschichte).' }); return; }
+  if (currentMode === 'story') { try { hrRecordEvent('came'); } catch (e) { quietErr(e); } try { scheduleOrgasmCard(); } catch (e) { quietErr(e); } setStoryStatus('Gekommen - schön. Die Geschichte läuft weiter.'); logEvent('msg', { role: 'system', text: 'Gekommen (Geschichte).' }); return; }
   els.textInput.value = 'Ich bin gekommen!';
   sendTypedMessage();
 };
@@ -3973,15 +3973,15 @@ els.figureSort.onchange = () => { safeSet('companion_figureSort', els.figureSort
 updateTrackVisibility();
 renderTaskModels();
 setTimeout(() => {
-  try { updateArousalUI(); } catch (e) {}
-  try { migrateProfilesToMe(); } catch (e) {}
+  try { updateArousalUI(); } catch (e) { quietErr(e); }
+  try { migrateProfilesToMe(); } catch (e) { quietErr(e); }
   try {
     figureArchive.forEach(f => {
       const v = f.versions[f.versions.length - 1];
       const issue = ageIssue(v);
       if (issue) addMsg('system', `Hinweis: ${v.name || 'Eine Figur'} im Archiv verletzt das Mindestalter von ${MIN_AGE} (${issue}) und kann nicht mitspielen. Bitte ändern oder löschen.`);
     });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }, 0);
 
 // 3.84: Startpaket - drei sehr unterschiedliche Figuren (bestimmend / verspielt / zärtlich), eine Erzählerin und ein Beispiel-Ich.
@@ -4114,23 +4114,23 @@ async function starterFinish(manual, names) {
     }
     const done = figs.every(f => { const v = latestVersion(f); return v.isNarrator || v.image; }) && (!apiKeyFor('companion_elevenKey') || figs.every(f => { const v = latestVersion(f); return v.isUser || v.elevenVoice; }));
     if (done) { safeSet(gift ? 'companion_giftReady' : 'companion_starterReady', '1'); say('fertig - Bilder und Stimmen sind da'); }
-    try { renderFigureList(); } catch (e) {}
+    try { renderFigureList(); } catch (e) { quietErr(e); }
   } finally { starterBusy = false; }
 }
-setTimeout(() => { try { if (localStorage.getItem('companion_starterReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false); } catch (e) {} }, 15000);
+setTimeout(() => { try { if (localStorage.getItem('companion_starterReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false); } catch (e) { quietErr(e); } }, 15000);
 // 4.33: Nova Reyes einmal ins Archiv legen und ihr danach Bild und Stimme geben
 function seedGiftFigures() {
   try {
     if (localStorage.getItem('companion_giftSeeded') === '1') return false;
     const have = new Set(figureArchive.map(f => (latestVersion(f) || {}).name));
     const blocks = GIFT_FIGURES.split(/(?=^=== FIGUR ===$)/m).filter(b => { const m = b.match(/Name der Figur:\s*(.+)/); return m && !have.has(m[1].trim()); });
-    if (blocks.length) { importFigures(blocks.join('\n')); saveArchive(); logEvent('msg', { role: 'system', text: '🎁 Neue Figur, eigens für dich: Nova Reyes - Moderatorin der Nachtsendung „Nachtfrequenz".' }); try { showToast('🎁 Neue Figur für dich: Nova Reyes'); } catch (e) {} }
+    if (blocks.length) { importFigures(blocks.join('\n')); saveArchive(); logEvent('msg', { role: 'system', text: '🎁 Neue Figur, eigens für dich: Nova Reyes - Moderatorin der Nachtsendung „Nachtfrequenz".' }); try { showToast('🎁 Neue Figur für dich: Nova Reyes'); } catch (e) { quietErr(e); } }
     safeSet('companion_giftSeeded', '1');
     return blocks.length > 0;
   } catch (e) { console.error(e); return false; }
 }
-setTimeout(() => { try { seedGiftFigures(); try { renderFigureList(); } catch (e) {} } catch (e) {} }, 1500);
-setTimeout(() => { try { if (localStorage.getItem('companion_giftReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false, ['Nova Reyes']); } catch (e) {} }, 30000);
+setTimeout(() => { try { seedGiftFigures(); try { renderFigureList(); } catch (e) { quietErr(e); } } catch (e) { quietErr(e); } }, 1500);
+setTimeout(() => { try { if (localStorage.getItem('companion_giftReady') !== '1' && apiKeyFor('companion_apiKey_venice')) starterFinish(false, ['Nova Reyes']); } catch (e) { quietErr(e); } }, 30000);
 function seedStarterFigures() {
   try {
     if (localStorage.getItem('companion_starterSeeded') === '1') return false;
@@ -4143,7 +4143,7 @@ function seedStarterFigures() {
 }
 loadCharacters();
 loadArchive();
-setTimeout(() => { try { if (seedStarterFigures()) { saveArchive(); logEvent('msg', { role: 'system', text: 'Startpaket angelegt: Vera Lindqvist, Nele Brandt, Amara Okoye, Die Erzählerin, Alex (Beispiel-Ich).' }); } } catch (e) {} }, 0);
+setTimeout(() => { try { if (seedStarterFigures()) { saveArchive(); logEvent('msg', { role: 'system', text: 'Startpaket angelegt: Vera Lindqvist, Nele Brandt, Amara Okoye, Die Erzählerin, Alex (Beispiel-Ich).' }); } } catch (e) { quietErr(e); } }, 0);
 try {
   if (!figureArchive.length) {
     // 3.84: frische Installation bekommt das Startpaket statt der alten Beispielbesetzung

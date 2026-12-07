@@ -1324,12 +1324,12 @@ const AVK_KIT_VER = 'mhk4';
 async function avkKit() {
   if (AVK.K) return AVK.K;
   let blob = null, old = null;
-  try { const r = await avGet('__kit'); if (r && r.blob) { if (r.ver === AVK_KIT_VER) blob = r.blob; else old = r.blob; } } catch (e) {}
+  try { const r = await avGet('__kit'); if (r && r.blob) { if (r.ver === AVK_KIT_VER) blob = r.blob; else old = r.blob; } } catch (e) { quietErr(e); }
   if (!blob) {
     const res = await fetch('koerper.bin', { cache: 'no-cache' }).catch(() => null);
     if (!res || !res.ok) { if (!old) throw new Error('nokit'); blob = old; avkLog('alter Körper-Baukasten (ohne deinen Körper) - neue koerper.bin hochladen'); }
     else blob = await res.blob();
-    try { await avPut('__kit', { ver: AVK_KIT_VER, blob, name: 'Körper-Baukasten' }); } catch (e) {}
+    try { await avPut('__kit', { ver: AVK_KIT_VER, blob, name: 'Körper-Baukasten' }); } catch (e) { quietErr(e); }
   }
   const url = URL.createObjectURL(blob);
   try { AVK.K = await MH.mhLoadKit(url); } finally { URL.revokeObjectURL(url); }
@@ -1475,12 +1475,12 @@ async function avkMeBuild(K) {
   if (AVK.me) avkMeUnload();   // erst nach dem Bauen tauschen (sonst sah man im Editor kurz die Figur statt dich)
   if (B.lashes) B.lashes.visible = false;
   AVK.me = { B, key, rig: MH.mhManRig(AV.T, B, {}), hair: null, kp: null };
-  if (!spec.hair.bald) try { AVK.me.hair = MH.mhHair(AV.T, B, { style: 'short', color: spec.hair.color, shells: 1 }); } catch (e) {}
+  if (!spec.hair.bald) try { AVK.me.hair = MH.mhHair(AV.T, B, { style: 'short', color: spec.hair.color, shells: 1 }); } catch (e) { quietErr(e); }
   return AVK.me;
 }
 function avkMeUnload() {
   const m = AVK.me; if (!m) return;
-  [m.B.root, m.hair && m.hair.group].forEach(o => { if (o) { if (o.parent) o.parent.remove(o); o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.isSkinnedMesh && x.skeleton) { try { x.skeleton.dispose(); } catch (e) {} } if (x.material) [].concat(x.material).forEach(mm => { Object.values(mm).forEach(v => { if (v && v.isTexture) v.dispose(); }); mm.dispose(); }); }); } });   // alle Texturen (Bump, AO, Toon …), nicht nur die Hauptfarbe
+  [m.B.root, m.hair && m.hair.group].forEach(o => { if (o) { if (o.parent) o.parent.remove(o); o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.isSkinnedMesh && x.skeleton) { try { x.skeleton.dispose(); } catch (e) { quietErr(e); } } if (x.material) [].concat(x.material).forEach(mm => { Object.values(mm).forEach(v => { if (v && v.isTexture) v.dispose(); }); mm.dispose(); }); }); } });   // alle Texturen (Bump, AO, Toon …), nicht nur die Hauptfarbe
   AVK.me = null;
 }
 // ---------- Gesicht aus dem Porträt: Orientierungspunkte ----------
@@ -1519,7 +1519,7 @@ Antworte NUR als JSON: {"eyeImgLeft":[x,y],"eyeImgRight":[x,y],"nose":[x,y],"mou
       lm.frontal = j.frontal !== false;
       const c2 = avkLmCache(); c2[key] = lm; safeSet('companion_faceLm', JSON.stringify(c2));
       return { img, lm };
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
   return null;
 }
@@ -1550,7 +1550,7 @@ OV_DEFS.push(['avkLmSheet', () => { const v = document.getElementById('avkLmShee
 // ---------- Ansicht ----------
 // ---------- Grafikstufe: hoch / mittel / einfach (sinkt automatisch, wenn das Handy überfordert ist) ----------
 function avkQ() { return localStorage.getItem('companion_av3dQ') || 'mittel'; }
-function avkLog(t) { try { logEvent('msg', { role: 'system', text: '3D: ' + t }); } catch (e) {} }
+function avkLog(t) { try { logEvent('msg', { role: 'system', text: '3D: ' + t }); } catch (e) { quietErr(e); } }
 // ---------- Zimmer, Licht und Schatten ----------
 function avkTex(w, h, draw, rep) { const T = AV.T; const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } t.anisotropy = 4; return t; }
 function avkNoise(g, w, h, n, a, col) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${col},${Math.random() * a})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3); } }
@@ -1634,7 +1634,7 @@ function avkLights(on) {
   room.R.visible = on;
   if (!AVK.envReq && avkQ() === 'hoch') {
     AVK.envReq = true;
-    import('three/addons/environments/RoomEnvironment.js').then(m => { try { const pm = new T.PMREMGenerator(AV.renderer); AVK.env = pm.fromScene(new m.RoomEnvironment(), 0.04).texture; if (AVK.on) { AV.scene.environment = AVK.env; AV.scene.environmentIntensity = 0.18; } } catch (e) {} }).catch(() => {});
+    import('three/addons/environments/RoomEnvironment.js').then(m => { try { const pm = new T.PMREMGenerator(AV.renderer); AVK.env = pm.fromScene(new m.RoomEnvironment(), 0.04).texture; if (AVK.on) { AV.scene.environment = AVK.env; AV.scene.environmentIntensity = 0.18; } } catch (e) { quietErr(e); } }).catch(quietErr);
   }
   // die VRM-Lichter und den VRM-Boden ausblenden, solange das Zimmer zu sehen ist
   AV.scene.children.forEach(c => { if ((c.isLight || (c.isMesh && c.geometry && c.geometry.type === 'CircleGeometry')) && c.parent === AV.scene) c.visible = !on; });
@@ -1685,7 +1685,7 @@ async function avkShow(figId) {
   // Noch kein Phantombild? Dann jetzt aus dem Porträt bestimmen lassen (einmalig)
   if (v && (!v.phantom || !Object.keys(v.phantom).length) && typeof autoPhantom === 'function') {
     avMsg('<span style="color:rgba(255,255,255,0.75);">Ich schaue mir ihr Porträt an …</span>');
-    try { await autoPhantom(figId, '3D-Körper'); } catch (e) {}
+    try { await autoPhantom(figId, '3D-Körper'); } catch (e) { quietErr(e); }
     if (my !== AVK.build) return;
   }
   avMsg('<span style="color:rgba(255,255,255,0.75);">Körper wird gebaut …</span>');
@@ -1703,7 +1703,7 @@ async function avkShow(figId) {
   const spec = avkSpec(figId);
   if (localStorage.getItem('companion_av3dFace') === 'true') {
     avMsg('<span style="color:rgba(255,255,255,0.75);">Ich übertrage ihr Gesicht …</span>');
-    try { const r = await avkFaceLm(v); if (r && r.lm) spec.look.portrait = { img: r.img, lm: r.lm, strength: r.lm.frontal === false ? 0.55 : 0.92 }; } catch (e) {}
+    try { const r = await avkFaceLm(v); if (r && r.lm) spec.look.portrait = { img: r.img, lm: r.lm, strength: r.lm.frontal === false ? 0.55 : 0.92 }; } catch (e) { quietErr(e); }
     if (my !== AVK.build) return;
     avMsg('<span style="color:rgba(255,255,255,0.75);">Körper wird gebaut …</span>');
   }
@@ -1733,7 +1733,7 @@ async function avkShow(figId) {
   avkShadows(B.root); if (AVK.hair) avkShadows(AVK.hair.group); avkShadows(AVK.pen); if (B.eyes) B.eyes.castShadow = false; if (B.lashes) B.lashes.castShadow = false;
   avkPlaceRoom();
   // Shader vorab im Hintergrund übersetzen (kein Ruckeln/Absturz beim ersten Bild)
-  try { if (AV.renderer.compileAsync) { avMsg('<span style="color:rgba(255,255,255,0.75);">Grafik wird vorbereitet …</span>'); await AV.renderer.compileAsync(AV.scene, AV.camera); avMsg(''); } } catch (e) {}
+  try { if (AV.renderer.compileAsync) { avMsg('<span style="color:rgba(255,255,255,0.75);">Grafik wird vorbereitet …</span>'); await AV.renderer.compileAsync(AV.scene, AV.camera); avMsg(''); } } catch (e) { quietErr(e); }
   if (my !== AVK.build) return;
   AVK.on = true; AV.key = '__kit';
   avMsg('');
@@ -1899,7 +1899,7 @@ function avkPlace(p, dt) {
           else { const mk = me.kp || {}, th = (sd === 'L' ? mk.thighL : mk.thighR) || shp.clone().add(new T.Vector3(0, -0.45, 0)); const hc = (AVK.herKp && AVK.herKp.hips) || th; const out = th.clone().sub(hc).setY(0); if (out.lengthSq() < 1e-6) out.set(1, 0, 0); out.normalize(); AVK.ownRest[sd] = { self: th.clone().addScaledVector(out, 0.16).add(new T.Vector3(0, 0.06, 0)), until: now + 4 + Math.random() * 3 }; }
         }
       });
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     const bedY = AVK.room ? AVK.room.bed.position.y : 0, kneel = AVK.pose === 'doggy' || AVK.pose === 'mission';
     const floor = kneel ? bedY : bedY - 0.34;
     const vvH = AVK.pPrev === undefined ? 0 : Math.max(-1, Math.min(1, (p - AVK.pPrev) / Math.max(dt, 1e-3) * 0.3)); AVK.pPrev = p;
@@ -1913,13 +1913,13 @@ function avkPlace(p, dt) {
   const st = AVK.rig(dt, { strip: AVK.strip ? { t: AVK.strip.t, mode: AVK.strip.mode, dur: AVK.strip.dur } : null, p, cam: AV.camera.position.clone(), grip: show ? { point: gp, axis: gAx } : null, pen: show ? P3 : null, pose: show ? AVK.pose : 'hand', balls, hand2, bpm, arousal: aro, talking, him, lip: talking ? AV.lip : null, bedY: AVK.room ? AVK.room.bed.position.y : 0 });
   if (st && st.kp) AVK.herKp = st.kp;
   avkKneelPad(st && AVK.pose === 'tits' && show ? st.titPad : null);
-  try { avkHipPillow(st && AVK.pose === 'mission' && show && st.kp ? st.kp : null); } catch (e) {}
+  try { avkHipPillow(st && AVK.pose === 'mission' && show && st.kp ? st.kp : null); } catch (e) { quietErr(e); }
   if (AVK.refresh && st && st.kp) { AVK.refresh--; AVK.chest = st.kp.nipL.clone().add(st.kp.nipR).multiplyScalar(0.5); AVK.head = st.kp.head.clone(); }
   AVK.herSt = st;
-  try { avkCollide(); } catch (e) {}
+  try { avkCollide(); } catch (e) { quietErr(e); }
   try { avkBlendApply(dt); } catch (e) { AVK.blend = null; }
-  try { avkHairColliders(); } catch (e) {}
-  try { if (AVK.me && AVK.me.B && AVK.me.B.mesh && !!AVK.me.B.mesh.userData.toonOn !== (localStorage.getItem('companion_av3dMeToon') !== 'false' && !!AVK.vrmMode)) avkMeToon(); } catch (e) {}
+  try { avkHairColliders(); } catch (e) { quietErr(e); }
+  try { if (AVK.me && AVK.me.B && AVK.me.B.mesh && !!AVK.me.B.mesh.userData.toonOn !== (localStorage.getItem('companion_av3dMeToon') !== 'false' && !!AVK.vrmMode)) avkMeToon(); } catch (e) { quietErr(e); }
   if (AVK.jig) AVK.jig(dt);
   B.root.updateMatrixWorld(true);
   // deine Hände: flach auf ihrer echten Haut (Oberfläche aus ihrem Modell), Finger folgen der Rundung
@@ -1943,7 +1943,7 @@ function avkPlace(p, dt) {
         S.bad = worst < -0.018 ? (S.bad || 0) + dt : Math.max(0, (S.bad || 0) - dt);
         if (S.bad > 0.3) { AVK.hisBlock[sd + S.kind] = now + 15; S.until = now; S.bad = 0; }
       });
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
   if (AVK.hair) AVK.hair.step(dt, AV.camera.position);
 }
@@ -1975,11 +1975,11 @@ function avkFromText(text, fromUser) {
   {
     const hit = AVK_POSE_RX.find(([, rx]) => rx.test(tx)), since = performance.now() - (AVK.poseAt || 0);
     const wait = fromUser ? 2500 : AVK.poseMode === 'auto' ? 20000 : 45000;
-    if (hit && hit[0] !== AVK.pose && since > wait && (AVK.vrmMode || !/tits|doggy|Lie|mission|carry/.test(hit[0]))) { avkSwitch(hit[0]); try { logEvent('msg', { role: 'system', text: '3D: Stellung ' + hit[0] + (fromUser ? ' (dein Wunsch)' : ' (aus der Handlung)') }); } catch (e) {} }
+    if (hit && hit[0] !== AVK.pose && since > wait && (AVK.vrmMode || !/tits|doggy|Lie|mission|carry/.test(hit[0]))) { avkSwitch(hit[0]); try { logEvent('msg', { role: 'system', text: '3D: Stellung ' + hit[0] + (fromUser ? ' (dein Wunsch)' : ' (aus der Handlung)') }); } catch (e) { quietErr(e); } }
   }
   if (fromUser) return;
   // Kleidung nach dem Gespräch: ausziehen / anziehen (mit kleiner Bewegung)
-  try { const sx = avkStripFromText(tx); if (sx) avkStripStart(sx.mode, sx.parts); } catch (e) {}
+  try { const sx = avkStripFromText(tx); if (sx) avkStripStart(sx.mode, sx.parts); } catch (e) { quietErr(e); }
   const h = AVK_HAND_RX.find(([, rx]) => rx.test(tx));
   if (h) { AVK.hand2 = h[0]; AVK.hand2Until = performance.now() + (h[0] === 'oil' ? 32000 : /slap|whip/.test(h[0]) ? 16000 : 12000); }
 }
@@ -1997,7 +1997,7 @@ function avkSwitch(pose) {
       avkSetPose(pose);
       if (AVK.hair && AVK.hair.reset) AVK.hair.reset();
       for (let i = 0; i < 45; i++) avkPlace(0.5, 1 / 30);
-      if (AVK.B && AVK.B.isVrm) { try { AVK.B.vrm.springBoneManager.reset(); } catch (e) {} for (let i = 0; i < 15; i++) avkPlace(0.5, 1 / 30); }
+      if (AVK.B && AVK.B.isVrm) { try { AVK.B.vrm.springBoneManager.reset(); } catch (e) { quietErr(e); } for (let i = 0; i < 15; i++) avkPlace(0.5, 1 / 30); }
       AVK.camS = null;
     } catch (e) { console.warn(e); }
     if (f) setTimeout(() => { f.style.opacity = '0'; }, 60);
@@ -2148,7 +2148,7 @@ function avkPersona(figId) {
       soft = sc(['zärtlich', 'zaertlich', 'warm', 'sanft', 'leise', 'liebevoll', 'flüster', 'zurueckhaltend', 'zurückhaltend', 'schüchtern', 'fuersorglich', 'fürsorglich']);
       play = sc(['verspielt', 'frech', 'humor', 'neck', 'lustig', 'albern', 'kokett']);
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   let h = 2166136261; String(figId || 'x').split('').forEach(c => { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; });
   const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return (h % 100000) / 100000; };
   return {
@@ -2764,7 +2764,7 @@ function avkVrmRig(vrm, cal) {
       balls: sd => s.balls ? { p: s.balls.clone().add(V(0, -0.025, 0)).addScaledVector(fwd, -0.01), curl: 0.55, rub: 0.012, palm: V(0, 1, 0).addScaledVector(fwd, 0.4) } : null,
     };
     // ihre Hände auf dir: Ziel auf deine echte Haut legen, Handfläche zur Haut (statt in der Luft oder in dir)
-    ['himThigh', 'himBelly', 'himChest', 'himKnee'].forEach(k => { const f0 = TGT[k]; if (!f0) return; TGT[k] = sd => { if (st.himBlock && st.himBlock[sd] > t) return TGT.ownThigh(sd); const t0 = f0(sd); if (!t0 || typeof avkSurfQueryHim !== 'function') return t0; try { const q = avkSurfQueryHim(t0.p); if (q && q.p.distanceTo(t0.p) < 0.15 * s0) { st.himCorr = st.himCorr || {}; const c = st.himCorr[sd] || 0; t0.p = q.p.clone().addScaledVector(q.n, 0.004 * s0 - c); t0.palm = q.n.clone().negate(); t0.himN = q.n.clone(); st.himTgt = st.himTgt || {}; st.himTgt[sd] = t; } } catch (e) {} return t0; }; });
+    ['himThigh', 'himBelly', 'himChest', 'himKnee'].forEach(k => { const f0 = TGT[k]; if (!f0) return; TGT[k] = sd => { if (st.himBlock && st.himBlock[sd] > t) return TGT.ownThigh(sd); const t0 = f0(sd); if (!t0 || typeof avkSurfQueryHim !== 'function') return t0; try { const q = avkSurfQueryHim(t0.p); if (q && q.p.distanceTo(t0.p) < 0.15 * s0) { st.himCorr = st.himCorr || {}; const c = st.himCorr[sd] || 0; t0.p = q.p.clone().addScaledVector(q.n, 0.004 * s0 - c); t0.palm = q.n.clone().negate(); t0.himN = q.n.clone(); st.himTgt = st.himTgt || {}; st.himTgt[sd] = t; } } catch (e) { quietErr(e); } return t0; }; });
     const pw = k => (P.pref[k] || 1);
     const MENU = {
       hand: [['ownThigh', 2.6 * pw('ownThigh')], ['hip', 1.1 * pw('hip')], ['waist', 0.6], ['breast', 1 * pw('breast')], ['himThigh', 1.4 * pw('himThigh')], ['crotch', 0.9 * ar], ['gesture', 0]],
@@ -2793,7 +2793,7 @@ function avkVrmRig(vrm, cal) {
         // Korrektur und Hautnormale weich nachführen (sonst zittert der Arm, wenn der nächste Hautpunkt springt)
         const corr = qs.p.clone().addScaledVector(qs.n, 0.016 * s0).sub(q), kk = 1 - Math.exp(-dt * 7);
         H.sc = H.sc && H.scKind === H.kind ? H.sc.lerp(corr, kk) : corr.clone(); H.sn = H.sn && H.scKind === H.kind ? H.sn.lerp(qs.n, kk).normalize() : qs.n.clone(); H.scKind = H.kind;
-        q.add(H.sc); palmS = H.sn.clone().negate(); } } catch (e) {} }
+        q.add(H.sc); palmS = H.sn.clone().negate(); } } catch (e) { quietErr(e); } }
       if (!g.kiss && !g.noHead) keepHead(q);
       if (H.k < 1 && H.from) {
         st.transit = st.transit || {}; st.transit[sd] = t + 0.1;
@@ -2844,7 +2844,7 @@ function avkVrmRig(vrm, cal) {
       let pt;
       if (u < 0.55) pt = recoil.clone().lerp(wind, sm(u / 0.55));
       else if (u < 0.63) { const e = (u - 0.55) / 0.08; pt = wind.clone().lerp(tgt, e * e); }
-      else if (u < 0.7) { pt = tgt.clone(); if (!st.hitDone) { st.hitDone = true; st.react = { k: 'hitGive', t }; try { AVK.onHit && AVK.onHit(Wp); } catch (e) {} } }
+      else if (u < 0.7) { pt = tgt.clone(); if (!st.hitDone) { st.hitDone = true; st.react = { k: 'hitGive', t }; try { AVK.onHit && AVK.onHit(Wp); } catch (e) { quietErr(e); } } }
       else pt = tgt.clone().lerp(recoil, sm((u - 0.7) / 0.3));
       if (u < 0.5) st.hitDone = false;
       pushOut(pt, 0.13);
@@ -3103,7 +3103,7 @@ function avkVrmRig(vrm, cal) {
         else if (st.react.k === 'hitGive') X.happy = Math.max(X.happy, 0.25 * f * (0.5 + P.dom));
         if (rt > 5.2) st.react = null;
       }
-      const set = (n, x) => { try { em.setValue(n, Math.max(0, Math.min(1, x))); } catch (e) {} };
+      const set = (n, x) => { try { em.setValue(n, Math.max(0, Math.min(1, x))); } catch (e) { quietErr(e); } };
       Object.keys(X).forEach(n => { const k = /^(aa|oh|ih|ee|ou)$/.test(n) ? 20 : 5; st.ex[n] = (st.ex[n] === undefined ? X[n] : st.ex[n] + (X[n] - st.ex[n]) * Math.min(1, dt * k)); set(n, st.ex[n]); });
       const lids = 0.22 * ar + (X.happy > 0.4 ? 0.1 : 0) + 0.7 * (st.eyesShut || 0) + 0.25 * (st.squint || 0) + 0.35 * (st.archW || 0);
       set('blink', Math.max(bl, lids - X.surprised * 0.4)); set('blinkLeft', wink);
@@ -3128,7 +3128,7 @@ function avkVrmRig(vrm, cal) {
     return st;
   }
   // Antippen: nur die Brust (VRoid: J_Sec_*_Bust-Federknochen) bekommt einen Schubs nach unten
-  const busts = []; try { vrm.springBoneManager.joints.forEach(j => { if (j && j.bone && /bust/i.test(j.bone.name || '')) busts.push(j); }); } catch (e) {}
+  const busts = []; try { vrm.springBoneManager.joints.forEach(j => { if (j && j.bone && /bust/i.test(j.bone.name || '')) busts.push(j); }); } catch (e) { quietErr(e); }
   frame.poke = (amt, side) => {
     st.react = { k: 'poke', t: st.t };
     if (!busts.length) return false;
@@ -3161,7 +3161,7 @@ async function avkVrmShow(figId) {
   AVK.jig = dt => { vrm.update(dt); }; AVK.jig.poke = (a, sd) => AVK.rig.poke(a, sd);
   AVK.hair = null;
   AVK.pen = MH.mhPenis(T, avkPenisSpec()); AV.scene.add(AVK.pen);
-  let K = null; try { K = await avkKit(); } catch (e) {}
+  let K = null; try { K = await avkKit(); } catch (e) { quietErr(e); }
   if (my !== AVK.build) return;
   if (K && localStorage.getItem('companion_av3dMe') !== 'false') { try { const me = await avkMeBuild(K); if (me) AV.scene.add(me.B.root); } catch (e) { avkMeUnload(); } } else avkMeUnload();
   // Penis im Hautton seines Körpers (aus der Textur gemittelt), damit kein Farbsprung an der Wurzel ist
@@ -3180,7 +3180,7 @@ async function avkVrmShow(figId) {
   avkSetPose(AVK.poseMode === 'auto' ? (AVK.pose || 'hand') : AVK.poseMode);
   avkPlace(0.5, 1 / 60); avkCamera(0);
   for (let i = 0; i < 30; i++) avkPlace(0.5, 1 / 30);
-  try { vrm.springBoneManager && vrm.springBoneManager.reset(); } catch (e) {}
+  try { vrm.springBoneManager && vrm.springBoneManager.reset(); } catch (e) { quietErr(e); }
   avkLights(true);
   AV.renderer.toneMapping = T.NoToneMapping;   // Anime-Materialien (MToon) sind für ungefilterte Farben gemacht
   if (AVK.room) { AVK.room.key.intensity = 1.25; if (AVK.room.hemi) AVK.room.hemi.intensity = 0.45; } if (AVK.camFill) AVK.camFill.intensity = 0.35;
@@ -3188,7 +3188,7 @@ async function avkVrmShow(figId) {
   avkSimplify(AVK.pen); avkSimplify(AVK.room && AVK.room.R); avkShadows(AVK.pen);
   vrm.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   avkPlaceRoom();
-  try { if (AV.renderer.compileAsync) await AV.renderer.compileAsync(AV.scene, AV.camera); } catch (e) {}
+  try { if (AV.renderer.compileAsync) await AV.renderer.compileAsync(AV.scene, AV.camera); } catch (e) { quietErr(e); }
   if (my !== AVK.build) return;
   AVK.on = true; avMsg('');
 }
@@ -3214,10 +3214,10 @@ async function avkVrmShow(figId) {
     avkPlace(p, dt);
     try { avk2Frame(dt, t); } catch (e) { if (!AVK2.err) { AVK2.err = 1; avkLog('Zweite Figur: ' + e.message); } }
     if (AVK.room) AVK.room.flames.forEach(([fl, pl], i) => { const f = 0.85 + 0.15 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i) + 0.05 * Math.random(); if (pl) pl.intensity = 0.5 * f * (AVK.moodFlame === undefined ? 1 : AVK.moodFlame); fl.scale.set(1, 2 * f, 1); });
-    try { avkBedDip(dt); } catch (e) {}
+    try { avkBedDip(dt); } catch (e) { quietErr(e); }
     avRender();
     avkBlendRestore();
-    try { avkPerf(dt); } catch (e) {}
+    try { avkPerf(dt); } catch (e) { quietErr(e); }
   };
   const oClose = avClose;
   avClose = function () { const r = oClose.apply(this, arguments); return r; };
@@ -3245,7 +3245,7 @@ async function avkVrmShow(figId) {
       vb.querySelector('#avkVrmRoom').onchange = e => { safeSet('companion_vrmRoom', e.target.checked ? 'true' : 'false'); reshow(); };
       const nu = vb.querySelector('#avkVrmNude'); if (!lic) nu.onchange = e => { avkSetNude(AV.key, e.target.checked); if (AV.vrm) avkVrmClothes(AV.vrm, e.target.checked && !!AVK.vrmMode); };
       vb.querySelector('#avkMeOn2').onchange = e => { safeSet('companion_av3dMe', e.target.checked ? 'true' : 'false'); reshow(); };
-      vb.querySelector('#avkMeToon').onchange = e => { safeSet('companion_av3dMeToon', e.target.checked ? 'true' : 'false'); try { avkMeToon(); } catch (er) {} }; vb.querySelector('#avkHandsLive').onchange = e => { safeSet('companion_av3dHands', e.target.checked ? 'live' : 'calm'); AVK.hisH = null; }; vb.querySelector('#avkSecond').onchange = e => { safeSet('companion_av3dSecond', e.target.checked ? 'true' : 'false'); if (!e.target.checked) avk2Unload(); };
+      vb.querySelector('#avkMeToon').onchange = e => { safeSet('companion_av3dMeToon', e.target.checked ? 'true' : 'false'); try { avkMeToon(); } catch (er) { quietErr(er); } }; vb.querySelector('#avkHandsLive').onchange = e => { safeSet('companion_av3dHands', e.target.checked ? 'live' : 'calm'); AVK.hisH = null; }; vb.querySelector('#avkSecond').onchange = e => { safeSet('companion_av3dSecond', e.target.checked ? 'true' : 'false'); if (!e.target.checked) avk2Unload(); };
       vb.querySelector('#avkVrmSave').onclick = () => { if (!rec || !rec.blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(rec.blob); a.download = (rec.name || 'figur').replace(/[^\w\-äöüÄÖÜß ]+/g, '_') + '.vrm'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
       return;
     }
@@ -3294,7 +3294,7 @@ async function avkVrmShow(figId) {
 
 {
   // Was gesprochen wird, steuert Stellung und zweite Hand (gesprochene Zeilen: in prepareSpeech)
-  if (typeof addMsg === 'function') { const oa = addMsg; addMsg = function (role, text) { try { if (role !== 'system') avkFromText(text, role === 'user'); } catch (e) {} return oa.apply(this, arguments); }; }
+  if (typeof addMsg === 'function') { const oa = addMsg; addMsg = function (role, text) { try { if (role !== 'system') avkFromText(text, role === 'user'); } catch (e) { quietErr(e); } return oa.apply(this, arguments); }; }
   // Knopf: Stellung (Auto / Hand / Mund / Reiten)
   const v = avView();
   const b = document.createElement('button'); b.type = 'button'; b.id = 'av3dPose'; b.className = 'btn-secondary';
@@ -3319,7 +3319,7 @@ async function avkVrmShow(figId) {
 { const st = document.createElement('style'); st.textContent = '#av3dSheet, #avkLmSheet { z-index: 2500 !important; }'; document.head.appendChild(st); }
 
 function avkHardReset() {
-  try { AV.renderer && AV.renderer.dispose(); } catch (e) {}
+  try { AV.renderer && AV.renderer.dispose(); } catch (e) { quietErr(e); }
   const old = document.getElementById('av3dCanvas');
   if (old) { const c = old.cloneNode(false); c.__avkOwnDrag = true; old.parentNode.replaceChild(c, old); avkWatchCanvas(c); }
   cancelAnimationFrame(AV.raf); AV.raf = 0;
@@ -3358,7 +3358,7 @@ function avkWatchCanvas(c) {
     const r = await oInit.apply(this, arguments);
     avkWatchCanvas(document.getElementById('av3dCanvas'));
     if (first && AV.renderer) {
-      try { const gl = AV.renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); avkLog(`gestartet - GPU ${gpu}, Stufe ${avkQ()}, Pixel ${window.devicePixelRatio}`); } catch (e) {}
+      try { const gl = AV.renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); avkLog(`gestartet - GPU ${gpu}, Stufe ${avkQ()}, Pixel ${window.devicePixelRatio}`); } catch (e) { quietErr(e); }
       AV.renderer.debug.onShaderError = (gl, prog, vs, fs) => { avkLog('Shader-Fehler: ' + String(gl.getProgramInfoLog(prog) || gl.getShaderInfoLog(fs) || '').slice(0, 200)); };
     }
     return r;
@@ -3385,7 +3385,7 @@ function avkGyroHandler(e) {
 async function avkGyro(on) {
   const G = AVK.gyro;
   if (on) {
-    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (e) {}
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (e) { quietErr(e); }
     G.base = null; G.yaw = G.pitch = 0; G.on = true; window.addEventListener('deviceorientation', avkGyroHandler); return true;
   }
   G.on = false; G.yaw = G.pitch = 0; window.removeEventListener('deviceorientation', avkGyroHandler); return false;
@@ -3395,7 +3395,7 @@ async function avkPanoLocation() {
   const recent = (typeof history !== 'undefined' ? history.slice(-8) : []).map(m => String(m.content || '').replace(/<<[^>]*>>/g, '').trim()).filter(Boolean).join('\n').slice(-2000);
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = 'Du beschreibst Orte für ein 360-Grad-Panoramabild. Antworte NUR mit einem englischen Satz (max. 40 Wörter): wo die Szene gerade spielt, Raum oder Landschaft, Tageszeit, Licht, Stimmung, auffällige Einrichtung. KEINE Personen, keine Körper, nichts Sexuelles. Wenn unklar: ein gemütliches, warm beleuchtetes Schlafzimmer am Abend.';
-  try { const out = await callProvider(provider, sys, [{ role: 'user', content: `Szene: ${scene || '-'}\nVerlauf:\n${recent || '-'}` }], 0.5, 200, { task: 'draft' }); const t = cleanModelText(out || '').replace(/["„“”]/g, '').trim(); if (t && !looksLikeRefusal(t)) return t.slice(0, 300); } catch (e) {}
+  try { const out = await callProvider(provider, sys, [{ role: 'user', content: `Szene: ${scene || '-'}\nVerlauf:\n${recent || '-'}` }], 0.5, 200, { task: 'draft' }); const t = cleanModelText(out || '').replace(/["„“”]/g, '').trim(); if (t && !looksLikeRefusal(t)) return t.slice(0, 300); } catch (e) { quietErr(e); }
   return 'a cozy bedroom in the evening, warm candle light, soft fabrics, wooden furniture, large window with city lights';
 }
 // Naht schließen: linker und rechter Rand laufen auf denselben Mittelwert zu
@@ -3423,7 +3423,7 @@ async function avkPanoMake(onMsg) {
   const gen = async (w, h) => fetchWithRetry('https://api.venice.ai/api/v1/image/generate', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt, negative_prompt: 'people, person, man, woman, body, nude, text, watermark, frame, border, split screen, collage, fisheye circle, vignette', width: w, height: h, format: 'webp', safe_mode: false, hide_watermark: true }) });
   let res = await gen(1280, 640);
   if (!res.ok) res = await gen(1024, 512);
-  if (!res.ok) { let d = ''; try { d = JSON.stringify(await res.json()).slice(0, 160); } catch (e) {} throw new Error('Bildfehler ' + res.status + (d ? ': ' + d : '')); }
+  if (!res.ok) { let d = ''; try { d = JSON.stringify(await res.json()).slice(0, 160); } catch (e) { quietErr(e); } throw new Error('Bildfehler ' + res.status + (d ? ': ' + d : '')); }
   const body = await res.json();
   let b64 = (Array.isArray(body.images) && body.images[0]) || (body.data && body.data[0] && body.data[0].b64_json) || '';
   if (!b64) throw new Error('Die Antwort enthielt kein Bild.');
@@ -3433,7 +3433,7 @@ async function avkPanoMake(onMsg) {
     onMsg && onMsg('Rundumbild wird geschärft …');
     const up = await fetch('https://api.venice.ai/api/v1/image/upscale', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ image: b64, scale: 2 }) });
     if (up.ok) { const ct = up.headers.get('content-type') || ''; if (/image/.test(ct)) blob = await up.blob(); else { const j = await up.json().catch(() => null); const u = j && ((j.images && j.images[0]) || j.image); if (u) blob = await (await fetch('data:image/png;base64,' + u)).blob(); } }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   const bmp = await createImageBitmap(blob);
   const seam = avkPanoSeam(bmp);
   const out = await new Promise(r => seam.toBlob(r, 'image/jpeg', 0.9));
@@ -3473,7 +3473,7 @@ function avkPanoRoom(on) {
 }
 async function avkPanoAuto() {
   if (localStorage.getItem('companion_av3dEnv') !== 'pano' || !AVK.on) return;
-  try { const r = await avGet('__pano'); if (r && r.blob) { avkPanoApply(r.blob); return; } } catch (e) {}
+  try { const r = await avGet('__pano'); if (r && r.blob) { avkPanoApply(r.blob); return; } } catch (e) { quietErr(e); }
   try { const b = await avkPanoMake(t => avHint(t)); if (AVK.on) avkPanoApply(b); } catch (e) { avHint('Rundumbild ging nicht: ' + e.message); avkLog('Rundumbild-Fehler: ' + e.message); }
 }
 {
@@ -3629,9 +3629,9 @@ function avLipAttach(el) {
     if (!src) { src = ctx.createMediaElementSource(el); src.connect(ctx.destination); el.__avSrc = src; }
     const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.35; src.connect(an);
     AV.lipAn = an; AV.lipBuf = new Float32Array(an.fftSize); AV.lipF = new Uint8Array(an.frequencyBinCount); AV.lipRate = ctx.sampleRate;
-    const off = () => { try { src.disconnect(an); } catch (e) {} if (AV.lipAn === an) AV.lipAn = null; };
+    const off = () => { try { src.disconnect(an); } catch (e) { quietErr(e); } if (AV.lipAn === an) AV.lipAn = null; };
     el.addEventListener('ended', off); el.addEventListener('error', off);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function avLipFrame(dt) {
   const L = AV.lip || (AV.lip = { level: 0, shape: { aa: 0.6, oh: 0.2, ih: 0.1, ee: 0.1, ou: 0.1 } });
@@ -3672,9 +3672,9 @@ function avHitSound(whip) {
     const f = ctx.createBiquadFilter(); f.type = whip ? 'highpass' : 'bandpass'; f.frequency.value = whip ? 2600 : 1500; f.Q.value = whip ? 0.7 : 0.9;
     const g = ctx.createGain(); g.gain.value = whip ? 0.9 : 0.75;
     src.connect(f); f.connect(g); g.connect(ctx.destination); src.start();
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
-AVK.onHit = whip => { AVK.shake = whip ? 0.22 : 0.16; avHitSound(whip); if (navigator.vibrate) try { navigator.vibrate(whip ? 40 : 25); } catch (e) {} };
+AVK.onHit = whip => { AVK.shake = whip ? 0.22 : 0.16; avHitSound(whip); if (navigator.vibrate) try { navigator.vibrate(whip ? 40 : 25); } catch (e) { quietErr(e); } };
 function avkWhipStep(dt) {
   const T = AV.T, vrm = AV.vrm, sd = AVK.whipSide;
   if (!AVK.whip && sd && vrm) {
@@ -3713,7 +3713,7 @@ function avkWhipStep(dt) {
   const oPlace = avkPlace;
   avkPlace = function (p, dt) {
     const r = oPlace.apply(this, arguments);
-    try { if (AVK.B && AVK.B.isVrm) avkWhipStep(dt || 1 / 60); } catch (e) {}
+    try { if (AVK.B && AVK.B.isVrm) avkWhipStep(dt || 1 / 60); } catch (e) { quietErr(e); }
 
     return r;
   };
@@ -3773,11 +3773,11 @@ async function avXrStart() {
   r.xr.enabled = true; r.xr.setReferenceSpaceType('local');
   const rig = new T.Group(), cam = new T.PerspectiveCamera(70, 1, 0.085, 40); rig.add(cam); AV.scene.add(rig);
   AVK.vr = { mode: 'xr', rig, cam, sess, pose: null };
-  AV.camMode = 0; AVK.lookYaw = AVK.lookPitch = 0; try { avkGyro(false); } catch (e) {} try { htStop(); } catch (e) {}
+  AV.camMode = 0; AVK.lookYaw = AVK.lookPitch = 0; try { avkGyro(false); } catch (e) { quietErr(e); } try { htStop(); } catch (e) { quietErr(e); }
   await r.xr.setSession(sess);
   cancelAnimationFrame(AV.raf); AV.raf = 0;
   r.setAnimationLoop(() => { try { avFrame(); } catch (e) { console.warn(e); } });
-  sess.addEventListener('end', () => { r.setAnimationLoop(null); r.xr.enabled = false; AV.scene.remove(rig); AVK.vr = { mode: null }; if (AV.open) avLoop(); try { avFitRenderer(); } catch (e) {} });
+  sess.addEventListener('end', () => { r.setAnimationLoop(null); r.xr.enabled = false; AV.scene.remove(rig); AVK.vr = { mode: null }; if (AV.open) avLoop(); try { avFitRenderer(); } catch (e) { quietErr(e); } });
   avkLog('VR-Sitzung gestartet');
 }
 function avCbOri(e) { if (e.alpha == null) return; AVK.vr.ori = [e.alpha, e.beta, e.gamma]; }
@@ -3785,13 +3785,13 @@ async function avCardboardStart() {
   const T = AV.T;
   const { StereoEffect } = await import('three/addons/effects/StereoEffect.js');
   const eff = new StereoEffect(AV.renderer); eff.setEyeSeparation(0.064);
-  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) { quietErr(e); }
   const v = avView();
   AVK.vr = { mode: 'cardboard', effect: eff, ori: null, align: null };
-  AV.camMode = 0; AVK.lookYaw = AVK.lookPitch = 0; try { avkGyro(false); } catch (e) {}
+  AV.camMode = 0; AVK.lookYaw = AVK.lookPitch = 0; try { avkGyro(false); } catch (e) { quietErr(e); }
   v.classList.add('avCb');
-  try { await (v.requestFullscreen ? v.requestFullscreen() : v.webkitRequestFullscreen && v.webkitRequestFullscreen()); } catch (e) {}
-  try { await screen.orientation.lock('landscape'); } catch (e) {}
+  try { await (v.requestFullscreen ? v.requestFullscreen() : v.webkitRequestFullscreen && v.webkitRequestFullscreen()); } catch (e) { quietErr(e); }
+  try { await screen.orientation.lock('landscape'); } catch (e) { quietErr(e); }
   window.addEventListener('deviceorientation', avCbOri);
   const fit = () => { const w = window.innerWidth, h = window.innerHeight; eff.setSize(w, h); AV.camera.aspect = w / h; AV.camera.updateProjectionMatrix(); AVK.vr.align = null; };
   AVK.vr.fit = fit; window.addEventListener('resize', fit); setTimeout(fit, 300); fit();
@@ -3806,11 +3806,11 @@ function avCardboardStop() {
   const v = avView(); v.classList.remove('avCb');
   window.removeEventListener('deviceorientation', avCbOri); window.removeEventListener('resize', V.fit);
   v.removeEventListener('pointerdown', V.tap); document.removeEventListener('fullscreenchange', V.fsx);
-  try { screen.orientation.unlock(); } catch (e) {}
-  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  try { screen.orientation.unlock(); } catch (e) { quietErr(e); }
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { quietErr(e); }
   AVK.vr = { mode: null };
   const c = document.getElementById('av3dCanvas'); if (c) { c.style.width = '100%'; c.style.height = '100%'; }
-  setTimeout(() => { try { avFitRenderer(); } catch (e) {} }, 200);
+  setTimeout(() => { try { avFitRenderer(); } catch (e) { quietErr(e); } }, 200);
 }
 {
   const st = document.createElement('style');
@@ -3843,7 +3843,7 @@ function avCardboardStop() {
       V.rig.position.copy(cam.position);
       if (V.pose !== AVK.pose) { const d = cam.getWorldDirection(new T.Vector3()); V.rig.rotation.set(0, Math.atan2(-d.x, -d.z), 0); V.pose = AVK.pose; }
       // sie schaut dorthin, wo dein Kopf wirklich ist
-      try { const xc = AV.renderer.xr.getCamera(); if (xc) cam.position.copy(xc.getWorldPosition(new T.Vector3())); } catch (e) {}
+      try { const xc = AV.renderer.xr.getCamera(); if (xc) cam.position.copy(xc.getWorldPosition(new T.Vector3())); } catch (e) { quietErr(e); }
     }
     return r;
   };
@@ -3857,8 +3857,8 @@ function avCardboardStop() {
     // auf Handys daher direkt Handy-VR; echte Brillen (Quest, Pico …) nutzen WebXR, ohne Bild nach 3 s geht es auf Handy-VR
     const headset = /OculusBrowser|Quest|Pico|Wolvic|VR\b/i.test(navigator.userAgent || ''), phone = !headset && matchMedia('(pointer: coarse)').matches;
     if (!phone && await avXrSupported()) {
-      try { await avXrStart(); let frames = 0; const S = AVK.vr.sess; const cnt = () => { frames++; if (frames < 5 && AVK.vr.sess === S) S.requestAnimationFrame(cnt); }; try { S.requestAnimationFrame(cnt); } catch (e) {}
-        setTimeout(async () => { if (AVK.vr.sess === S && frames < 3) { avkLog('VR: keine Bilder von der Brille - wechsle auf Handy-VR'); try { await S.end(); } catch (e) {} try { await avCardboardStart(); } catch (e) {} } }, 3000);
+      try { await avXrStart(); let frames = 0; const S = AVK.vr.sess; const cnt = () => { frames++; if (frames < 5 && AVK.vr.sess === S) S.requestAnimationFrame(cnt); }; try { S.requestAnimationFrame(cnt); } catch (e) { quietErr(e); }
+        setTimeout(async () => { if (AVK.vr.sess === S && frames < 3) { avkLog('VR: keine Bilder von der Brille - wechsle auf Handy-VR'); try { await S.end(); } catch (e) { quietErr(e); } try { await avCardboardStart(); } catch (e) { quietErr(e); } } }, 3000);
       } catch (e) { avHint('VR-Brille ging nicht - starte Handy-VR'); avkLog('VR-Fehler: ' + e.message); try { await avCardboardStart(); } catch (e2) { avkLog('Cardboard-Fehler: ' + e2.message); } }
       return;
     }
@@ -3867,7 +3867,7 @@ function avCardboardStop() {
   };
   avkSideCol().appendChild(b);
   const oClose = avClose;
-  avClose = function () { try { if (AVK.vr.mode === 'cardboard') avCardboardStop(); if (AVK.vr.mode === 'xr' && AVK.vr.sess) AVK.vr.sess.end(); } catch (e) {} return oClose.apply(this, arguments); };
+  avClose = function () { try { if (AVK.vr.mode === 'cardboard') avCardboardStop(); if (AVK.vr.mode === 'xr' && AVK.vr.sess) AVK.vr.sess.end(); } catch (e) { quietErr(e); } return oClose.apply(this, arguments); };
 }
 
 
@@ -3930,7 +3930,7 @@ function avkHisHands(hk, dt) {
       const butt = hk.hipR.clone().addScaledVector(fwd, -0.08 * s).add(V(0, 0.05 * s, 0));
       const wind = butt.clone().add(V(0, 0.32 * s, 0)).addScaledVector(fwd, -0.18 * s).addScaledVector(lw, -0.12 * s);
       const sm = x => x * x * (3 - 2 * x);
-      let pt; if (u < 0.55) pt = butt.clone().add(V(0, 0.06, 0)).lerp(wind, sm(u / 0.55)); else if (u < 0.63) { const e = (u - 0.55) / 0.08; pt = wind.clone().lerp(butt, e * e); } else if (u < 0.7) { pt = butt.clone(); if (!S.hitDone) { S.hitDone = true; try { AVK.onHit && AVK.onHit(false); AVK.react && AVK.react('hit'); AVK.jig && AVK.jig.poke && AVK.jig.poke(0.6, 0); } catch (e) {} } } else pt = butt.clone().lerp(butt.clone().add(V(0, 0.06, 0)), sm((u - 0.7) / 0.3));
+      let pt; if (u < 0.55) pt = butt.clone().add(V(0, 0.06, 0)).lerp(wind, sm(u / 0.55)); else if (u < 0.63) { const e = (u - 0.55) / 0.08; pt = wind.clone().lerp(butt, e * e); } else if (u < 0.7) { pt = butt.clone(); if (!S.hitDone) { S.hitDone = true; try { AVK.onHit && AVK.onHit(false); AVK.react && AVK.react('hit'); AVK.jig && AVK.jig.poke && AVK.jig.poke(0.6, 0); } catch (e) { quietErr(e); } } } else pt = butt.clone().lerp(butt.clone().add(V(0, 0.06, 0)), sm((u - 0.7) / 0.3));
       if (u < 0.5) S.hitDone = false;
       out.R = pt; out.L = hk.hipL.clone().add(V(0, 0.06 * s, 0)); S.R = null; S.L = null;
       return out;
@@ -3975,7 +3975,7 @@ function avkHisHands(hk, dt) {
     { const am = calm ? 0.25 : 1; f.addScaledVector(lw, Math.sin(ph) * 0.02 * s * am).add(V(0, Math.sin(ph * 0.7) * 0.01 * s * am, 0)); }   // leicht streicheln (ruhig: kaum)
     if (H.k < 1 && H.from) { H.k = Math.min(1, H.k + dt / 0.9); const e = H.k * H.k * H.k * (H.k * (H.k * 6 - 15) + 10); const a = Math.sin(Math.PI * e); f.copy(H.from.clone().lerp(f, e).add(V(0, a * 0.06, 0)));
       // unterwegs nicht durch sie hindurch: Weg aus ihrem Körper herausdrücken (Abstand wächst zur Mitte des Wegs)
-      try { const q = avkSurfQuery(f); if (q && q.p.distanceTo(f) < 0.25) { const d = f.clone().sub(q.p).dot(q.n), want = 0.012 + 0.05 * a; if (d < want) f.addScaledVector(q.n, want - d); } } catch (e) {}
+      try { const q = avkSurfQuery(f); if (q && q.p.distanceTo(f) < 0.25) { const d = f.clone().sub(q.p).dot(q.n), want = 0.012 + 0.05 * a; if (d < want) f.addScaledVector(q.n, want - d); } } catch (e) { quietErr(e); }
       // Kopf: unter den Haaren fehlt oft die Kopfhaut - Weg auch aus der Kugel um Kopf und Haare heraushalten
       if (hk.head) { const c = hk.head.clone().add(V(0, 0.07 * s, 0)).addScaledVector(fwd, -0.015 * s), rr = (0.112 + 0.03 + 0.04 * a) * s, dv = f.clone().sub(c), dl = dv.length(); if (dl < rr) { if (dl < 1e-4) dv.set(0, 1, 0); f.copy(c).addScaledVector(dv.normalize(), rr); } } }
     H.last = f.clone(); out[sd] = f;
@@ -4089,10 +4089,10 @@ function avkOilStep(dt) {
     return oUn.apply(this, arguments);
   };
   // Reaktionen: wenn du schreibst/sprichst, wenn du kommst
-  AVK.react = k => { try { if (AVK.on && AVK.rig && AVK.rig.react) AVK.rig.react(k); } catch (e) {} };
+  AVK.react = k => { try { if (AVK.on && AVK.rig && AVK.rig.react) AVK.rig.react(k); } catch (e) { quietErr(e); } };
   if (typeof addUserMsg === 'function') { const oU = addUserMsg; addUserMsg = function () { AVK.react('user'); return oU.apply(this, arguments); }; }
-  try { const cb = document.getElementById('comeBtn'); if (cb) cb.addEventListener('click', () => AVK.react('come')); } catch (e) {}
-  try { ['edgeBtn', 'padEdge', 'arEdge', 'g3Edge'].forEach(id => { const b = document.getElementById(id); if (b) b.addEventListener('click', () => AVK.react('edge')); }); } catch (e) {}
+  try { const cb = document.getElementById('comeBtn'); if (cb) cb.addEventListener('click', () => AVK.react('come')); } catch (e) { quietErr(e); }
+  try { ['edgeBtn', 'padEdge', 'arEdge', 'g3Edge'].forEach(id => { const b = document.getElementById(id); if (b) b.addEventListener('click', () => AVK.react('edge')); }); } catch (e) { quietErr(e); }
   // auch per Sprache/Text: „kurz davor", „gleich komm ich" bzw. „ich komme", „gekommen"
-  if (typeof addUserMsg === 'function') { const oU2 = addUserMsg; addUserMsg = function (txt) { try { const s = String(txt || '').toLowerCase(); if (/kurz davor|gleich komm/.test(s)) setTimeout(() => AVK.react('edge'), 50); else if (/\b(ich komme|ich komm|gekommen|ich spritz)/.test(s)) setTimeout(() => AVK.react('come'), 50); } catch (e) {} return oU2.apply(this, arguments); }; }
+  if (typeof addUserMsg === 'function') { const oU2 = addUserMsg; addUserMsg = function (txt) { try { const s = String(txt || '').toLowerCase(); if (/kurz davor|gleich komm/.test(s)) setTimeout(() => AVK.react('edge'), 50); else if (/\b(ich komme|ich komm|gekommen|ich spritz)/.test(s)) setTimeout(() => AVK.react('come'), 50); } catch (e) { quietErr(e); } return oU2.apply(this, arguments); }; }
 }

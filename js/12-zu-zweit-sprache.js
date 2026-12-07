@@ -55,7 +55,7 @@ function coupleAfterReply() {
   couple.cdT = setInterval(cpBar, 1000);
   couple.timer = setTimeout(() => { clearInterval(couple.cdT); couple.cd = 0; cpBar(); if (couple.active && !couple.paused && inSession()) askActive('(Die Zeit für diesen Schritt ist um - nächster Schritt.)', { silent: true, speak: true }); }, ms);
 }
-function cpSay(t) { clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0; addUserMsg(t); askActive(t).catch(() => {}); cpBar(); }
+function cpSay(t) { clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0; addUserMsg(t); askActive(t).catch(quietErr); cpBar(); }
 function cpBar() {
   let el = document.getElementById('cpBar');
   if (!(couple.active || talk.active) || !inSession()) { if (el) el.remove(); return; }
@@ -73,23 +73,23 @@ function cpBar() {
   on('cp-more', () => { couple.pace = Math.max(0.7, couple.pace / 1.15); cpSay('Mehr davon - gern etwas mutiger.'); });
   on('cp-again', () => cpSay('Den letzten Schritt bitte nochmal.'));
   on('cp-end', () => cpEnd());
-  on('tk-tip', () => { addUserMsg('(Tipp bitte)'); askActive('(COACH: Gib mir jetzt einen konkreten Tipp und einen Beispielsatz, wie ich weitermachen kann. Die Partnerin wartet so lange.)').catch(() => {}); });
-  on('tk-again', () => { history = []; try { els.transcript.innerHTML = ''; } catch (e) {} askActive('(Neuer Anlauf: Die Situation beginnt noch einmal von vorn, die Partnerin weiß von nichts.)', { silent: true, speak: true }).catch(() => {}); });
-  on('tk-eval', () => { addUserMsg('(Auswertung)'); askActive('(COACH: Werte das ganze Gespräch aus - was gut war, was du anders machen würdest, drei Sätze, die ich mir merken kann. Kurz und ermutigend.)').catch(() => {}); });
+  on('tk-tip', () => { addUserMsg('(Tipp bitte)'); askActive('(COACH: Gib mir jetzt einen konkreten Tipp und einen Beispielsatz, wie ich weitermachen kann. Die Partnerin wartet so lange.)').catch(quietErr); });
+  on('tk-again', () => { history = []; try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); } askActive('(Neuer Anlauf: Die Situation beginnt noch einmal von vorn, die Partnerin weiß von nichts.)', { silent: true, speak: true }).catch(quietErr); });
+  on('tk-eval', () => { addUserMsg('(Auswertung)'); askActive('(COACH: Werte das ganze Gespräch aus - was gut war, was du anders machen würdest, drei Sätze, die ich mir merken kann. Kurz und ermutigend.)').catch(quietErr); });
   on('tk-end', () => { talk.active = false; cpBar(); leaveSession(); });
 }
-setInterval(() => { try { if (!inSession() && (couple.active || talk.active)) { couple.active = false; talk.active = false; clearTimeout(couple.timer); cpBar(); } if (!couple.active && !talk.active) privSceneRestore(); } catch (e) {} }, 2000);
+setInterval(() => { try { if (!inSession() && (couple.active || talk.active)) { couple.active = false; talk.active = false; clearTimeout(couple.timer); cpBar(); } if (!couple.active && !talk.active) privSceneRestore(); } catch (e) { quietErr(e); } }, 2000);
 // 3.84: „Zu zweit" und „Wünsche ansprechen" überschrieben Szene und Besetzung - danach stand im nächsten Spiel noch
 // „Til und Sylvara … ansprechen". Beim Ende wird beides wiederhergestellt.
 let privScene = null;
 function privSceneSave() { if (privScene) return; privScene = { scene: localStorage.getItem('companion_sceneDesc'), characters: (typeof characters !== 'undefined' ? characters : []).slice() }; }
 function privSceneRestore() { if (!privScene) return; const b = privScene; privScene = null;
   if (b.scene === null) localStorage.removeItem('companion_sceneDesc'); else safeSet('companion_sceneDesc', b.scene);
-  try { if (b.characters && b.characters.length) { characters = b.characters; saveCharacters(); } } catch (e) {}
-  try { if (els.liveScene) els.liveScene.value = localStorage.getItem('companion_sceneDesc') || ''; } catch (e) {} }
+  try { if (b.characters && b.characters.length) { characters = b.characters; saveCharacters(); } } catch (e) { quietErr(e); }
+  try { if (els.liveScene) els.liveScene.value = localStorage.getItem('companion_sceneDesc') || ''; } catch (e) { quietErr(e); } }
 function cpEnd() {
   clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0;
-  askActive('(Wir hören jetzt auf. Sag zum Abschluss etwas Liebevolles, lade zum Kuscheln und kurz zum Austausch ein, was beiden gefallen hat - ohne <<warte>>.)', { silent: true, speak: true }).catch(() => {});
+  askActive('(Wir hören jetzt auf. Sag zum Abschluss etwas Liebevolles, lade zum Kuscheln und kurz zum Austausch ein, was beiden gefallen hat - ohne <<warte>>.)', { silent: true, speak: true }).catch(quietErr);
   couple.active = false; setTimeout(cpBar, 300);
 }
 // Befehle in Tils/euren eigenen Worten
@@ -111,7 +111,7 @@ function cpSheet(title) {
 function cpFigOptions(sel, filter) { return surprisePool().filter(x => !filter || filter(x.v)).map(x => `<option value="${x.f.id}"${x.f.id === sel ? ' selected' : ''}>${esc(x.v.name)}</option>`).join(''); }
 // ---- 👫 Zu zweit ----
 function openCouple() {
-  let saved = {}; try { saved = JSON.parse(localStorage.getItem('companion_coupleCfg') || '{}'); } catch (e) {}
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('companion_coupleCfg') || '{}'); } catch (e) { quietErr(e); }
   const c = Object.assign({ na: '', nb: '', ga: 'er', gb: 'sie', mood: 'zart', min: 45, a: {}, b: {}, lead: '' }, saved);
   const v = cpSheet('👫 Zu zweit'), body = v.querySelector('.cp-body');
   const g = (n, val) => `<select class="cp-${n}" style="width:auto;">${[['sie', 'sie'], ['er', 'er'], ['neutral', 'neutral']].map(([k, l]) => `<option value="${k}"${val === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -140,14 +140,14 @@ function startCouple(cfg) {
   const lead = cpLeaderChar(cfg.lead); if (!lead) { showToast('Lege zuerst einen Erzähler oder eine Figur an', true); return; }
   privSceneSave();
   Object.assign(couple, { active: true, cfg, wait: 30, paused: false, pace: 1, startAt: Date.now(), cd: 0 }); talk.active = false;
-  try { hsp.active = false; host.stage = ''; } catch (e) {}
+  try { hsp.active = false; host.stage = ''; } catch (e) { quietErr(e); }
   safeSet('companion_guided', '0'); safeSet('companion_conductor', '0');
   switchMode('live'); history = []; characters = [lead]; saveCharacters();
   safeSet('companion_sceneDesc', `Zu zweit: ${cfg.na} und ${cfg.nb} sind zusammen zu Hause, ${lead.name} leitet sie mit der Stimme durch den Abend.`);
-  try { renderLivePanel(); } catch (e) {} try { noteRecent('couple'); } catch (e) {}
+  try { renderLivePanel(); } catch (e) { quietErr(e); } try { noteRecent('couple'); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: '👫 Zu zweit gestartet (Inhalte privat, nicht im Protokoll)' });
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
-  setTimeout(() => { cpBar(); if (couple.active && history.length === 0) askActive('(Begrüße die beiden mit Namen, erkläre in zwei Sätzen, wie es läuft - „weiter", „Pause", „langsamer", „mehr" - und beginne mit dem ersten Schritt.)', { silent: true, speak: true }).catch(() => {}); }, 2500);
+  setTimeout(() => { cpBar(); if (couple.active && history.length === 0) askActive('(Begrüße die beiden mit Namen, erkläre in zwei Sätzen, wie es läuft - „weiter", „Pause", „langsamer", „mehr" - und beginne mit dem ersten Schritt.)', { silent: true, speak: true }).catch(quietErr); }, 2500);
 }
 // ---- 🗣 Wünsche ansprechen (Training) ----
 const TK_TOPICS = ['Analverkehr ausprobieren', 'Fesseln / Festbinden', 'Spielzeug ins Bett mitnehmen', 'Eine Augenbinde', 'Rollenspiel', 'Mehr Dirty Talk', 'Einer führt, der andere folgt', 'Öfter Sex / mehr Initiative', 'Etwas Neues an einem anderen Ort'];
@@ -179,15 +179,15 @@ function startTalk(cfg) {
   const coach = nf && nf.id !== f.id ? Object.assign(characterFromVersion(nf), { isNarrator: false }) : null;
   privSceneSave();
   Object.assign(talk, { active: true, cfg, coachName: coach ? coach.name : '' }); couple.active = false;
-  try { hsp.active = false; host.stage = ''; } catch (e) {}
+  try { hsp.active = false; host.stage = ''; } catch (e) { quietErr(e); }
   safeSet('companion_guided', '0'); safeSet('companion_conductor', '0');
   const meFig = archiveMeFigure(); switchMode('live'); history = [];
   characters = [meFig ? characterFromVersion(meFig) : null, partner, coach].filter(Boolean); saveCharacters();
   safeSet('companion_sceneDesc', `Til und ${partner.name} sind seit einer Weile ein Paar. Situation: ${cfg.place}. Til möchte ein Thema ansprechen: ${cfg.topic}.`);
-  try { renderLivePanel(); } catch (e) {} try { noteRecent('talk'); } catch (e) {}
+  try { renderLivePanel(); } catch (e) { quietErr(e); } try { noteRecent('talk'); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: `🗣 Ansprechen üben: ${cfg.topic} (${cfg.react}) - Inhalte privat` });
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
-  setTimeout(() => { cpBar(); if (talk.active && history.length === 0) askActive('(Beginnt die Situation: die Partnerin ist einfach da, ahnt nichts, ein, zwei alltägliche Sätze. Der Coach sagt vorher in EINEM Satz, worum es geht und dass Til jetzt anfangen kann.)', { silent: true, speak: true }).catch(() => {}); }, 2500);
+  setTimeout(() => { cpBar(); if (talk.active && history.length === 0) askActive('(Beginnt die Situation: die Partnerin ist einfach da, ahnt nichts, ein, zwei alltägliche Sätze. Der Coach sagt vorher in EINEM Satz, worum es geht und dass Til jetzt anfangen kann.)', { silent: true, speak: true }).catch(quietErr); }, 2500);
 }
 function talkBlock() {
   if (!talk.active || currentMode !== 'live') return '';
@@ -220,14 +220,14 @@ function openShowcase() {
     const na = latestVersion(A).name, nb = latestVersion(B).name;
     v.remove();
     enterStory(); characters = [characterFromVersion(A), characterFromVersion(B)]; saveCharacters();
-    try { const sl = document.getElementById('storyLength'); if (sl) { sl.value = len; safeSet('companion_storyLength', len); } } catch (e) {}
-    try { els.storyCastMode.value = 'bestehend'; safeSet('companion_storyCastMode', 'bestehend'); renderStoryCast(); } catch (e) {}
+    try { const sl = document.getElementById('storyLength'); if (sl) { sl.value = len; safeSet('companion_storyLength', len); } } catch (e) { quietErr(e); }
+    try { els.storyCastMode.value = 'bestehend'; safeSet('companion_storyCastMode', 'bestehend'); renderStoryCast(); } catch (e) { quietErr(e); }
     
     els.storyIdea.value = `VORGEMACHT - Til kommt in dieser Geschichte nicht vor, er hört nur zu. ${na} und ${nb} sind ein Paar. ${na} möchte etwas Neues ausprobieren: ${topic}. ${nb} reagiert zuerst ${r}.
 Zeige realistisch und warm, wie ein Paar das gut macht: der richtige Moment zum Ansprechen, ehrliche Ich-Botschaften, Fragen nach den Wünschen und Sorgen des anderen, Vereinbarungen (klein anfangen, Stoppwort, was vorbereitet werden muss), dann behutsames Ausprobieren mit ständigem Nachfragen und Einverständnis - auch mal ein Lachen oder ein Abbruch und neuer Anlauf. Zum Schluss liegen beide zusammen und sprechen darüber, wie es war und was sie beim nächsten Mal anders machen.`;
-    try { safeSet('companion_storyIdea', els.storyIdea.value); } catch (e) {}
+    try { safeSet('companion_storyIdea', els.storyIdea.value); } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: `🎬 Vorgemacht: ${na} & ${nb} - ${topic}` });
-    setTimeout(() => { try { els.genStoryBtn.click(); } catch (e) {} }, 400);
+    setTimeout(() => { try { els.genStoryBtn.click(); } catch (e) { quietErr(e); } }, 400);
   };
 }
 
@@ -266,7 +266,7 @@ function ovTick() {
   const open = OV_DEFS.filter(d => { try { return d[1](); } catch (e) { return false; } }).map(d => d[0]);
   OV.stack = OV.stack.filter(id => open.includes(id));
   open.forEach(id => { if (!OV.stack.includes(id)) OV.stack.push(id); });
-  if (OV.stack.length && !OV.armed) { try { window.history.pushState({ ov: Date.now() }, ''); OV.armed = true; } catch (e) {} }
+  if (OV.stack.length && !OV.armed) { try { window.history.pushState({ ov: Date.now() }, ''); OV.armed = true; } catch (e) { quietErr(e); } }
   else if (!OV.stack.length && OV.armed) { OV.armed = false; OV.ignorePop++; try { window.history.back(); } catch (e) { OV.ignorePop--; } }
 }
 setInterval(ovTick, 250);
@@ -308,7 +308,7 @@ const FW_PROFILES = [
 // 3.83: Die Tabelle ist jetzt editierbar - trag ein, was WIRKLICH im Gerät steht (du darfst die Profile frei nach Gefühl einstellen).
 // Profile mit „Zufall" nimmt die App nicht für gezielte Wellen (Tempo und Lage sind dort nicht vorhersagbar), sondern nur für lange,
 // ruhige Strecken, in denen „lebendig" gewünscht ist.
-try { const sv = JSON.parse(localStorage.getItem('companion_fwPalette') || 'null'); if (Array.isArray(sv) && sv.length === 5) sv.forEach((x, i) => { if (x && x.ch) { FW_PROFILES[i].ch = Object.assign({}, FW_PROFILES[i].ch, x.ch); FW_PROFILES[i].random = !!x.random; if (x.label) FW_PROFILES[i].label = x.label; } }); } catch (e) {}
+try { const sv = JSON.parse(localStorage.getItem('companion_fwPalette') || 'null'); if (Array.isArray(sv) && sv.length === 5) sv.forEach((x, i) => { if (x && x.ch) { FW_PROFILES[i].ch = Object.assign({}, FW_PROFILES[i].ch, x.ch); FW_PROFILES[i].random = !!x.random; if (x.label) FW_PROFILES[i].label = x.label; } }); } catch (e) { quietErr(e); }
 function fwSavePalette() { safeSet('companion_fwPalette', JSON.stringify(FW_PROFILES.map(p => ({ ch: { period: p.ch.period, amp: p.ch.amp, offset: p.ch.offset, update: p.ch.update }, random: !!p.random, label: p.label || '' })))); }
 function fwPaletteHtml() { const inp = (i, k, v) => `<input type="number" class="fwp" data-i="${i}" data-k="${k}" value="${v}" style="width:100%; min-width:0; padding:4px; font-size:12.5px;">`;
   return '<table style="width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; table-layout:fixed;"><tr style="color:var(--gold, #ffcf4d);"><td style="width:22%;">Profil</td><td>Period ms</td><td>Ampl. %</td><td>Offset</td><td>Update</td><td style="width:13%;">Zufall</td></tr>' +
@@ -364,7 +364,7 @@ const fwGen = {
   // Generator anhalten - weich: genau am Umkehrpunkt (dort steht die Hülse ohnehin kurz still), höchstens 1,6 s warten
   haltAtTurn(maxWait) {
     if (!this.enabled) return 0; const t = this.nextTurn(); const cap = maxWait == null ? 1600 : maxWait;
-    const go = () => { if (!this.enabled) return; try { device1.sendRaw('#motion-disable'); } catch (e) {} this.enabled = false; if (t && t.wait <= cap) { try { device1.setPos(t.pos); } catch (e) {} } this.run = null; };
+    const go = () => { if (!this.enabled) return; try { device1.sendRaw('#motion-disable'); } catch (e) { quietErr(e); } this.enabled = false; if (t && t.wait <= cap) { try { device1.setPos(t.pos); } catch (e) { quietErr(e); } } this.run = null; };
     if (!t || t.wait > cap || t.wait < 25) { go(); return t && t.wait < 25 ? 0 : 0; }
     setTimeout(go, t.wait); return t.wait;
   },
@@ -427,7 +427,7 @@ const fwGen = {
     });
   },
   // soft: am nächsten Umkehrpunkt anhalten (liefert die Wartezeit); sonst sofort
-  stop(soft) { this.token++; if (!this.enabled) return 0; if (soft) return this.haltAtTurn(); this.enabled = false; this.run = null; try { device1.sendRaw('#motion-disable'); } catch (e) {} return 0; },
+  stop(soft) { this.token++; if (!this.enabled) return 0; if (soft) return this.haltAtTurn(); this.enabled = false; this.run = null; try { device1.sendRaw('#motion-disable'); } catch (e) { quietErr(e); } return 0; },
 };
 // Aus kommenden Abschnitten alle Wellen/Zittern heraussuchen (Marker, Phasen, Folgen) und vorab ins Gerät schreiben
 function fwPrefetchChunks(chunks) {
@@ -444,7 +444,7 @@ function fwPrefetchChunks(chunks) {
   if (out.length) fwGen.prefetch(out);
 }
 // 🧪 Firmware-Bewegungsgenerator testen
-{ const cb = document.getElementById('fwGenOn'); if (cb) { cb.checked = localStorage.getItem('companion_fwGen') === '1'; cb.onchange = () => { safeSet('companion_fwGen', cb.checked ? '1' : '0'); fwGen.broken = false; if (!cb.checked) { fwGen.stop(); try { device1.reapply(); } catch (e) {} } showToast(cb.checked ? 'Gerät rechnet selbst - ab der nächsten Bewegung' : 'Die App steuert wieder jede Bewegung'); }; } }
+{ const cb = document.getElementById('fwGenOn'); if (cb) { cb.checked = localStorage.getItem('companion_fwGen') === '1'; cb.onchange = () => { safeSet('companion_fwGen', cb.checked ? '1' : '0'); fwGen.broken = false; if (!cb.checked) { fwGen.stop(); try { device1.reapply(); } catch (e) { quietErr(e); } } showToast(cb.checked ? 'Gerät rechnet selbst - ab der nächsten Bewegung' : 'Die App steuert wieder jede Bewegung'); }; } }
 { const bb = document.getElementById('fwBridgeOn'); if (bb) { bb.checked = fwGen.bridgeOn(); bb.onchange = () => safeSet('companion_fwBridge', bb.checked ? '1' : '0'); } }
 { const tb = document.getElementById('fwTransTest'); if (tb) tb.onclick = async () => {
   if (!device1.isConnected()) { showToast('Gerät 1 ist nicht verbunden', true); return; }
@@ -455,13 +455,13 @@ function fwPrefetchChunks(chunks) {
     await go(80, 920, 14, true, '1/3 langsame Welle'); await w(7000);
     await go(300, 900, 70, true, '2/3 schnell - MIT weichem Übergang'); await w(7000);
     await go(150, 650, 35, false, '3/3 mittel - OHNE Übergang, direkt umgeschaltet'); await w(7000);
-  } finally { fwGen.stop(); try { device1.setMotion({ texture: 'stop' }); } catch (e) {} if (wasOn !== null) safeSet('companion_fwGen', wasOn); else localStorage.removeItem('companion_fwGen'); if (wasBr !== null) safeSet('companion_fwBridge', wasBr); else localStorage.removeItem('companion_fwBridge'); tb.disabled = false; showToast('Übergangstest fertig - welcher Wechsel war glatter?'); }
+  } finally { fwGen.stop(); try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } if (wasOn !== null) safeSet('companion_fwGen', wasOn); else localStorage.removeItem('companion_fwGen'); if (wasBr !== null) safeSet('companion_fwBridge', wasBr); else localStorage.removeItem('companion_fwBridge'); tb.disabled = false; showToast('Übergangstest fertig - welcher Wechsel war glatter?'); }
 }; }
 { const ib = document.getElementById('fwInstallBtn'); if (ib) ib.onclick = async () => { ib.disabled = true; try { await fwInstallProfiles(); } catch (e) { showToast('Profile: ' + e.message, true); } ib.disabled = false; }; }
 document.querySelectorAll('#fwGenBox .fw-b').forEach(b => b.onclick = () => {
   if (!device1.isConnected()) { showToast('Gerät 1 ist nicht verbunden', true); return; }
   const cmds = b.dataset.c.split('|');
-  if (/enable/.test(b.dataset.c)) { try { device1.setMotion({ low: 500, high: 500, bpm: 0, texture: 'stop' }); } catch (e) {} }
+  if (/enable/.test(b.dataset.c)) { try { device1.setMotion({ low: 500, high: 500, bpm: 0, texture: 'stop' }); } catch (e) { quietErr(e); } }
   const out = document.getElementById('fwOut'); if (out) out.textContent = '→ ' + cmds.join('  ·  ');
   cmds.forEach((c, i) => setTimeout(() => device1.sendRaw(c), 400 + i * 350));
   if (/enable/.test(b.dataset.c)) showToast('Generator gestartet - bewegt sich das Gerät jetzt von selbst?');
@@ -469,7 +469,7 @@ document.querySelectorAll('#fwGenBox .fw-b').forEach(b => b.onclick = () => {
 { const it = document.createElement('button'); it.className = 'drawer-item'; it.id = 'navLab';
   it.innerHTML = '<span class="glyph">🧪</span><span>Testlabor<span class="sub">Neue Funktionen ausprobieren</span></span>';
   els.navSetup.parentNode.insertBefore(it, els.navSetup); it.onclick = () => openLab(); }
-try { applyExperimentalUi(); } catch (e) {}
+try { applyExperimentalUi(); } catch (e) { quietErr(e); }
 
 // =====================================================================
 // ======================= 🌐 SPRACHE: DEUTSCH / ENGLISH (3.86) =======================
@@ -483,7 +483,7 @@ const LANG_EN_SUFFIX = `
 LANGUAGE (overrides any other language instruction above): The user has switched the app to ENGLISH. Everything the user will read or hear - dialogue, narration, descriptions, names of places, questions, summaries, help texts, JSON string values meant for display - must be in natural, idiomatic English. The instructions above are written in German for you only; never answer in German, even where they say "Deutsch" or quote German example lines - translate the intent. Keep character names as they are. Keep every device marker in <<...>> and every JSON key exactly in the syntax described above (e.g. <<300-700@40 smooth>>, "zu 400 in 2s", "halten 1s"), because the app parses them.`;
 function appLang() { return localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de'; }
 function setAppLang(l) { safeSet('companion_lang', l === 'en' ? 'en' : 'de'); location.reload(); }
-try { document.documentElement.lang = appLang(); } catch (e) {}
+try { document.documentElement.lang = appLang(); } catch (e) { quietErr(e); }
 // Fest übersetzte Kernbegriffe (gelten sofort, auch ohne KI-Schlüssel)
 const I18N_STATIC = {
   'Start': 'Home', 'Spielen': 'Play', 'Figuren': 'Characters', 'Ich': 'Me', 'Einstellungen': 'Settings', 'Speichern': 'Save',
@@ -528,8 +528,8 @@ function i18nWalk(root) {
   i18nSchedule();
 }
 function i18nDb() { if (I18N.db) return I18N.db; I18N.db = new Promise((res, rej) => { const r = indexedDB.open('notizen_i18n', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return I18N.db; }
-async function i18nLoad() { try { const db = await i18nDb(); const m = await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get('en'); q.onsuccess = () => res(q.result || {}); q.onerror = () => res({}); }); Object.assign(I18N.map, m, I18N_STATIC); Object.values(m).forEach(v => I18N.out.add(v)); } catch (e) {} }
-async function i18nSave() { try { const db = await i18nDb(); const keep = {}; Object.keys(I18N.map).forEach(k => { if (!(k in I18N_STATIC)) keep[k] = I18N.map[k]; }); db.transaction('kv', 'readwrite').objectStore('kv').put(keep, 'en'); } catch (e) {} }
+async function i18nLoad() { try { const db = await i18nDb(); const m = await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get('en'); q.onsuccess = () => res(q.result || {}); q.onerror = () => res({}); }); Object.assign(I18N.map, m, I18N_STATIC); Object.values(m).forEach(v => I18N.out.add(v)); } catch (e) { quietErr(e); } }
+async function i18nSave() { try { const db = await i18nDb(); const keep = {}; Object.keys(I18N.map).forEach(k => { if (!(k in I18N_STATIC)) keep[k] = I18N.map[k]; }); db.transaction('kv', 'readwrite').objectStore('kv').put(keep, 'en'); } catch (e) { quietErr(e); } }
 let i18nTimer = null;
 function i18nSchedule() { if (i18nTimer || !I18N.pending.size) return; i18nTimer = setTimeout(() => { i18nTimer = null; i18nFlush(); }, 1200); }
 async function i18nFlush() {
@@ -590,15 +590,15 @@ function openGuide(start) {
     m.querySelector('.gd-x').onclick = () => { safeSet('companion_guideSeen', '1'); m.remove(); };
     m.querySelector('.gd-p').onclick = () => { if (i) { i--; draw(); } };
     m.querySelector('.gd-n').onclick = () => { if (i < GUIDE_STEPS.length - 1) { i++; draw(); } else { safeSet('companion_guideSeen', '1'); m.remove(); } };
-    const b = m.querySelector('.gd-b'); if (b) b.onclick = () => { try { st.btn[1](); } catch (e) {} };
-    const g = m.querySelector('.gd-go'); if (g) g.onclick = () => { m.style.display = 'none'; try { st.go(); } catch (e) {} showToast('Fertig? Über ☰ → Erste Schritte geht es weiter'); m.remove(); window.__guideResume = i; };
+    const b = m.querySelector('.gd-b'); if (b) b.onclick = () => { try { st.btn[1](); } catch (e) { quietErr(e); } };
+    const g = m.querySelector('.gd-go'); if (g) g.onclick = () => { m.style.display = 'none'; try { st.go(); } catch (e) { quietErr(e); } showToast('Fertig? Über ☰ → Erste Schritte geht es weiter'); m.remove(); window.__guideResume = i; };
   };
   draw();
 }
 { const it = document.createElement('button'); it.className = 'drawer-item'; it.id = 'navGuide';
   it.innerHTML = '<span class="glyph">🚀</span><span>Erste Schritte<span class="sub">Einrichten in 5 Schritten</span></span>';
-  els.navSetup.parentNode.insertBefore(it, els.navSetup); it.onclick = () => { try { setDrawer(false); } catch (e) {} openGuide(window.__guideResume || 0); }; }
-setTimeout(() => { try { if (!navigator.webdriver && localStorage.getItem('companion_guideSeen') !== '1' && !apiKeyFor('companion_apiKey_venice') && !document.documentElement.classList.contains('locked')) openGuide(0); } catch (e) {} }, 1800);
+  els.navSetup.parentNode.insertBefore(it, els.navSetup); it.onclick = () => { try { setDrawer(false); } catch (e) { quietErr(e); } openGuide(window.__guideResume || 0); }; }
+setTimeout(() => { try { if (!navigator.webdriver && localStorage.getItem('companion_guideSeen') !== '1' && !apiKeyFor('companion_apiKey_venice') && !document.documentElement.classList.contains('locked')) openGuide(0); } catch (e) { quietErr(e); } }, 1800);
 // Lange Protokolle wurden beim Einfügen abgeschnitten - als Datei kommt alles an
 {
   const it = document.createElement('button');
@@ -618,7 +618,7 @@ setTimeout(() => { try { if (!navigator.webdriver && localStorage.getItem('compa
 // Chrome „App installieren" an: eigenes Notiz-Symbol ohne Chrome-Abzeichen,
 // öffnet ohne Adressleiste.
 let installPrompt = null;
-try { if (window.isSecureContext && location.protocol !== 'file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => logEvent('msg', { role: 'system', text: 'App-Installation: Service Worker nicht geladen (' + e.message + ') - liegt sw.js neben index.html?' })); } catch (e) {}
+try { if (window.isSecureContext && location.protocol !== 'file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => logEvent('msg', { role: 'system', text: 'App-Installation: Service Worker nicht geladen (' + e.message + ') - liegt sw.js neben index.html?' })); } catch (e) { quietErr(e); }
 const installItem = document.createElement('button');
 installItem.className = 'drawer-item'; installItem.id = 'navInstall'; installItem.style.display = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'none' : '';
 installItem.innerHTML = '<span class="glyph">📲</span><span>Als App installieren<span class="sub">Eigenes Symbol, öffnet ohne Browser</span></span>';
@@ -628,13 +628,13 @@ window.addEventListener('appinstalled', () => { installPrompt = null; logEvent('
 installItem.onclick = async () => {
   setDrawer(false);
   if (!installPrompt) {
-    const hasMan = await fetch('manifest.webmanifest', { cache: 'no-store' }).then(r => r.ok).catch(() => false); let sw = false; try { sw = !!(navigator.serviceWorker && await navigator.serviceWorker.getRegistration()); } catch (e) {}
+    const hasMan = await fetch('manifest.webmanifest', { cache: 'no-store' }).then(r => r.ok).catch(() => false); let sw = false; try { sw = !!(navigator.serviceWorker && await navigator.serviceWorker.getRegistration()); } catch (e) { quietErr(e); }
     addMsg('system', hasMan && sw
       ? '📲 So kommt „Notizen" als App auf den Startbildschirm: im Chrome-Menü ⋮ oben rechts auf „App installieren" (oder „Zum Startbildschirm hinzufügen" → „Installieren") tippen. Steht dort nur „Verknüpfung erstellen", ist die App vermutlich schon installiert - dann liegt sie im App-Drawer.'
       : '📲 Für die Installation als App fehlen auf der Webseite noch Dateien neben index.html: ' + (hasMan ? '' : 'manifest.webmanifest ') + (sw ? '' : 'sw.js ') + '(und die Symbole). Sie liegen im Paket „pwa" - einmal ins App-Repository hochladen, dann bietet Chrome „App installieren" an.');
     return;
   }
   installPrompt.prompt();
-  try { await installPrompt.userChoice; } catch (e) {}
+  try { await installPrompt.userChoice; } catch (e) { quietErr(e); }
   installPrompt = null;
 };

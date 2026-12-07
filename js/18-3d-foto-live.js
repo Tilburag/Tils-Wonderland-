@@ -35,7 +35,7 @@ function dpFallbackDepth(w, h) {
   g.fillStyle = r; g.fillRect(0, 0, w, h); return c;
 }
 async function dpDepth(img, key, msg) {
-  try { const r = await avGet(key); if (r && r.blob) return { canvas: await createImageBitmap(r.blob), cached: true }; } catch (e) {}
+  try { const r = await avGet(key); if (r && r.blob) return { canvas: await createImageBitmap(r.blob), cached: true }; } catch (e) { quietErr(e); }
   let canvas = null, fallback = false;
   try {
     msg('Lade das Tiefen-Modell (einmalig ca. 27 MB) …');
@@ -46,10 +46,10 @@ async function dpDepth(img, key, msg) {
     const out = await m(src.toDataURL('image/jpeg', 0.92));
     canvas = out.depth.toCanvas();
   } catch (e) {
-    try { avkLog('3D-Foto: Tiefen-Modell nicht verfügbar (' + String(e && e.message || e).slice(0, 80) + ')'); } catch (e2) {}
+    try { avkLog('3D-Foto: Tiefen-Modell nicht verfügbar (' + String(e && e.message || e).slice(0, 80) + ')'); } catch (e2) { quietErr(e2); }
     canvas = dpFallbackDepth(256, Math.round(256 * img.height / img.width)); fallback = true;
   }
-  if (!fallback) { try { const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await avPut(key, { blob, name: '3D-Foto-Tiefe', meta: { depth: true }, added: Date.now() }); } catch (e) {} }
+  if (!fallback) { try { const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await avPut(key, { blob, name: '3D-Foto-Tiefe', meta: { depth: true }, added: Date.now() }); } catch (e) { quietErr(e); } }
   return { canvas, fallback };
 }
 // Schärfeebene: Tiefe des Gesichts (nächster Bereich im oberen Bilddrittel)
@@ -214,7 +214,7 @@ async function dpOpen(url, title) {
   v._close = close;
   v.querySelector('#dpClose').onclick = close;
   const onOri = e => { if (e.beta == null) return; if (!base) base = [e.beta, e.gamma]; gyro = [Math.max(-1, Math.min(1, (e.gamma - base[1]) / 22)), Math.max(-1, Math.min(1, (e.beta - base[0]) / 22))]; };
-  const startGyro = async () => { try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } window.addEventListener('deviceorientation', onOri); base = null; } catch (e) {} };
+  const startGyro = async () => { try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } window.addEventListener('deviceorientation', onOri); base = null; } catch (e) { quietErr(e); } };
   v.querySelector('#dpGyro').onclick = () => { startGyro(); avHintSafe('Handy langsam kippen'); };
   const eb = v.querySelector('#dpEye');
   eb.onclick = async () => {
@@ -264,8 +264,8 @@ async function dpOpen(url, title) {
   };
   loop();
 }
-try { OV_DEFS.push(['dpView', () => !!document.getElementById('dpView'), () => { const v = document.getElementById('dpView'); if (v && v._close) v._close(); else if (v) v.remove(); }]); } catch (e) {}
-function avHintSafe(t) { try { const v = document.getElementById('dpView'); if (!v) return; let h = v.querySelector('#dpHint'); if (!h) { h = document.createElement('div'); h.id = 'dpHint'; h.style.cssText = 'position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom, 0px) + 56px); text-align:center; font-size:13px; color:rgba(255,255,255,0.8); transition:opacity .4s;'; v.appendChild(h); } h.textContent = t; h.style.opacity = '1'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.opacity = '0'; }, 2500); } catch (e) {} }
+try { OV_DEFS.push(['dpView', () => !!document.getElementById('dpView'), () => { const v = document.getElementById('dpView'); if (v && v._close) v._close(); else if (v) v.remove(); }]); } catch (e) { quietErr(e); }
+function avHintSafe(t) { try { const v = document.getElementById('dpView'); if (!v) return; let h = v.querySelector('#dpHint'); if (!h) { h = document.createElement('div'); h.id = 'dpHint'; h.style.cssText = 'position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom, 0px) + 56px); text-align:center; font-size:13px; color:rgba(255,255,255,0.8); transition:opacity .4s;'; v.appendChild(h); } h.textContent = t; h.style.opacity = '1'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.opacity = '0'; }, 2500); } catch (e) { quietErr(e); } }
 {
   // Knopf in der Figurenkarte und in der Galerie
   const oCard = showFigureCard;
@@ -280,7 +280,7 @@ function avHintSafe(t) { try { const v = document.getElementById('dpView'); if (
         btn.onclick = async () => { const u = await refUrl(v).catch(() => '') || v.image; dpOpen(u, v.name + ' · 3D-Foto'); };
         row.insertBefore(btn, row.children[1] || null);
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return r;
   };
   const oGal = openGalleryViewer;
@@ -293,7 +293,7 @@ function avHintSafe(t) { try { const v = document.getElementById('dpView'); if (
         b.onclick = () => { const im = gv.querySelector('#galMedia img'); if (im) dpOpen(im.src, '3D-Foto'); else alert('3D-Foto geht nur bei Bildern.'); };
         row.insertBefore(b, gv.querySelector('#galClose'));
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return r;
   };
 }
@@ -307,7 +307,7 @@ function avHintSafe(t) { try { const v = document.getElementById('dpView'); if (
 // Leiste (Eingabe, Anruf, Kurz davor, Stopp) bleibt darunter bedienbar.
 // Auswahl: Szene & Regeln → „Darstellung (Test)", oder ⋯ → „🧍 3D-Figur".
 // Die 3D-Figur startet nie von selbst: die Wahl gilt nur bis zum nächsten Öffnen der App (Til wählt sie nur zum Testen)
-try { localStorage.removeItem('companion_liveView'); } catch (e) {}
+try { localStorage.removeItem('companion_liveView'); } catch (e) { quietErr(e); }
 function live3dWanted() { return localStorage.getItem('companion_liveView') === '3d'; }
 function live3dFit() {
   const v = document.getElementById('av3dView'), bar = document.getElementById('bottomBar');
@@ -470,7 +470,7 @@ async function avSetRec(k, patch) { const r = await avGet(k); if (!r) return; aw
         let t = r.thumbTried ? '' : await avThumbFromBuf(await r.blob.arrayBuffer());
         if (!t && AV.open && AV.key === key) t = avSnapThumb();
         await avSetRec(key, { thumb: t || '', thumbTried: true });
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
     }, 2500);
     return res;
   };

@@ -16,7 +16,7 @@ function figureLearned(figureId) { try { const f = getFigure(figureId); return (
 function setFigureLearned(figureId, text) {
   const f = getFigure(figureId); const v = f && latestVersion(f); if (!v) return;
   v.learned = String(text || '').slice(0, 700); saveArchive();
-  try { characters.forEach(c => { if (c.figureId === figureId) c.learned = v.learned; }); saveCharacters(); } catch (e) {}
+  try { characters.forEach(c => { if (c.figureId === figureId) c.learned = v.learned; }); saveCharacters(); } catch (e) { quietErr(e); }
 }
 function figureMemory(figureId) {
   return String(loadMemoryMap()[figureId] || '').trim();
@@ -89,7 +89,7 @@ function migrateUserStyleToMe() {
     if (v && v.isUser && !(v.userStyle || '').trim()) { v.userStyle = global; moved++; }
   });
   (typeof characters !== 'undefined' ? characters : []).forEach(c => { if (c.isUser && !(c.userStyle || '').trim()) c.userStyle = global; });
-  try { if (moved) saveArchive(); saveCharacters(); } catch (e) {}
+  try { if (moved) saveArchive(); saveCharacters(); } catch (e) { quietErr(e); }
   safeSet('companion_userStyleMoved', 'true');
 }
 
@@ -174,7 +174,7 @@ function twistBlock() {
     const tot = pool.reduce((a, t) => a + w(t), 0); let r = Math.random() * tot, pick = pool[0];
     for (const t of pool) { r -= w(t); if (r <= 0) { pick = t; break; } }
     twistState.used.add(pick.id);
-    try { logEvent('msg', { role: 'system', text: `🎲 Wendung (für dich geheim): ${pick.name}` }); } catch (e) {}
+    try { logEvent('msg', { role: 'system', text: `🎲 Wendung (für dich geheim): ${pick.name}` }); } catch (e) { quietErr(e); }
     return (twistState.lastText = `\n\nWENDUNG (nur für diese Antwort, nicht ankündigen, nicht erklären - es passiert einfach, aus der Situation heraus und passend zu den Figuren): ${pick.text} Am Gerät: ${pick.dev}. Danach geht die Szene mit dieser Wendung weiter.`);
   } catch (e) { return ''; }
 }
@@ -193,7 +193,7 @@ function memoryNudge() {
     if (!cands.length) return '';
     const pick = cands[Math.floor(Math.random() * Math.min(cands.length, 12)) + Math.max(0, cands.length - 12)] || cands[cands.length - 1];
     memNudge.used.add(pick.l);
-    try { logEvent('msg', { role: 'system', text: `Erinnerungs-Impuls: ${pick.who} - ${pick.l.slice(0, 80)}` }); } catch (e) {}
+    try { logEvent('msg', { role: 'system', text: `Erinnerungs-Impuls: ${pick.who} - ${pick.l.slice(0, 80)}` }); } catch (e) { quietErr(e); }
     return (memNudge.lastText = `\n\nERINNERUNGS-IMPULS (nur für diese Antwort): ${pick.who} greift diese Erinnerung konkret auf - als Anspielung, Necken, Frage oder Vergleich mit jetzt, in eigenen Worten, nicht als Bericht: „${pick.l}"`);
   } catch (e) { return ''; }
 }
@@ -238,7 +238,7 @@ function memoryText(v) {
 }
 
 async function rememberConversation(opts) {
-  try { if (cpPrivate()) return; } catch (e) {}
+  try { if (cpPrivate()) return; } catch (e) { quietErr(e); }
   opts = opts || {};
   const quiet = !!opts.quiet, src = opts.snapshot || history;
   const figures = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId);
@@ -274,7 +274,7 @@ async function rememberConversation(opts) {
       if (text) { setFigureMemory(c.figureId, text); updated.push(c.name); }
     });
 
-    try { if (data.faden && typeof data.faden === 'object' && data.faden.stand) { saveThread(figures, data.faden); } } catch (e) {}
+    try { if (data.faden && typeof data.faden === 'object' && data.faden.stand) { saveThread(figures, data.faden); } } catch (e) { quietErr(e); }
     // 4.39: Figuren passen ihre Karteikarte selbst an („Selbst gelernt")
     try {
       const learnBy = data.lernt && typeof data.lernt === 'object' ? data.lernt : {};
@@ -285,7 +285,7 @@ async function rememberConversation(opts) {
         if (text && text !== figureLearned(c.figureId)) { setFigureLearned(c.figureId, text); learnedNames.push(c.name.split(' ')[0]); }
       });
       if (learnedNames.length) logEvent('msg', { role: 'system', text: `Selbst gelernt: ${learnedNames.join(', ')} ${learnedNames.length > 1 ? 'passen' : 'passt'} sich an, was dir gefallen hat.` });
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     if (els.sharedProfile) els.sharedProfile.value = globalProfile();
     // Eine Zeile statt des ganzen Gedächtnisses - das stand sonst bei jedem
     // "Erinnern" komplett im Protokoll.
@@ -294,7 +294,7 @@ async function rememberConversation(opts) {
     if (!quiet) addMsg('system', (updated.length ? `Erinnert: ${updated.join(', ')}.` : 'Keine Figur hat etwas Neues behalten.')
       + (profile ? (meNow ? ` Das Wissen über dich als ${meNow.name} ist aktualisiert.` : ' Das gemeinsame Wissen über dich ist aktualisiert.') : ''));
     // gemerkt: offener Rest ist erledigt
-    try { localStorage.removeItem('companion_memPending'); } catch (e) {}
+    try { localStorage.removeItem('companion_memPending'); } catch (e) { quietErr(e); }
   } catch (err) {
     // Unterbricht meine neue Nachricht das Erinnern, ist das kein Fehler.
     memAuto.failed = true; if (!err.aborted && !quiet) addMsg('system', 'Erinnern fehlgeschlagen: ' + err.message);
@@ -317,22 +317,22 @@ function memPendingSave() {
     if (!tr) return;
     const cast = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
     if (cast.length) safeSet('companion_memPending', JSON.stringify({ t: Date.now(), cast, tr }));
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function memAutoCheck(force) {
-  try { if (cpPrivate()) return; } catch (e) {}   // privat: nichts ins Gedächtnis
+  try { if (cpPrivate()) return; } catch (e) { quietErr(e); }   // privat: nichts ins Gedächtnis
   if (localStorage.getItem('companion_autoRemember') === 'false' || memAuto.busy) return;
   const open = memAuto.n - memAuto.done;
   memPendingSave();
-  if (open >= (force ? 1 : 6)) { const n0 = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).then(() => { if (!memAuto.failed) memAuto.done = Math.max(memAuto.done, n0); }).catch(() => {}); }
+  if (open >= (force ? 1 : 6)) { const n0 = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).then(() => { if (!memAuto.failed) memAuto.done = Math.max(memAuto.done, n0); }).catch(quietErr); }
 }
 // vor jedem Wechsel des Verlaufs (Spiele, Zufallsbegegnung, neues Gespräch): Offenes sofort merken - mit der Besetzung von jetzt
 function memFlush() {
-  try { fmEvolveCast(); } catch (e) {}   // 4.53: Markenzeichen wächst mit
+  try { fmEvolveCast(); } catch (e) { quietErr(e); }   // 4.53: Markenzeichen wächst mit
   try {
     if (localStorage.getItem('companion_autoRemember') === 'false') return;
-    if (memAuto.n - memAuto.done >= 1 && history.length >= 2) { memAuto.done = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).catch(() => {}); }
-  } catch (e) {}
+    if (memAuto.n - memAuto.done >= 1 && history.length >= 2) { memAuto.done = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).catch(quietErr); }
+  } catch (e) { quietErr(e); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') memAutoCheck(true); });
 window.addEventListener('pagehide', () => memPendingSave());
@@ -341,8 +341,8 @@ setTimeout(() => {
     const P = JSON.parse(localStorage.getItem('companion_memPending') || 'null'); if (!P || !P.tr || Date.now() - P.t > 7 * 864e5 || P.t >= memAuto.loadedAt) return;   // nur Reste aus einer früheren Sitzung
     const now = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
     if (!P.cast.every(id => now.includes(id))) return;   // andere Besetzung - nicht falsch zuordnen
-    rememberConversation({ quiet: true, transcript: P.tr }).then(() => logEvent('msg', { role: 'system', text: 'Gedächtnis: letzte Sitzung nachgetragen.' })).catch(() => {});
-  } catch (e) {}
+    rememberConversation({ quiet: true, transcript: P.tr }).then(() => logEvent('msg', { role: 'system', text: 'Gedächtnis: letzte Sitzung nachgetragen.' })).catch(quietErr);
+  } catch (e) { quietErr(e); }
 }, 8000);
 
 // Figuren, die in den Beschreibungen der Mitspielenden vorkommen, aber nicht
@@ -625,7 +625,7 @@ function userPriorityBlock(autoStep) {
   const said = String(last.content || '').replace(/^[^:\n]{1,24}:\s*/, '').trim();
   if (!said || said.length > 400 || /^\(/.test(said)) return '';
   let t = `\n\nMEINE LETZTEN WORTE HABEN VORRANG: „${said.slice(0, 240)}". Eure Antwort geht gleich zu Beginn direkt darauf ein: Eine Frage wird wirklich beantwortet - in der Rolle, aber mit Inhalt, nicht abgeblockt; ein Wunsch wird erfüllt oder spürbar aufgegriffen. Eine bestimmende Figur darf entscheiden, WIE - aber sie übergeht mich nicht.`;
-  try { if (releaseForced && releaseAllowed()) t += ' Ich will kommen, und das ist ausdrücklich erlaubt: kein Hinhalten mehr, kein „erst wenn ich es erlaube" - bringt mich jetzt dorthin.'; } catch (e) {}
+  try { if (releaseForced && releaseAllowed()) t += ' Ich will kommen, und das ist ausdrücklich erlaubt: kein Hinhalten mehr, kein „erst wenn ich es erlaube" - bringt mich jetzt dorthin.'; } catch (e) { quietErr(e); }
   return t;
 }
 function addressRule() {
@@ -681,7 +681,7 @@ function freshnessRule() {
       const imp = FRESH_IMPULSES[freshState.idx++ % FRESH_IMPULSES.length];
       const cs = characters.filter(c => !c.isUser && !c.isNarrator); const who = cs.length ? cs[Math.floor(Math.random() * cs.length)].name : 'Die Figur';
       t += ` Das Gespräch tritt gerade auf der Stelle - in DIESER Antwort ergreift ${who} deutlich die Initiative und ${imp}. Nicht ankündigen, einfach tun.`;
-      try { logEvent('msg', { role: 'system', text: `💡 Eigeninitiative: ${who} ${imp}` }); } catch (e) {}
+      try { logEvent('msg', { role: 'system', text: `💡 Eigeninitiative: ${who} ${imp}` }); } catch (e) { quietErr(e); }
     }
     return (freshState.text = t);
   } catch (e) { return ''; }
@@ -805,9 +805,9 @@ ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechsel
 // im Verlauf trägt es ihren Namen, und im Prompt erscheint es als ihre Zeile.
 // Sonst wüsste das Modell nicht, wer da gerade spricht.
 function addUserMsg(text) {
-  try { fmVoice(text); } catch (e) {}   // 4.53
-  try { bodyRx.lastUser = Date.now(); } catch (e) {}
-  try { if (rl.active) rl.lastUser = Date.now(); } catch (e) {}   // 4.30: auch Gesprochenes im Anruf zählt in der Zufallsbegegnung
+  try { fmVoice(text); } catch (e) { quietErr(e); }   // 4.53
+  try { bodyRx.lastUser = Date.now(); } catch (e) { quietErr(e); }
+  try { if (rl.active) rl.lastUser = Date.now(); } catch (e) { quietErr(e); }   // 4.30: auch Gesprochenes im Anruf zählt in der Zufallsbegegnung
   const me = userCharacter();
   if (me) {
     const label = document.createElement('div');
@@ -994,7 +994,7 @@ const sg = { conv: -1, goals: {}, reveal: false, revealed: false };
 function secretGoalsOn() { return localStorage.getItem('companion_secretGoals') !== '0'; }
 function sgPick(c, cs, taken) {
   const f = c.figureId && getFigure(c.figureId); let st = { dom: 0, soft: 0 };
-  try { if (f) st = figureStats(f); } catch (e) {}
+  try { if (f) st = figureStats(f); } catch (e) { quietErr(e); }
   const others = cs.filter(x => x.name !== c.name);
   const flirt = others.find(o => /Flirt|verknallt|Affäre|heimlich verliebt|Dreieck/.test(relText(relGet(c, o) || {})));
   const opts = SG_POOL.filter(g => (!g.need || cs.length >= g.need) && !taken.has(g.t));
@@ -1044,13 +1044,13 @@ function ensureCores() {
   try {
     characters.filter(c => !c.isUser && !c.isNarrator && c.figureId && !(c.core || '').trim() && !coreQueued.has(c.figureId)).slice(0, 3).forEach(c => {
       coreQueued.add(c.figureId); const f = getFigure(c.figureId); if (!f) return;
-      upgradeFigure(f, true).then(r => { if (r && r.changed && r.changed.includes('Charakterkern')) { characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { core: (latestVersion(f) || {}).core || '' }) : x); logEvent('msg', { role: 'system', text: `Charakterkern für ${r.name} angelegt.` }); } }).catch(() => {});
+      upgradeFigure(f, true).then(r => { if (r && r.changed && r.changed.includes('Charakterkern')) { characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { core: (latestVersion(f) || {}).core || '' }) : x); logEvent('msg', { role: 'system', text: `Charakterkern für ${r.name} angelegt.` }); } }).catch(quietErr);
     });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 const netDown = { until: 0, told: 0, resume: false };
-window.addEventListener('online', () => { if (netDown.resume) { netDown.resume = false; netDown.until = 0; logEvent('msg', { role: 'system', text: 'Netz wieder da - es geht weiter.' }); try { hsResume(); guidedResumeAuto(); } catch (e) {} } });
-setInterval(() => { try { if (netDown.resume && Date.now() > netDown.until && navigator.onLine !== false) { netDown.resume = false; hsResume(); guidedResumeAuto(); } } catch (e) {} }, 5000);
+window.addEventListener('online', () => { if (netDown.resume) { netDown.resume = false; netDown.until = 0; logEvent('msg', { role: 'system', text: 'Netz wieder da - es geht weiter.' }); try { hsResume(); guidedResumeAuto(); } catch (e) { quietErr(e); } } });
+setInterval(() => { try { if (netDown.resume && Date.now() > netDown.until && navigator.onLine !== false) { netDown.resume = false; hsResume(); guidedResumeAuto(); } } catch (e) { quietErr(e); } }, 5000);
 async function askEnsemble(userText, options) {
   if (Date.now() < netDown.until && options && (options.silent || options.autoStep)) return false;   // kein Dauerfeuer bei Funkloch
   ensureCores();
@@ -1067,15 +1067,15 @@ async function askEnsemble(userText, options) {
   }
   const silent = options && options.silent;
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-  if (currentMode === 'live') { try { await conductorBefore(silent ? '' : userText); } catch (e) {} }
-  if (guidedOn()) { try { if (!guided.startAt || replyCount() === 0) guidedReset(); if (!silent && CAME_RE.test(String(userText || '').trim())) guided.came = true; } catch (e) {} }
+  if (currentMode === 'live') { try { await conductorBefore(silent ? '' : userText); } catch (e) { quietErr(e); } }
+  if (guidedOn()) { try { if (!guided.startAt || replyCount() === 0) guidedReset(); if (!silent && CAME_RE.test(String(userText || '').trim())) guided.came = true; } catch (e) { quietErr(e); } }
 
   // Früher schnitt jede neue Nachricht die laufende Antwort ab. Jetzt spricht
   // die Figur zu Ende; die neue Antwort entsteht währenddessen und folgt direkt.
   // Nur ein ausdrücklicher Abbruch (options.interrupt, etwa Dazwischenreden mit
   // Kopfhörern) schneidet ab.
   if (typeof music !== 'undefined') music.suspended = false;
-  if (!(options && options.silent)) { try { applyEnvironmentWishes(userText); } catch (e) {} } else envNote = '';
+  if (!(options && options.silent)) { try { applyEnvironmentWishes(userText); } catch (e) { quietErr(e); } } else envNote = '';
   // 4.32: Sagst du kurz nach einer (falschen) Erkennung „ich bin noch nicht gekommen", wird die Pause wieder aufgehoben.
   if (!(options && options.silent) && /(nicht|nie|kein\w*)\s+(\p{L}+\s+){0,2}gekommen/iu.test(String(userText || ''))) {
     try {
@@ -1084,18 +1084,18 @@ async function askEnsemble(userText, options) {
         localStorage.removeItem('companion_pauseUntil'); well.windDown = false; cameAt = 0;
         logEvent('msg', { role: 'system', text: 'Doch nicht gekommen - Pause aufgehoben, es geht weiter.' });
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
-  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) {} try { scheduleOrgasmCard(); } catch (e) {} try { secretGoalsReveal(); } catch (e) {} try { turnImage('höhepunkt'); } catch (e) {} }
-  if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) {} }
-  if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) {} if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
+  if (!(options && options.silent) && CAME_RE.test(String(userText || '').trim())) { try { hrRecordEvent('came'); } catch (e) { quietErr(e); } try { scheduleOrgasmCard(); } catch (e) { quietErr(e); } try { secretGoalsReveal(); } catch (e) { quietErr(e); } try { turnImage('höhepunkt'); } catch (e) { quietErr(e); } }
+  if (!(options && options.silent) && /\b(verrat\w*|verrät|sagt mir|was (war|waren|ist|sind)) .{0,25}\b(ziel\w*|plan|pläne|vorhaben)\b|heimlich\w* ziel/i.test(String(userText || ''))) { try { secretGoalsReveal(); } catch (e) { quietErr(e); } }
+  if (!(options && options.silent)) { try { gameOnUserText(userText); } catch (e) { quietErr(e); } if (game.running && game.type === 'adventure') { game.choices = []; renderGameHud(); } }
   const myStartAt = Date.now();
-  if (userText && !(options && (options.silent || options.autoStep))) { window.__lastUserAskAt = myStartAt; try { latStart(); } catch (e) {} }
+  if (userText && !(options && (options.silent || options.autoStep))) { window.__lastUserAskAt = myStartAt; try { latStart(); } catch (e) { quietErr(e); } }
   const queueMode = !(options && options.interrupt) && (activeReplies > 0 || !!(options && options.aside));
   // 4.02: weiches Dazwischenreden - die laufende Stimme spricht (leiser) weiter, bis diese Antwort fertig geschrieben ist.
   // Nur vorbereitete Fortsetzungen werden sofort ungültig (chainEpoch).
   const softCut = !!(options && options.interrupt === 'soft');
-  if (softCut) { chainEpoch += 1; autoPlaying = false; try { setAutoStatus(false); } catch (e) {} }
+  if (softCut) { chainEpoch += 1; autoPlaying = false; try { setAutoStatus(false); } catch (e) { quietErr(e); } }
   else if (!queueMode) interruptPlayback();
   const myEpoch = chainEpoch;
   let generation = playbackGeneration;
@@ -1108,7 +1108,7 @@ async function askEnsemble(userText, options) {
   const nearEnd = () => {
     if (options && typeof options.onNearEnd === 'function') {
       const f = options.onNearEnd; options.onNearEnd = null;
-      try { f(); } catch (e) {}
+      try { f(); } catch (e) { quietErr(e); }
     }
   };
   arousalFromText(userText);
@@ -1198,19 +1198,19 @@ async function askEnsemble(userText, options) {
         }
         const gen = generation;
         const pr = prepareSpeech(early.text, role, false, { stream: true, whisper: false, level: voiceFollowsMotion() ? (holdNow ? 0 : currentMotionLevel()) : null, previous: '', next: '' });
-        await settleFillers(); try { wishOnReplyStart(); } catch (e) {}
+        await settleFillers(); try { wishOnReplyStart(); } catch (e) { quietErr(e); }
         if (playbackGeneration !== gen || chainEpoch !== myEpoch) return;
         noteSpeaker(role); window.__speechTick = Date.now();
         await pr.play(() => {
           window.__speechTick = Date.now(); window.__replyVoiceAt = Date.now();
           logEvent('msg', { role: 'system', text: `Vorlauf: erster Satz spricht ${((Date.now() - myStartAt) / 1000).toFixed(1)} s nach dem Start, der Rest wird noch geschrieben.` });
         });
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
     })();
   };
   try {
     const preHit = preP ? await preP : null;
-    if (preHit) { try { latMark('anfrage'); latMark('text'); } catch (e) {} logEvent('msg', { role: 'system', text: `⚡ Vorausgedacht („${preHit.label}“): Die Antwort lag schon bereit - etwa ${(preHit.ms / 1000).toFixed(1)} s Wartezeit gespart.` }); }
+    if (preHit) { try { latMark('anfrage'); latMark('text'); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: `⚡ Vorausgedacht („${preHit.label}“): Die Antwort lag schon bereit - etwa ${(preHit.ms / 1000).toFixed(1)} s Wartezeit gespart.` }); }
     let replyText = preHit ? preHit.text : await generateWithoutRepeat(
       provider,
       (isRetry) => buildEnsemblePrompt(options && options.autoStep, isRetry, !!(options && options.image)),
@@ -1244,10 +1244,10 @@ async function askEnsemble(userText, options) {
       if (couple.active) { const w = replyText.match(/<<\s*warte\s*(\d+)[^>]*>>/i); couple.wait = w ? +w[1] : 45; replyText = replyText.replace(/<<\s*warte[^>]*>>/gi, '').trim(); }
     }
     history.push(Object.assign({ role: 'assistant', content: replyText }, readyHoldActive() && !introNow ? { readyAsk: true } : {}));
-    memAuto.n++; try { setTimeout(() => memAutoCheck(false), 1500); } catch (e) {}
+    memAuto.n++; try { setTimeout(() => memAutoCheck(false), 1500); } catch (e) { quietErr(e); }
     sceneStep += 1;
-    if (!silent) { try { precogStart(); } catch (e) {} }
-    try { maybeSendPromisedPhoto(replyText); } catch (e) {}
+    if (!silent) { try { precogStart(); } catch (e) { quietErr(e); } }
+    try { maybeSendPromisedPhoto(replyText); } catch (e) { quietErr(e); }
     safeSet(lastSeenKey(), String(Date.now()));
 
     // Warten, bis die vorige Antwort zu Ende gesprochen ist - dann übernehmen.
@@ -1257,7 +1257,7 @@ async function askEnsemble(userText, options) {
       // dann kamen „keine Antworten mehr". Nach 40 s ohne jeden Fortschritt wird die alte abgebrochen.
       let hung = false;
       await Promise.race([prevPlayback, new Promise(res => { const iv = setInterval(() => { if (Date.now() - (window.__speechTick || 0) > 40000) { clearInterval(iv); hung = true; res(); } }, 1000); prevPlayback.then(() => clearInterval(iv), () => clearInterval(iv)); })]);
-      if (hung) { logEvent('msg', { role: 'system', text: 'Wiedergabe hing über 40 s ohne Fortschritt - abgebrochen, die neue Antwort kommt jetzt.' }); try { clearCueTimers(); speechSynthesis.cancel(); if (currentElevenAudio) { try { currentElevenAudio.pause(); } catch (e) {} if (currentElevenResolve) { currentElevenResolve(); currentElevenResolve = null; } } } catch (e) {} }
+      if (hung) { logEvent('msg', { role: 'system', text: 'Wiedergabe hing über 40 s ohne Fortschritt - abgebrochen, die neue Antwort kommt jetzt.' }); try { clearCueTimers(); speechSynthesis.cancel(); if (currentElevenAudio) { try { currentElevenAudio.pause(); } catch (e) { quietErr(e); } if (currentElevenResolve) { currentElevenResolve(); currentElevenResolve = null; } } } catch (e) { quietErr(e); } }
       if (chainEpoch !== myEpoch) return false;
       // Selbstlauf-Fortsetzung, während ich inzwischen geschrieben habe: verwerfen - sonst sprach die Figur
       // erst die vorbereitete Fortsetzung und dann die Antwort an mich, oft mit demselben Inhalt (klang doppelt).
@@ -1276,8 +1276,8 @@ async function askEnsemble(userText, options) {
       generation = playbackGeneration;
       logEvent('msg', { role: 'system', text: 'Neue Antwort steht - die vorige Stimme hört jetzt auf' + (how === 'satzende' ? ' (Satz noch ausgesprochen).' : how === 'ausgeblendet' ? ' (sanft ausgeblendet).' : '.') });
     }
-    try { if (applyLocationMove(replyText)) turnImage('ort'); } catch (e) {}
-    try { updateAmbience(); } catch (e) {}
+    try { if (applyLocationMove(replyText)) turnImage('ort'); } catch (e) { quietErr(e); }
+    try { updateAmbience(); } catch (e) { quietErr(e); }
 
     const lines = dedupeLines(enforceTurn(parseEnsembleText(replyText)), replyText);
     if (!lines.length) {
@@ -1367,8 +1367,8 @@ async function askEnsemble(userText, options) {
     }
     // Unnötige Anfahrten ("zu 950 in 1s" direkt vor einem Bereich, der 950
     // ohnehin enthält) weglassen - sie unterbrachen bei jeder Zeile den Rhythmus.
-    try { fixStoryCues(pieces); } catch (e) {}
-    if (!holdNow) { try { addWordAnchors(pieces); } catch (e) {} try { addVoiceAccents(pieces); } catch (e) {} }
+    try { fixStoryCues(pieces); } catch (e) { quietErr(e); }
+    if (!holdNow) { try { addWordAnchors(pieces); } catch (e) { quietErr(e); } try { addVoiceAccents(pieces); } catch (e) { quietErr(e); } }
     const sfxPlan = planSfx(pieces);
     const replyShownAt = Date.now();
 
@@ -1425,7 +1425,7 @@ async function askEnsemble(userText, options) {
     };
 
     if (holdNow) {
-      try { lively.base = null; } catch (e) {}
+      try { lively.base = null; } catch (e) { quietErr(e); }
       // Kennenlernen oder Warten aufs Bereitsein: kein Bewegungsaufruf, das Gerät bleibt stehen.
       device1.setMotion({ texture: 'stop' });
       device2.setMotion({ texture: 'stop' });
@@ -1477,13 +1477,13 @@ async function askEnsemble(userText, options) {
       if (i === pieces.length - 1) nearEnd();
       if (sfxPlan[i]) playSfx(sfxPlan[i], generation);
       noteSpeaker(pieces[i].role);
-      try { setMotionTint(pieces[i].role, pieces[i].text); } catch (e) {}
-      try { notePose(pieces[i].role, pieces[i].text, pieces[i].role === 'narrator'); if (pieces[i].role !== 'narrator') window.__lastVoiceRole = pieces[i].role; } catch (e) {}
-      try { if (typeof avk2MaybeSwap === 'function') avk2MaybeSwap(pieces[i].role, pieces[i].text); } catch (e) {}
+      try { setMotionTint(pieces[i].role, pieces[i].text); } catch (e) { quietErr(e); }
+      try { notePose(pieces[i].role, pieces[i].text, pieces[i].role === 'narrator'); if (pieces[i].role !== 'narrator') window.__lastVoiceRole = pieces[i].role; } catch (e) { quietErr(e); }
+      try { if (typeof avk2MaybeSwap === 'function') avk2MaybeSwap(pieces[i].role, pieces[i].text); } catch (e) { quietErr(e); }
       // Handwechsel: hört eine Figur auf und die andere fängt an, kurz keine Bewegung (einmal je Antwort)
-      try { if (!pieces.__hw && isHandover(pieces[i].text)) { pieces.__hw = true; const ms = 1200 + Math.round(Math.random() * 600); device1.pauseFor(ms); } } catch (e) {}
+      try { if (!pieces.__hw && isHandover(pieces[i].text)) { pieces.__hw = true; const ms = 1200 + Math.round(Math.random() * 600); device1.pauseFor(ms); } } catch (e) { quietErr(e); }
       if (inline && pieces[i].role === 'narrator' && !(pieces[i].cues && pieces[i].cues.length)) {
-        try { applyNarrationMotion(pieces[i].text); } catch (e) {}
+        try { applyNarrationMotion(pieces[i].text); } catch (e) { quietErr(e); }
       }
       // Stopp-Knopf beendet den Selbstlauf sofort. Hast du nur geschrieben oder den Anruf gestartet, spricht die Figur die schon angezeigte Antwort
       // zu Ende (vorher blieb der Rest stumm stehen - „die Figuren haben noch was geschrieben, aber nicht mehr gesprochen")
@@ -1534,11 +1534,11 @@ async function askEnsemble(userText, options) {
       }
     }
     await motionReady; // keep a late failure from surfacing as an unhandled rejection
-    try { conductorAfterReply(); } catch (e) {}
-    try { guidedResumeAuto(); } catch (e) {}
-    try { hsResume(); } catch (e) {}
-    try { coupleAfterReply(); } catch (e) {}
-    try { if (hostActive() && host.stage === 'present' && (host.introIdx || 0) < host.current.length) host.introIdx = (host.introIdx || 0) + 1; } catch (e) {}
+    try { conductorAfterReply(); } catch (e) { quietErr(e); }
+    try { guidedResumeAuto(); } catch (e) { quietErr(e); }
+    try { hsResume(); } catch (e) { quietErr(e); }
+    try { coupleAfterReply(); } catch (e) { quietErr(e); }
+    try { if (hostActive() && host.stage === 'present' && (host.introIdx || 0) < host.current.length) host.introIdx = (host.introIdx || 0) + 1; } catch (e) { quietErr(e); }
     return true;
   } catch (err) {
     if (!err.aborted) {
@@ -1547,7 +1547,7 @@ async function askEnsemble(userText, options) {
         // Netz weg (z. B. Funkloch unterwegs): einmal melden, Selbstlauf anhalten, bei Rückkehr des Netzes von selbst weiter
         netDown.until = Date.now() + 20000;
         if (Date.now() - netDown.told > 60000) { netDown.told = Date.now(); addMsg('system', 'Keine Verbindung zum Internet - ich warte und mache von selbst weiter, sobald das Netz wieder da ist.'); }
-        autoPlaying = false; try { setAutoStatus(false); } catch (e) {}
+        autoPlaying = false; try { setAutoStatus(false); } catch (e) { quietErr(e); }
         netDown.resume = true;
       } else addMsg('system', 'Fehler beim Abrufen der Antwort: ' + err.message);
     }
@@ -1571,7 +1571,7 @@ function duelOfferOn() { return localStorage.getItem('companion_duelOffer') !== 
 function duelOfferBlock() {
   try {
     if (!duelOfferOn() || currentMode !== 'live' || game.running || (typeof couple !== 'undefined' && (couple.active || talk.active))) return '';
-    try { if (hostActive() || hsp.active) return ''; } catch (e) {}
+    try { if (hostActive() || hsp.active) return ''; } catch (e) { quietErr(e); }
     if (duelOffer.conv !== convId) Object.assign(duelOffer, { conv: convId, eligible: Math.random() < 0.4, state: 'none', a: '', b: '', at: 0 });
     if (duelOffer.state === 'offered' && duelOffer.n === replyCount() && duelOffer.text) return duelOffer.text;   // derselbe Aufruf noch einmal (Wiederholung)
     if (duelOffer.state === 'offered') {
@@ -1615,11 +1615,11 @@ function duelOnUserText(text) {
 // Routes whatever the user types or says to whichever mode is active, so the
 // input controls at the bottom don't need to know which one that is.
 function askActive(text, options) {
-  try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) setTimeout(() => sigShowAll(), 6000); } catch (e) {}
+  try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) setTimeout(() => sigShowAll(), 6000); } catch (e) { quietErr(e); }
   // 4.24: Ja zum Duell-Angebot oder gesprochene Wahl der Siegerin - erst die Antwort darauf, dann läuft das Spiel von selbst weiter
   if (!(options && options.silent) && currentMode === 'live') {
-    let go = false; try { go = duelOnUserText(text); } catch (e) {}
-    if (go) return askEnsemble(text, options).finally(() => { try { if (game.running && (game.type === 'duel' || game.type === 'tournament') && game.phase !== 'over') startAutoForGame(); } catch (e) {} });
+    let go = false; try { go = duelOnUserText(text); } catch (e) { quietErr(e); }
+    if (go) return askEnsemble(text, options).finally(() => { try { if (game.running && (game.type === 'duel' || game.type === 'tournament') && game.phase !== 'over') startAutoForGame(); } catch (e) { quietErr(e); } });
   }
   return askEnsemble(text, options);
 }
@@ -1634,7 +1634,7 @@ async function sigShowAll() {
   for (const c of cs) {
     if (my !== sigShowRun || !inSession()) return;
     const st = parseSigMotion(c.sigMotion), dur = st.reduce((a, x) => a + (x.ms || 2500), 0);
-    try { await playSigMoment(c, c.figureId, { quiet: true }); } catch (e) {}
+    try { await playSigMoment(c, c.figureId, { quiet: true }); } catch (e) { quietErr(e); }
     await new Promise(r => setTimeout(r, Math.min(20000, dur + 2500)));
   }
 }
@@ -1671,7 +1671,7 @@ els.storyIdea.value = localStorage.getItem('companion_storyIdea') ?? DEFAULT_STO
 els.storyIdea.oninput = () => safeSet('companion_storyIdea', els.storyIdea.value);
 
 els.motionMode.value = 'einzel';
-try { safeSet('companion_motionMode', 'einzel'); } catch (e) {}
+try { safeSet('companion_motionMode', 'einzel'); } catch (e) { quietErr(e); }
 els.motionVocab.checked = motionVocabOn();
 els.localSpeechOnly.checked = localSpeechOnly();
 els.localSpeechOnly.onchange = () => safeSet('companion_localSpeechOnly', els.localSpeechOnly.checked ? 'true' : 'false');
@@ -1815,8 +1815,8 @@ function buildLockPad() {
   document.getElementById('lockForgot').onclick = async () => {
     if (!confirm('Ohne Code geht es nur, wenn ALLE Daten dieser App auf diesem Gerät gelöscht werden - Figuren, Geschichten, Töne, Bilder, Einstellungen. Eine Sicherungsdatei kannst du danach wieder laden. Wirklich alles löschen?')) return;
     if (!confirm('Letzte Rückfrage: unwiderruflich alles löschen?')) return;
-    try { localStorage.clear(); } catch (e) {}
-    try { indexedDB.deleteDatabase(DB_NAME); } catch (e) {}
+    try { localStorage.clear(); } catch (e) { quietErr(e); }
+    try { indexedDB.deleteDatabase(DB_NAME); } catch (e) { quietErr(e); }
     location.reload();
   };
   renderLock();
@@ -1874,7 +1874,7 @@ function libEntries(D) {
   return out;
 }
 function fmtBytes(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-function libStop() { if (lib.audio) { try { lib.audio.pause(); } catch (e) {} lib.audio = null; } lib.playingKey = null; }
+function libStop() { if (lib.audio) { try { lib.audio.pause(); } catch (e) { quietErr(e); } lib.audio = null; } lib.playingKey = null; }
 async function libPlay(e, btn) {
   if (lib.playingKey === e.key) { libStop(); renderLib(); return; }
   libStop();
@@ -1886,7 +1886,7 @@ async function libPlay(e, btn) {
   lib.audio.volume = 0.8;
   lib.playingKey = e.key;
   lib.audio.onended = () => { lib.playingKey = null; renderLib(); };
-  lib.audio.play().catch(() => {});
+  lib.audio.play().catch(quietErr);
   renderLib();
 }
 async function libGenerate(e, btn) {
@@ -1895,7 +1895,7 @@ async function libGenerate(e, btn) {
   try {
     if (e.kind === 'music') await musicBlob(e.mood, true, e.st);
     else if (e.kind === 'amb') await ambienceBlob(e.id, true);
-    else if (e.kind === 'sfx') { try { await dbDelete(STORE_AUDIO, e.key); } catch (x) {} sfxUrls.delete(e.ev.key); await sfxUrl(e.ev); }
+    else if (e.kind === 'sfx') { try { await dbDelete(STORE_AUDIO, e.key); } catch (x) { quietErr(x); } sfxUrls.delete(e.ev.key); await sfxUrl(e.ev); }
   } catch (x) { alert('Erzeugen fehlgeschlagen: ' + (x.message || x)); }
   await libRefresh();
 }
@@ -1904,7 +1904,7 @@ async function libDelete(e) {
   const keys = e.kind === 'bulk' ? e.keys : [e.key];
   if (!keys.length) return;
   if (!confirm(e.kind === 'bulk' ? `${keys.length} Dateien (${fmtBytes(e.bytes)}) löschen? Sie werden bei Bedarf neu erzeugt - das kostet ElevenLabs-Guthaben.` : `„${e.name}" löschen?`)) return;
-  for (const k of keys) { try { await dbDelete(STORE_AUDIO, k); } catch (x) {} }
+  for (const k of keys) { try { await dbDelete(STORE_AUDIO, k); } catch (x) { quietErr(x); } }
   if (e.kind === 'sfx') sfxUrls.delete(e.ev.key);
   if (e.key === '__fill') fillerUrls.clear();
   await libRefresh();
@@ -1986,7 +1986,7 @@ function renderFigureSounds(host, version) {
           try {
             const k = fillerCacheKey(fv.voiceId, fv.modelId, t);
             const old = fillerUrls.get(k); if (old) { URL.revokeObjectURL(old); fillerUrls.delete(k); }
-            try { await dbDelete(STORE_AUDIO, k); } catch (e) {}
+            try { await dbDelete(STORE_AUDIO, k); } catch (e) { quietErr(e); }
             const url = await fillerUrl(fv.voiceId, fv.modelId, t, true);
             if (url) playFillerPreview(url); else label.textContent += '  (Fehler)';
           } finally { redo.disabled = false; }
@@ -2271,9 +2271,9 @@ async function applyLookFromPortrait(c) {
   c.anchorKey = c.imageKey;
   if (r.lookTag && r.lookTag.split(/\s+/).length >= 25) { c.lookTag = r.lookTag; c.lookTagSrc = 'r2:' + appearanceHash(r.appearance); }
   else { c.lookTag = ''; c.lookTagSrc = ''; }
-  if (!c.isUser) { try { c.phantom = await phantomFromImage(img, PHANTOM_FIELDS, 'Profilbild der Figur'); } catch (e) {} }
+  if (!c.isUser) { try { c.phantom = await phantomFromImage(img, PHANTOM_FIELDS, 'Profilbild der Figur'); } catch (e) { quietErr(e); } }
   const fig = c.figureId ? getFigure(c.figureId) : null;
-  if (fig) { fig.seed = 1 + Math.floor(Math.random() * 999999998); try { saveArchive(); } catch (e) {} }
+  if (fig) { fig.seed = 1 + Math.floor(Math.random() * 999999998); try { saveArchive(); } catch (e) { quietErr(e); } }
   addMsg('system', `${c.name}: Aus dem Profilbild erkannt (${deriveLookFromImage.lastModel || taskModelName('vision')}) - ${(r.appearance.match(/^Haare:.*$/m) || [''])[0]} · ${(r.appearance.match(/^Augen:.*$/m) || [''])[0]}`);
   c._lookFromImage = true;
   return r;
@@ -2299,7 +2299,7 @@ async function deriveFigureFromPortrait(figure) {
   const c = characterFromVersion(figure);
   await applyLookFromPortrait(c);
   storeCharacterVersion(c, false);
-  try { syncCastFromEdit(c); } catch (e) {}
+  try { syncCastFromEdit(c); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: `${c.name}: Aussehen aus dem Profilbild abgeleitet. Feste Bildbeschreibung: ${c.lookTag || '(wird neu erzeugt)'}` });
   return c;
 }
@@ -2411,7 +2411,7 @@ Stimmbeschreibung: (englisch, für ElevenLabs Voice Design: Alter, Akzent, Klang
       const f = figureArchive.length > countBefore ? figureArchive[figureArchive.length - 1] : null;
       if (f) {
         const v = latestVersion(f);
-        try { v.phantom = await phantomFromImage(img, PHANTOM_FIELDS, isDrawing ? 'Zeichnung einer Person - übertrage die gezeichneten Proportionen und Merkmale auf einen realen Menschen' : 'Bild der Figur'); } catch (e) {}
+        try { v.phantom = await phantomFromImage(img, PHANTOM_FIELDS, isDrawing ? 'Zeichnung einer Person - übertrage die gezeichneten Proportionen und Merkmale auf einen realen Menschen' : 'Bild der Figur'); } catch (e) { quietErr(e); }
         // Das Bild selbst wird ihr Porträt - so sieht sie aus, und alle
         // weiteren Bilder (Portfolio, Szenen) nehmen es als Vorlage.
         let full = await readImageFile(file, 1600);
@@ -2424,12 +2424,12 @@ Stimmbeschreibung: (englisch, für ElevenLabs Voice Design: Alter, Akzent, Klang
         v.imageKey = await storeFullImage(f.id + '_' + Date.now(), full);
         v.anchorKey = v.imageKey;
         saveArchive();
-        try { galleryAdd(full, 'image', [f.id], 'Porträt (aus Bild)'); } catch (e) {}
+        try { galleryAdd(full, 'image', [f.id], 'Porträt (aus Bild)'); } catch (e) { quietErr(e); }
         // Aussehen und feste Bildbeschreibung genau aus dem Bild
-        try { await deriveFigureFromPortrait(f); } catch (e) {}
-        try { if (figuresOpen) renderFigureList(); } catch (e) {}
+        try { await deriveFigureFromPortrait(f); } catch (e) { quietErr(e); }
+        try { if (figuresOpen) renderFigureList(); } catch (e) { quietErr(e); }
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     if (chk.fixes.length) logEvent('msg', { role: 'system', text: 'Figur aus Bild - an das Bild angeglichen: ' + chk.fixes.join('; ') });
     els.importFigureInfo.textContent = (msg.startsWith('Übernommen') ? '🖼️ Aus dem Bild: ' : '') + msg + (msg.startsWith('Übernommen') ? portraitNote + (chk.fixes.length ? ' Angeglichen: ' + chk.fixes.join('; ') + '.' : '') : '');
   } catch (e) {
@@ -2456,18 +2456,18 @@ function wellCfg() {
   return { limit: +c.limit || 0, break: +c.break || 0, night: c.night === undefined ? '' : String(c.night), free: c.free === undefined ? '' : String(c.free), after: c.after === undefined ? '0' : String(c.after), work: c.work === undefined ? '' : String(c.work) };
 }
 // 4.32: Einmalig die Pause nach dem Höhepunkt aufheben - sie war durch eine falsche Erkennung gesetzt.
-try { if (!localStorage.getItem('companion_pauseClear432')) { localStorage.removeItem('companion_pauseUntil'); localStorage.setItem('companion_pauseClear432', '1'); } } catch (e) {}
+try { if (!localStorage.getItem('companion_pauseClear432')) { localStorage.removeItem('companion_pauseUntil'); localStorage.setItem('companion_pauseClear432', '1'); } } catch (e) { quietErr(e); }
 // 4.31: Auf Wunsch einmalig die Nachtruhe ausschalten (sie sperrte ab 0 Uhr, und vom Sperrbildschirm aus kam man nicht
 // an die Einstellung). Die Tabuzeit unter der Woche bleibt, wie sie ist. Später lässt sie sich unter Wohlbefinden wieder setzen.
 try {
   if (!localStorage.getItem('companion_nightOff431')) {
-    let c = {}; try { c = JSON.parse(localStorage.getItem('companion_well') || '{}') || {}; } catch (e) {}
+    let c = {}; try { c = JSON.parse(localStorage.getItem('companion_well') || '{}') || {}; } catch (e) { quietErr(e); }
     if (c.night !== undefined && c.night !== '') { c.night = ''; localStorage.setItem('companion_well', JSON.stringify(c)); }
-    let p = null; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) {}
+    let p = null; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) { quietErr(e); }
     if (p && p.cfg && 'night' in p.cfg) { delete p.cfg.night; if (Object.keys(p.cfg).length) localStorage.setItem('companion_wellPending', JSON.stringify(p)); else localStorage.removeItem('companion_wellPending'); }
     localStorage.setItem('companion_nightOff431', '1');
   }
-} catch (e) {}
+} catch (e) { quietErr(e); }
 // Tabuzeit tagsüber: „8-17-12345" = 8 bis 17 Uhr an Mo-Fr (0 = Sonntag)
 function workWindow(v) {
   if (v === '' || v == null) return null;
@@ -2507,7 +2507,7 @@ function toggleWellDay(k) {
   const today = dayKey();
   safeSet('companion_wellDays', JSON.stringify([...d].filter(x => x >= today).sort()));
   renderWellCal();
-  try { const r = blockedReason(); if (r) showLimitScreen(r); } catch (e) {}
+  try { const r = blockedReason(); if (r) showLimitScreen(r); } catch (e) { quietErr(e); }
 }
 let wellCalMonth = null;
 function renderWellCal() {
@@ -2549,7 +2549,7 @@ function setWell(key, value) {
   const cur = wellCfg();
   const v = (key === 'limit' || key === 'break') ? +value : String(value);   // after: '0' | '30' | '120' | 'day'
   if (String(v) === String(cur[key])) {   // nichts geändert: offene Lockerung dafür verwerfen
-    let p; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) {}
+    let p; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) { quietErr(e); }
     if (p && p.cfg && key in p.cfg) { delete p.cfg[key]; if (Object.keys(p.cfg).length) safeSet('companion_wellPending', JSON.stringify(p)); else localStorage.removeItem('companion_wellPending'); }
     renderWell(); return;
   }
@@ -2559,9 +2559,9 @@ function setWell(key, value) {
   if (loosen && !confirm('Diese Grenze lockern? Die Änderung gilt sofort.')) { renderWell(); return; }
   const c = Object.assign({}, cur, { [key]: v });
   safeSet('companion_well', JSON.stringify(c));
-  let p; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) {}
+  let p; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) { quietErr(e); }
   if (p && p.cfg && key in p.cfg) { delete p.cfg[key]; if (Object.keys(p.cfg).length) safeSet('companion_wellPending', JSON.stringify(p)); else localStorage.removeItem('companion_wellPending'); }
-  try { const r = blockedReason(); const lim = document.getElementById('limitScreen'); if (!r && lim && lim.style.display === 'flex') lim.style.display = 'none'; } catch (e) {}
+  try { const r = blockedReason(); const lim = document.getElementById('limitScreen'); if (!r && lim && lim.style.display === 'flex') lim.style.display = 'none'; } catch (e) { quietErr(e); }
   renderWell();
 }
 function blockedReason() {
@@ -2585,10 +2585,10 @@ function showLimitScreen(r) {
   document.getElementById('limitIdeas').innerHTML = 'Wie wär\'s stattdessen mit:<br>' + ideas.map(x => '· ' + esc(x)).join('<br>');
   el.style.display = 'flex';
   // Alles anhalten
-  try { autoPlaying = false; setAutoStatus(false); } catch (e) {}
-  try { interruptPlayback(); } catch (e) {}
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
-  try { setMusic(null); setAmbience(null); } catch (e) {}
+  try { autoPlaying = false; setAutoStatus(false); } catch (e) { quietErr(e); }
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  try { setMusic(null); setAmbience(null); } catch (e) { quietErr(e); }
 }
 const well = { sessionStart: Date.now(), lastSeen: Date.now(), breakNoted: false, windDown: false, windDownAt: 0 };
 function wellTick() {
@@ -2618,7 +2618,7 @@ function wellTick() {
     addMsg('system', `⏳ Seit ${c.break} Minuten dabei - Zeit für eine kurze Pause: aufstehen, Wasser trinken, Fenster auf.`);
   }
 }
-setInterval(() => { try { wellTick(); } catch (e) {} }, 15000);
+setInterval(() => { try { wellTick(); } catch (e) { quietErr(e); } }, 15000);
 // Hinweise für die Figuren
 function wellBlock() {
   const c = wellCfg(); const now = Date.now();
@@ -2636,7 +2636,7 @@ function renderWell() {
   renderWellCal();
   const t = Math.round(usageToday() / 60);
   els.wellStatus.textContent = `Heute: ${t} Minuten${c.limit ? ' von ' + c.limit : ''}.`;
-  let p = null; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) {}
+  let p = null; try { p = JSON.parse(localStorage.getItem('companion_wellPending') || 'null'); } catch (e) { quietErr(e); }
   const lbl = { after: v => 'nach dem Höhepunkt ' + (v === '0' ? 'weiter' : v === 'day' ? 'Feierabend' : v + ' min Pause'), limit: v => 'Tageslimit ' + (v ? v + ' min' : 'aus'), break: v => 'Pause ' + (v ? v + ' min' : 'aus'), night: v => { const w = nightWindow(v); return 'Nachtruhe ' + (w ? w.from + '-' + w.to + ' Uhr' : 'aus'); }, free: v => 'freier Tag ' + (v === '' ? 'aus' : ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][+v]), work: v => { const w = workWindow(v); return 'Tabuzeit ' + (w ? workDaysLabel(w.days) + ' ' + w.from + '-' + w.to + ' Uhr' : 'aus'); } };
   els.wellPending.textContent = p && Object.keys(p.cfg).length ? 'Ab morgen: ' + Object.entries(p.cfg).map(([k, v]) => lbl[k](v)).join(', ') + '.' : '';
 }
@@ -2724,7 +2724,7 @@ function sinceLastBlock() {
     const hours = (Date.now() - last) / 3600000;
     if (facts.length) return `\n\nSEIT DEM LETZTEN MAL - das ist zwischen euch passiert, während Til weg war (ihr glaubt, er weiß nichts davon):\n${facts.slice(0, 6).join('\n')}\nLasst davon in dieser ersten Antwort etwas durchscheinen - eine Andeutung, ein Blick, ein Geständnis, eine Stichelei oder Klatsch -, kurz und beiläufig, nicht als Bericht. Danach geht es um Til.`;
     if (cs.length >= 2 && hours >= 20) return `\n\nSEIT DEM LETZTEN MAL: Ihr hattet seitdem euer eigenes Leben miteinander. Eine kleine, glaubhafte Begebenheit zwischen euch darf in dieser ersten Antwort kurz anklingen (passend zu euren Beziehungen) - dann geht es um Til.`;
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return '';
 }
 function figureByName(name) { return figureArchive.find(f => (latestVersion(f) || {}).name === name); }
@@ -2741,7 +2741,7 @@ function openCampfire() {
   els.cfWho.innerHTML = pool.map(x => `<label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0;"><input type="checkbox" value="${x.f.id}"${pick4.has(x.f.id) ? ' checked' : ''} style="width:auto;"><span style="flex:0 0 26px; width:26px; height:26px; border-radius:50%; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:var(--bg-panel-raised);">${x.v.image ? `<img src="${esc(x.v.image)}" alt="" style="width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : esc(String(x.v.name).charAt(0))}</span><span style="font-size:14px;">${esc(x.v.name)}</span></label>`).join('') || '<p class="hint">Noch keine Figuren.</p>';
 }
 function cfAddLine(role, text) {
-  try { logEvent('msg', { role: role === 'Til' ? 'user' : 'char', text: `🔥 ${role}: ${text}` }); } catch (e) {}   // 4.41: Lagerfeuer steht im Protokoll
+  try { logEvent('msg', { role: role === 'Til' ? 'user' : 'char', text: `🔥 ${role}: ${text}` }); } catch (e) { quietErr(e); }   // 4.41: Lagerfeuer steht im Protokoll
   const v = role === 'Til' ? null : figureVersionByName(role);
   const row = document.createElement('div');
   row.style.cssText = 'display:flex; gap:10px; align-items:flex-start;';
@@ -2762,8 +2762,8 @@ async function startCampfire() {
   cf.topic = els.cfTopic.value === 'custom' ? els.cfTopicCustom.value.trim() : els.cfTopic.value;
   cf.origCast = characters.slice();
   characters = cf.cast.slice();   // Stimmen und Raumklang: im Kreis um dich herum
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
-  try { setMusic(null); setAmbience('fire'); } catch (e) {}
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  try { setMusic(null); setAmbience('fire'); } catch (e) { quietErr(e); }
   els.cfSetup.style.display = 'none'; els.cfRun.style.display = '';
   els.cfLog.innerHTML = ''; els.cfSummary.innerHTML = '';
   cf.running = true;
@@ -2790,7 +2790,7 @@ function campfirePrompt() {
     return bits.length ? `- ${c.name}: ${bits.join('; ')}.` : `- ${c.name}: Til ist mit ihr noch nie gekommen.`;
   }).filter(Boolean).join('\n');
   let pulse = '';
-  try { const st = discStore(); const top = Object.values(st).filter(e => e.n && e.sum / e.n > 2).sort((a, b) => b.sum / b.n - a.sum / a.n).slice(0, 5).map(e => e.label); if (top.length) pulse = `Was sein Herzschlag verraten hat (Pulsgurt-Messungen): am stärksten reagiert er auf ${top.join(', ')}.`; } catch (e) {}
+  try { const st = discStore(); const top = Object.values(st).filter(e => e.n && e.sum / e.n > 2).sort((a, b) => b.sum / b.n - a.sum / a.n).slice(0, 5).map(e => e.label); if (top.length) pulse = `Was sein Herzschlag verraten hat (Pulsgurt-Messungen): am stärksten reagiert er auf ${top.join(', ')}.`; } catch (e) { quietErr(e); }
   return `Ihr seid diese Figuren (alle erwachsen) und sitzt abends unter euch am Lagerfeuer - ganz privat, ohne Gerät. Til ist NICHT dabei; ihr redet über ihn, über eure Abende mit ihm und übereinander. (Er hört heimlich zu - das wisst ihr nicht.)
 Ihr unterhaltet euch UNTEREINANDER: erzählt, was ihr mit ihm erlebt habt und wie ihr es gemacht habt, vergleicht, prahlt, wer ihn am besten zum Kommen gebracht hat (golden schlägt silbern schlägt bronzen), was ihm laut seinem Herzschlag am meisten gefällt, wer das „Geheimnis" kennt. Ihr dürft euch streiten, eifersüchtig sein, euch verbünden, Pläne schmieden, wie ihr ihn beim nächsten Mal kriegt - gern auch gemeinsam. Neckt euch, lästert, verratet Geheimnisse.
 Ihr seid eine Clique, fast eine kleine Kommune: Ihr kennt euch gut, verbringt viel Zeit miteinander, und zwischen euch knistert es auch. Ihr dürft miteinander flirten, schwärmen, euch necken, eifersüchtig sein, alte Affären aufwärmen oder etwas Neues anfangen - die meisten von euch sind bi, außer die Beschreibung einer Figur sagt etwas anderes (dann bleibt es bei ihr bei Freundschaft, Neckerei oder Rivalität). Lasst Dynamiken entstehen und weiterlaufen: wer wen heimlich gut findet, wer mit wem schon etwas hatte, wer stiftet, wer abblockt, wer sich mit wem gegen wen verbündet. Nicht jeder Abend braucht Romantik - aber wenn es knistert, darf es sich entwickeln, und eure bisherigen Beziehungen (unten) gelten und gehen weiter.
@@ -2825,7 +2825,7 @@ async function campfireLoop() {
       cfAddLine(ln.role, ln.text);
       els.cfStatus.textContent = '';
       if (cf.read) await new Promise(r => setTimeout(r, 900 + ln.text.length * 25));
-      else { try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) {} }
+      else { try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) { quietErr(e); } }
     }
   }
   if (!cf.ended && cf.lines.length) finishCampfire();
@@ -2833,7 +2833,7 @@ async function campfireLoop() {
 async function finishCampfire() {
   if (cf.ended) return;
   cf.ended = true; cf.running = false;
-  try { interruptPlayback(); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   els.cfStatus.textContent = 'Das Feuer glimmt aus - die Figuren merken sich den Abend …';
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const transcript = cf.lines.map(l => `${l.role}: ${l.text}`).join('\n');
@@ -2849,7 +2849,7 @@ Halte fest, was hängen bleibt:
 2. Für Paare, zwischen denen sich etwas getan hat, ein Satz, wie sie jetzt zueinander stehen - Rivalität, Bündnis, Eifersucht, Flirt, Schwärmerei, Affäre, Plan (z. B. „Verbündet: wollen Til beim nächsten Mal gemeinsam überraschen." oder „Haben nach dem Feuer zusammen die Nacht verbracht - Mara tut so, als wäre nichts."). Dazu "art", wenn eine davon passt: ${REL_KINDS.join(', ')}.
 Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a": "Name", "b": "Name", "art": "...", "text": "..."}]}`;
   let j = null;
-  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.4, taskBudget('draft', 900), { task: 'draft' })); } catch (e) {}
+  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.4, taskBudget('draft', 900), { task: 'draft' })); } catch (e) { quietErr(e); }
   const date = new Date().toLocaleDateString('de-DE');
   const summary = [];
   if (j && j.memories) Object.entries(j.memories).forEach(([name, list]) => {
@@ -2868,12 +2868,12 @@ Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a"
     });
     safeSet('companion_relations', JSON.stringify(R));
   }
-  try { const L = JSON.parse(localStorage.getItem('companion_fireLog') || '[]'); L.push({ t: Date.now(), cast: cf.cast.map(c => c.name), topic: cf.topic, n: cf.lines.length, rels: cfRelNew, summary: summary.map(x => x.replace(/<[^>]+>/g, '')) }); safeSet('companion_fireLog', JSON.stringify(L.slice(-30))); } catch (e) {}
+  try { const L = JSON.parse(localStorage.getItem('companion_fireLog') || '[]'); L.push({ t: Date.now(), cast: cf.cast.map(c => c.name), topic: cf.topic, n: cf.lines.length, rels: cfRelNew, summary: summary.map(x => x.replace(/<[^>]+>/g, '')) }); safeSet('companion_fireLog', JSON.stringify(L.slice(-30))); } catch (e) { quietErr(e); }
   els.cfStatus.textContent = 'Das Feuer ist aus.';
   els.cfSummary.innerHTML = summary.length ? summary.map(x => `<div style="margin:6px 0;">${x}</div>`).join('') : '<p class="hint">Diesmal ist nichts Besonderes hängen geblieben.</p>';
   restoreCampfireCast();
 }
 function restoreCampfireCast() {
   if (cf.origCast) { characters = cf.origCast; cf.origCast = null; saveCharacters(); }
-  try { setAmbience(null); } catch (e) {}
+  try { setAmbience(null); } catch (e) { quietErr(e); }
 }

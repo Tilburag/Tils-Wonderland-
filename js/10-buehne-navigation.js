@@ -38,20 +38,20 @@ function stageView(id, buttons) {
     q: sel => v.querySelector(sel),
     show(url) { if (!url) return; const nx = v.querySelector(st.front === 'a' ? '.st-b' : '.st-a'), pv = v.querySelector(st.front === 'a' ? '.st-a' : '.st-b'); nx.onload = () => { nx.style.opacity = '1'; pv.style.opacity = '0'; }; nx.src = url; st.front = st.front === 'a' ? 'b' : 'a'; },
   };
-  v.querySelector('.st-mic').onclick = () => { if (!recognizer) return; try { recognizer.start(); setMicStatus(true); } catch (e) {} };
+  v.querySelector('.st-mic').onclick = () => { if (!recognizer) return; try { recognizer.start(); setMicStatus(true); } catch (e) { quietErr(e); } };
   bindReactions(v);
-  try { startMicSense(); } catch (e) {}
+  try { startMicSense(); } catch (e) { quietErr(e); }
   return st;
 }
 function stageBackup() { memFlush(); convId++; return { characters: characters.slice(), history: history.slice(), scene: localStorage.getItem('companion_sceneDesc'), sceneStep, readyGate }; }
 function stageRestore(b) {
   if (!b) return;
-  try { interruptPlayback(); } catch (e) {}
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   memFlush();
   characters = b.characters; history = b.history; sceneStep = b.sceneStep; readyGate = b.readyGate;
   if (b.scene === null) localStorage.removeItem('companion_sceneDesc'); else safeSet('companion_sceneDesc', b.scene);
-  try { saveCharacters(); } catch (e) {}
+  try { saveCharacters(); } catch (e) { quietErr(e); }
 }
 function stageToLive(figs, scene) {
   switchMode('live');
@@ -67,7 +67,7 @@ function stageToLive(figs, scene) {
 // das die Figuren als Kompass bekommen.
 const LL_KEY = 'companion_liveLearn';
 const ll = { ema: null, ticks: 0, cache: null, cacheAt: 0, lastHint: '' };
-function llLoad() { try { const o = JSON.parse(localStorage.getItem(LL_KEY) || 'null'); if (o && o.stats) return o; } catch (e) {} return { stats: {}, likes: [] }; }
+function llLoad() { try { const o = JSON.parse(localStorage.getItem(LL_KEY) || 'null'); if (o && o.stats) return o; } catch (e) { quietErr(e); } return { stats: {}, likes: [] }; }
 let llData = null;
 function llGet() { return llData || (llData = llLoad()); }
 function llSave() { safeSet(LL_KEY, JSON.stringify(llGet())); }
@@ -113,7 +113,7 @@ function llTick() {
   if (++ll.ticks % 6 === 0) llSave();
   ll.cache = null;
 }
-setInterval(() => { try { llTick(); } catch (e) {} }, 5000);
+setInterval(() => { try { llTick(); } catch (e) { quietErr(e); } }, 5000);
 
 // Reaktion per Knopf: wird gelernt und geht sofort an die Figur
 const REACTIONS = {
@@ -127,19 +127,19 @@ function reactNow(kind, btn) {
   const R = REACTIONS[kind]; if (!R) return;
   try {
     let spk = currentSpeaker && Date.now() - currentSpeakerAt < 15000 && currentSpeaker !== 'Erzähler' ? String(currentSpeaker) : '';
-    try { if (typeof rl !== 'undefined' && rl.active && rl.fig) spk = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & ') + ' (auf ihr Bild/Video im Videochat)'; } catch (e) {}
+    try { if (typeof rl !== 'undefined' && rl.active && rl.fig) spk = [rl.fig, rl.fig2].filter(Boolean).map(f => latestVersion(f).name).join(' & ') + ' (auf ihr Bild/Video im Videochat)'; } catch (e) { quietErr(e); }
     const lastLine = (history.slice().reverse().find(m => m.role === 'assistant') || {}).content || '';
     sessReacts.push({ t: Date.now(), icon: R.icon, fig: spk, line: String(lastLine).replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').slice(-140) });
     if (sessReacts.length > 40) sessReacts.shift();
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   if (btn) { btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 }); }
-  try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
-  try { if (kind === 'fire' || kind === 'up') fmNote(R.icon, R.w); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(12); } catch (e) { quietErr(e); }
+  try { if (kind === 'fire' || kind === 'up') fmNote(R.icon, R.w); } catch (e) { quietErr(e); }
   if (!learningOn()) {
     // Ohne Pulsgurt: Die Figur reagiert, gelernt wird nichts.
     if (Date.now() - lastReactAt < 6000) return;
     lastReactAt = Date.now();
-    try { askActive(`(${R.say})`, { silent: true, speak: true }); } catch (e) {}
+    try { askActive(`(${R.say})`, { silent: true, speak: true }); } catch (e) { quietErr(e); }
     return;
   }
   const keys = llKeys();
@@ -155,7 +155,7 @@ function reactNow(kind, btn) {
   // Nicht bei jedem Antippen eine neue Antwort - höchstens alle 6 Sekunden
   if (Date.now() - lastReactAt < 6000) return;
   lastReactAt = Date.now();
-  try { askActive(`(${R.say})`, { silent: true, speak: true }); } catch (e) {}
+  try { askActive(`(${R.say})`, { silent: true, speak: true }); } catch (e) { quietErr(e); }
 }
 function reactionStackHtml() {
   return `<div class="react-stack" style="position:absolute; z-index:3; right:10px; top:38%; display:flex; flex-direction:column; gap:10px;">
@@ -203,7 +203,7 @@ const PROF_CATS = [['tempo', 'Tempo'], ['hub', 'Hub'], ['ort', 'Stelle'], ['art'
 const prof = { recent: [] };   // Bewegung der letzten 90 s (alle 5 s ein Schnappschuss)
 function profPhase() { const a = typeof arousal === 'number' ? arousal : 0; return a < 40 ? 'ruhig' : a < 75 ? 'mittel' : 'hoch'; }
 function profPhaseKeys(keys) { const ph = profPhase(); return keys.filter(k => !k.startsWith('fig:')).map(k => `ph:${ph}|${k}`); }
-function profLoad() { try { const o = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); if (o && Array.isArray(o.events)) return o; } catch (e) {} return { events: [] }; }
+function profLoad() { try { const o = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); if (o && Array.isArray(o.events)) return o; } catch (e) { quietErr(e); } return { events: [] }; }
 function profSave(o) { o.events = o.events.slice(-80); safeSet(PROF_KEY, JSON.stringify(o)); }
 function profSnapshot() {
   const st = device1 && device1.getState ? device1.getState() : null;
@@ -211,7 +211,7 @@ function profSnapshot() {
   prof.recent.push({ t: Date.now(), m: moving ? { tempo: llTempo(st.bpm), hub: llHub((st.high ?? 999) - (st.low ?? 0)), ort: llSpot(((st.low ?? 0) + (st.high ?? 999)) / 2), art: LL_TEX[st.texture] || st.texture } : null });
   if (prof.recent.length > 18) prof.recent.shift();
 }
-setInterval(() => { try { profSnapshot(); } catch (e) {} }, 5000);
+setInterval(() => { try { profSnapshot(); } catch (e) { quietErr(e); } }, 5000);
 // Was lief in der Minute davor? Gezählt wird, was dort am längsten lief.
 function profOnEvent(type) {
   const win = prof.recent.filter(x => x.m && Date.now() - x.t <= 60000);
@@ -258,7 +258,7 @@ function profSummary() {
       const med = a => { const b = a.filter(x => x > 0).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
       ft = { n: L.length, fire: L.filter(x => x.kind === 'fire').length, bpm: med(L.map(x => x.stats && x.stats.bpm)), len: med(L.map(x => x.stats && x.stats.len)) };
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return { phases, triggers, ft, events: ev.length };
 }
 function profWords(obj) { return PROF_CATS.filter(([c]) => obj[c]).map(([c, l]) => `${l} ${obj[c].label}`).join(', '); }
@@ -390,7 +390,7 @@ function enhanceFigureSelect(sel) {
     btn.style.opacity = btn.disabled ? '0.55' : '1';
   };
   sel._fpPaint = paint;
-  try { new MutationObserver(() => paint()).observe(sel, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+  try { new MutationObserver(() => paint()).observe(sel, { childList: true, subtree: true, characterData: true }); } catch (e) { quietErr(e); }
   sel.addEventListener('change', paint);
   btn.onclick = () => {
     const label = sel.id ? document.querySelector(`label[for="${sel.id}"]`) : null;
@@ -405,7 +405,7 @@ function enhanceFigureSelect(sel) {
   paint();
 }
 // Werte, die per Code gesetzt werden, lösen kein Ereignis aus - kurz nachsehen.
-setInterval(() => { enhancedFigureSelects.forEach(s => { try { s._fpPaint(); } catch (e) {} }); }, 800);
+setInterval(() => { enhancedFigureSelects.forEach(s => { try { s._fpPaint(); } catch (e) { quietErr(e); } }); }, 800);
 
 function pickFigures(n) {
   const all = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator && !ageIssue(characterFromVersion(f)); });
@@ -423,11 +423,11 @@ const ps = { active: false };
 // läuft als heimliche Wertung mit.
 const spd = { active: false, list: [], i: -1, token: 0, start: 0, roundMs: 180000, results: [], backup: null, timer: null };
 async function openSpeedDating() {
-  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) {}
+  try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const n = +(localStorage.getItem('companion_sdCount') || 5), mins = +(localStorage.getItem('companion_sdMinutes') || 3);
   const list = pickFigures(n);
   if (list.length < 2) { alert('Für Speed-Dating braucht es mindestens zwei Figuren.'); return; }
-  try { interruptPlayback(); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   spd.backup = stageBackup(); spd.active = true; spd.list = list; spd.i = -1; spd.results = []; spd.roundMs = mins * 60000;
   safeSet('companion_sceneDesc', 'Speed-Dating in einer kleinen Bar mit gedämpftem Licht: Til sitzt an einem Tisch, die Frauen kommen nacheinander für ein paar Minuten zu ihm. Jede will ihn überzeugen, dass er am Ende sie wählt.');
   const st = spd.st = stageView('sdView', `
@@ -449,7 +449,7 @@ function sdTick() {
   if (!spd.active || spd.i < 0 || spd.i >= spd.list.length) return;
   const left = spd.roundMs - (Date.now() - spd.start);
   const r = spd.results[spd.i];
-  try { if (hr.connected && hr.bpm) { r.hr.push(hr.bpm); } } catch (e) {}
+  try { if (hr.connected && hr.bpm) { r.hr.push(hr.bpm); } } catch (e) { quietErr(e); }
   spd.st.q('.st-bar i').style.width = Math.max(0, Math.min(100, 100 * (1 - left / spd.roundMs))) + '%';
   spd.st.q('.st-tag').textContent = '⏱️ ' + rlFmt(Math.max(0, left));
   if (left <= 0) sdNext();
@@ -479,8 +479,8 @@ async function sdLoop(my) {
 async function sdNext() {
   if (!spd.active) return;
   spd.token++;
-  try { interruptPlayback(); } catch (e) {}
-  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+  try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   spd.i++;
   if (spd.i >= spd.list.length) { sdChoose(); return; }
   const f = spd.list[spd.i], v = latestVersion(f), my = spd.token, me = meFigure();
@@ -499,7 +499,7 @@ async function sdNext() {
   if (pick) { const b = await dbGet(STORE_IMAGES, pick.key).catch(() => null); if (b && my === spd.token) st.show(URL.createObjectURL(b)); }
   else { const u = await hiResUrl(v); if (u) st.show(u); }
   // Ein Bild, wie sie sich zu dir an den Tisch setzt
-  if (apiKeyFor('companion_apiKey_venice')) rlMakeImage(`${v.name} setzt sich beim Speed-Dating in einer gemütlichen Bar zu ihm an den kleinen Tisch, Kerzenlicht, sie schaut ihn direkt an, flirtend, in einem Outfit, das zu ihr passt.`, [characterFromVersion(f)], true).then(r => { if (r && r.dataUrl && my === spd.token) st.show(r.dataUrl); }).catch(() => {});
+  if (apiKeyFor('companion_apiKey_venice')) rlMakeImage(`${v.name} setzt sich beim Speed-Dating in einer gemütlichen Bar zu ihm an den kleinen Tisch, Kerzenlicht, sie schaut ihn direkt an, flirtend, in einem Outfit, das zu ihr passt.`, [characterFromVersion(f)], true).then(r => { if (r && r.dataUrl && my === spd.token) st.show(r.dataUrl); }).catch(quietErr);
   sdLoop(my);
 }
 function sdChoose() {
@@ -520,7 +520,7 @@ async function sdPicked(win, pulseWin) {
   const others = spd.results.filter(r => r !== win).map(r => latestVersion(r.f).name);
   st.q('.st-center').innerHTML = `<div style="font-size:24px;">${esc(wv.name)} ❤</div><div class="sd-com" style="font-size:15px; font-family:inherit; margin-top:14px; text-align:left;"></div>`;
   st.q('.st-name').textContent = 'Gewählt: ' + wv.name;
-  const R = gameRecords(); R.sdWins = R.sdWins || {}; R.sdWins[wv.name] = (R.sdWins[wv.name] || 0) + 1; try { safeSet('companion_gameRecords', JSON.stringify(R)); } catch (e) {}
+  const R = gameRecords(); R.sdWins = R.sdWins || {}; R.sdWins[wv.name] = (R.sdWins[wv.name] || 0) + 1; try { safeSet('companion_gameRecords', JSON.stringify(R)); } catch (e) { quietErr(e); }
   if (pulseWin && pulseWin !== win) addMsg('system', `⏱️ Speed-Dating: Gewählt hast du ${wv.name} - dein Puls schlug am höchsten bei ${latestVersion(pulseWin.f).name}.`);
   // Die anderen kommentieren - kurz, eifersüchtig, großmütig, ganz wie sie sind
   try {
@@ -534,9 +534,9 @@ Format: „Name: Text", je eine Zeile.`, [{ role: 'user', content: 'Los.' }], 0.
     for (const ln of lines) {
       if (!spd.active) break;
       st.q('.sd-com').insertAdjacentHTML('beforeend', `<div style="margin:6px 0;"><b style="color:var(--gold);">${esc(ln.role.split(' ')[0])}:</b> ${esc(stripAudioTags(ln.text))}</div>`);
-      try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) {}
+      try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   if (!spd.active) return;
   st.q('.st-buttons').innerHTML = `<button type="button" class="btn-primary sd-go" style="width:auto; height:50px; padding:0 22px;">💬 Weiter mit ${esc(wv.name.split(' ')[0])}</button><button type="button" class="btn-secondary sd-end" style="width:auto; height:50px; padding:0 18px;">Beenden</button>`;
   st.q('.sd-go').onclick = () => {
@@ -575,7 +575,7 @@ function pitchesToday() {
 }
 function dayKeyLocal() { const d = new Date(Date.now() - 5 * 3600000); return d.toISOString().slice(0, 10); }
 function pitchSave(P) {
-  if (P.cards.length > PITCH_MAX) { P.cards.slice(PITCH_MAX).forEach(c => { dbDelete(STORE_IMAGES, 'pitch_' + c.key).catch(() => {}); }); P.cards = P.cards.slice(0, PITCH_MAX); }
+  if (P.cards.length > PITCH_MAX) { P.cards.slice(PITCH_MAX).forEach(c => { dbDelete(STORE_IMAGES, 'pitch_' + c.key).catch(quietErr); }); P.cards = P.cards.slice(0, PITCH_MAX); }
   safeSet('companion_pitches', JSON.stringify(P));
 }
 async function openPitches(force, count) {
@@ -625,7 +625,7 @@ async function makePitches(count) {
   const recent = old ? old.cards.slice(0, 15).map(c => c.title).filter(Boolean) : [];
   const zahl = ['eine', 'zwei', 'drei', 'vier', 'fünf'][count - 1];
   // Mischen: wer zuletzt oft auf Karten war, rückt nach hinten - wer selten dran war, kommt nach vorn
-  let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) {}
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) { quietErr(e); }
   const sel = pool.map(x => ({ x, w: (seen[x.v.name] || 0) + Math.random() * 1.5 })).sort((a, b) => a.w - b.w).slice(0, 10).map(o => o.x);
   const coreBit = v => { const c = String(v.core || ''); const m = (c.match(/Motiv:[^\n|]*/) || [''])[0], vl = (c.match(/(Vorlieben[^:\n]*|Fetisch[^:\n]*):[^\n|]*/i) || [''])[0]; return (m || vl) ? ' | ' + [m, vl].filter(Boolean).join(' · ').slice(0, 220) : ''; };
   const threads = Object.values(threadsAll()).filter(t => t && t.stand && (t.offen || []).length).sort((a, b) => b.t - a.t).slice(0, 3);
@@ -653,7 +653,7 @@ Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..
 }
 const pitchBusy = new Set();
 let pitchChain = Promise.resolve();
-function pitchImage(P, i, force) { pitchChain = pitchChain.then(() => pitchImageNow(P, i, force)).catch(() => {}); return pitchChain; }
+function pitchImage(P, i, force) { pitchChain = pitchChain.then(() => pitchImageNow(P, i, force)).catch(quietErr); return pitchChain; }
 async function pitchImageNow(P, i, force) {
   const card = P.cards[i]; if (!card) return;
   const id = card.key;
@@ -708,7 +708,7 @@ function renderPitches(P) {
       if (b) { img.dataset.scene = '1'; img.src = URL.createObjectURL(b); }
       else if (!c.imgTried && (c.isNew || i < 3)) pitchImage(P, i);   // nur für frische Karten automatisch - ältere auf Tipp (↻ Bild)
       else { const w = document.getElementById('ptWait_' + c.key); if (w) w.textContent = ''; }
-    }).catch(() => {});
+    }).catch(quietErr);
     card.querySelector('button[data-i]').onclick = () => {
       const cur = pitchesToday(); const k = cur ? cur.cards.findIndex(x => x.key === c.key) : -1;
       if (k >= 0) { cur.cards[k].played = (cur.cards[k].played || 0) + 1; safeSet('companion_pitches', JSON.stringify(cur)); }
@@ -723,7 +723,7 @@ function renderPitches(P) {
     del.onclick = () => {
       if (!confirm(`„${c.title}" aus dem Stapel entfernen?`)) return;
       const cur = pitchesToday(); if (!cur) return;
-      cur.cards = cur.cards.filter(x => x.key !== c.key); dbDelete(STORE_IMAGES, 'pitch_' + c.key).catch(() => {});
+      cur.cards = cur.cards.filter(x => x.key !== c.key); dbDelete(STORE_IMAGES, 'pitch_' + c.key).catch(quietErr);
       safeSet('companion_pitches', JSON.stringify(cur));
       const y = els.ptList.scrollTop; renderPitches(cur); els.ptList.scrollTop = Math.min(y, els.ptList.scrollHeight);
     };
@@ -771,7 +771,7 @@ function avaHtml(name, image) {
 }
 function castForHome() {
   if (currentMode === 'live') return characters.filter(c => !c.isUser && !c.isNarrator);
-  try { const raw = JSON.parse(localStorage.getItem(castKey('live')) || 'null'); if (Array.isArray(raw)) return raw.filter(c => !c.isUser && !c.isNarrator); } catch (e) {}
+  try { const raw = JSON.parse(localStorage.getItem(castKey('live')) || 'null'); if (Array.isArray(raw)) return raw.filter(c => !c.isUser && !c.isNarrator); } catch (e) { quietErr(e); }
   return characters.filter(c => !c.isUser && !c.isNarrator);
 }
 function gameTileDefs() {
@@ -830,9 +830,9 @@ function renderHome() {
   els.homeSceneText.textContent = scene ? (firstSentence.length > 160 ? firstSentence.slice(0, 157) + '…' : firstSentence) : 'Noch keine Szene beschrieben - die Figuren wählen selbst einen Ort.';
   els.homeMusic.textContent = musicEnabled() ? '♪ ' + (MUSIC_STYLES[musicStyleSetting()] ? MUSIC_STYLES[musicStyleSetting()].label : 'automatisch') : '';
   renderTiles(els.homeTiles, gameTileDefs().slice(0, 2));
-  try { renderRecapCard(); } catch (e) {}
-  try { const c = wellCfg(); const m = Math.round(usageToday() / 60); els.homeWhen.textContent += ` · heute ${m}${c.limit ? '/' + c.limit : ''} min`; } catch (e) {}
-  let S = null; try { const all = hrLogLoad().sessions; S = all[all.length - 1]; } catch (e) {}
+  try { renderRecapCard(); } catch (e) { quietErr(e); }
+  try { const c = wellCfg(); const m = Math.round(usageToday() / 60); els.homeWhen.textContent += ` · heute ${m}${c.limit ? '/' + c.limit : ''} min`; } catch (e) { quietErr(e); }
+  let S = null; try { const all = hrLogLoad().sessions; S = all[all.length - 1]; } catch (e) { quietErr(e); }
   els.homeLastLabel.style.display = S ? '' : 'none';
   els.homeLast.textContent = S ? `${new Date(S.start).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${Math.round((S.rows[S.rows.length - 1][0] - S.rows[0][0]) / 60)} min · Puls bis ${Math.max(...S.rows.map(r => r[1]))} · ${(S.events || []).filter(e => e.type === 'edge').length} Kanten${(S.events || []).some(e => e.type === 'came') ? ' · 💦' : ''}` : '';
 }
@@ -851,8 +851,8 @@ function updateStage(role) {
   els.stageName.textContent = isNarr ? 'Erzähler' : String(role || '').split(' ')[0];
   els.liveStage.classList.add('talking');
   clearTimeout(stageTimer);
-  try { renderTopCast(isNarr ? null : role); } catch (e) {}
-  stageTimer = setTimeout(() => { els.liveStage.classList.remove('talking'); try { renderTopCast(null); } catch (e) {} }, 6000);
+  try { renderTopCast(isNarr ? null : role); } catch (e) { quietErr(e); }
+  stageTimer = setTimeout(() => { els.liveStage.classList.remove('talking'); try { renderTopCast(null); } catch (e) { quietErr(e); } }, 6000);
 }
 // 4.68: Besetzung als kleine Bilder oben in der Leiste; wer spricht, leuchtet golden
 function renderTopCast(speaker) {
@@ -927,7 +927,7 @@ function showFigureCard(figure) {
   document.getElementById('fcPlay').onclick = (e) => introduceFigure(v, figure.id, e.currentTarget);
   document.getElementById('fcEdit').onclick = () => { els.figCard.style.display = 'none'; openFigureEditor(figure, true); };
   const cb = document.getElementById('fcCast');
-  if (cb && !inCast) cb.onclick = () => { addFigureToCast(figure.id); saveCharacters(); cb.textContent = 'In der Szene ✓'; cb.disabled = true; try { renderFigureList(); } catch (e) {} };
+  if (cb && !inCast) cb.onclick = () => { addFigureToCast(figure.id); saveCharacters(); cb.textContent = 'In der Szene ✓'; cb.disabled = true; try { renderFigureList(); } catch (e) { quietErr(e); } };
 }
 
 function showFigures() {
@@ -946,7 +946,7 @@ function switchMode(mode) {
   // beim Öffnen der Geschichte wird die Liste deshalb neu gezeichnet.
   if (mode === 'story') renderStoryCast();
 
-  try { localStorage.setItem('companion_mode', mode); } catch (e) {}
+  try { localStorage.setItem('companion_mode', mode); } catch (e) { quietErr(e); }
   showOnly(mode === 'story' ? 'story' : 'live');
   if (mode === 'live') renderLivePanel();
   if (mode === 'live' && els.liveSetupChip && !history.length) { els.liveSetup.style.display = ''; els.liveSetupChip.style.display = 'none'; }
@@ -1003,7 +1003,7 @@ async function refreshNavStories() {
       empty.style.cssText = 'padding:8px 18px; font-size:12.5px; color:var(--text-dim);';
       empty.textContent = 'Noch keine aufbewahrt.';
       els.navStories.appendChild(empty);
-      try { const shelf = document.getElementById('storyShelf'); if (shelf) shelf.innerHTML = '<p class="hint" style="margin:0;">Noch keine aufbewahrt - erzeugte Geschichten mit „Diese sichern" hier ablegen.</p>'; } catch (e) {}
+      try { const shelf = document.getElementById('storyShelf'); if (shelf) shelf.innerHTML = '<p class="hint" style="margin:0;">Noch keine aufbewahrt - erzeugte Geschichten mit „Diese sichern" hier ablegen.</p>'; } catch (e) { quietErr(e); }
       return;
     }
     // Regal im Geschichtenmodus: alle aufbewahrten, neueste zuerst - antippen lädt, ▶ lädt und spielt
@@ -1015,9 +1015,9 @@ async function refreshNavStories() {
         row.querySelector('.ss-n').textContent = entry.name || 'Geschichte';
         const load = () => { els.savedStorySelect.value = key; els.loadStoryBtn.click(); };
         row.querySelector('.ss-open').onclick = () => { load(); showToast('Geschichte geladen - unten auf „Abspielen"'); };
-        row.querySelector('.ss-play').onclick = () => { load(); setTimeout(() => { try { if (!els.playStoryBtn.disabled) els.playStoryBtn.click(); } catch (e) {} }, 700); };
+        row.querySelector('.ss-play').onclick = () => { load(); setTimeout(() => { try { if (!els.playStoryBtn.disabled) els.playStoryBtn.click(); } catch (e) { quietErr(e); } }, 700); };
         shelf.appendChild(row);
-      }); } } catch (e) {}
+      }); } } catch (e) { quietErr(e); }
     saved.slice(-8).reverse().forEach((entry, i) => {
       const key = keys[keys.length - 1 - i];
       const item = document.createElement('button');
@@ -1058,23 +1058,23 @@ function resetSession(reason) {
   // vor dem Leeren: was noch nicht im Gedächtnis ist, jetzt merken
   memFlush();
   convId++;
-  try { if (game.running) endGame(reason || 'neu'); } catch (e) {}
-  try { interruptPlayback(); } catch (e) {}
+  try { if (game.running) endGame(reason || 'neu'); } catch (e) { quietErr(e); }
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   history = [];
   sceneStep = 0;
   readyGate = 'off';
-  try { updateReadyButton(); } catch (e) {}
+  try { updateReadyButton(); } catch (e) { quietErr(e); }
   resetArousal();
-  try { setAmbience(null); setMusic(null); } catch (e) {}
+  try { setAmbience(null); setMusic(null); } catch (e) { quietErr(e); }
   motionWish.active = false; motionWish.rampStart = 0;
   sceneImageMemory.prompt = ''; sceneImageMemory.framings = []; sceneImageMemory.state = ''; sceneImageMemory.seed = 1 + Math.floor(Math.random() * SEED_MAX);
   // Puls-Labor: jede Sitzung ist eine eigene Messreihe
-  try { if (hrLog.session) { hrLogSave(); hrLog.session = null; } } catch (e) {}
-  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} });
+  try { if (hrLog.session) { hrLogSave(); hrLog.session = null; } } catch (e) { quietErr(e); }
+  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
 }
 els.navNewChat.onclick = () => {
   if (history.length && !confirm('Den bisherigen Verlauf verwerfen und neu beginnen?')) return;
-  try { writeDiaries(history.slice()); } catch (e) {}
+  try { writeDiaries(history.slice()); } catch (e) { quietErr(e); }
   resetSession('neu');
   els.transcript.innerHTML = '';
   addMsg('system', 'Neues Gespräch.');
@@ -1236,7 +1236,7 @@ function aiCast() { return characters.filter(c => !c.isUser && !c.isNarrator); }
 function replyCount() { return (typeof history !== 'undefined' ? history : []).filter(m => m.role === 'assistant').length; }
 function conductorPool() { const inIds = new Set(characters.map(c => c.figureId)); return surprisePool().filter(x => !inIds.has(x.f.id)); }
 function conductorEnter(f, why) {
-  const v = latestVersion(f); addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) {}
+  const v = latestVersion(f); addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) { quietErr(e); }
   // 4.23: bis sie wirklich gesprochen hat, wird ihr Auftritt bei jeder Antwort wiederholt (höchstens 3-mal)
   conductor.newbies = (conductor.newbies || []).filter(x => x.name !== v.name).concat([{ name: v.name, startN: replyCount(), tries: 0 }]);
   conductor.note += `\nAUFTRITT: ${v.name} kommt JETZT dazu${why ? ' (' + why + ')' : ''} - sie tritt in dieser Antwort auf, in ihrer Art, mit ihrer eigenen Stimme; die anderen reagieren darauf (überrascht, erfreut, eifersüchtig - je nach Charakter und Beziehung).`;
@@ -1250,7 +1250,7 @@ function conductorExit(c, why) {
 }
 // vor jeder Antwort: Abgänge der letzten Antwort vollziehen, ausdrückliche Wünsche, sonst vorbereitete Entscheidung
 function conductorBefore(userText) {
-  try { cpBefore(userText); } catch (e) {}
+  try { cpBefore(userText); } catch (e) { quietErr(e); }
   if (conductor.conv !== convId) { conductor.conv = convId; conductor.gone = []; conductor.newbies = []; }
   if (conductor.exits.length) {
     const gone = conductor.exits.slice(); conductor.exits = [];
@@ -1264,8 +1264,8 @@ function conductorBefore(userText) {
     const spoke = (name, fromN) => { const first = name.split(' ')[0].toLowerCase(); return history.filter(m => m.role === 'assistant').slice(fromN).some(m => String(m.content || '').split('\n').some(l => { const k = l.replace(/^[\s*_]+/, '').toLowerCase(); return k.startsWith(first) && k.indexOf(':') > 0 && k.indexOf(':') <= first.length + 30; })); };
     conductor.newbies = (conductor.newbies || []).filter(x => characters.some(c => c.name === x.name) && !spoke(x.name, x.startN) && x.tries < 3);
     conductor.newbies.forEach(x => { x.tries++; conductor.note += `\nNEU DABEI: ${x.name} ist gerade dazugekommen und hat noch NICHTS gesagt - sie spricht in dieser Antwort unbedingt (eigene Zeile mit ihrem Namen), stellt sich in ihrer Art vor, und die anderen begrüßen sie.`; });
-  } catch (e) {}
-  if (hostActive()) { return hostBefore(userText).catch(() => {}); }   // im Salon mischt die Gastgeberin, nicht der Dirigent
+  } catch (e) { quietErr(e); }
+  if (hostActive()) { return hostBefore(userText).catch(quietErr); }   // im Salon mischt die Gastgeberin, nicht der Dirigent
   const t = String(userText || '').toLowerCase(); const pool = surprisePool();
   const firstOf = x => x.v.name.split(' ')[0].toLowerCase(), esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // ausdrücklich: auch ohne eingeschalteten Dirigenten
@@ -1298,8 +1298,8 @@ function conductorBefore(userText) {
     const inIds = new Set(characters.map(c => c.figureId));
     const free = pool.filter(x => !inIds.has(x.f.id));
     if (free.length) {
-      const relOf = x => { for (const c of aiCast()) { try { const r = relGet(c, { name: x.v.name, figureId: x.f.id }); if (r) return c.name.split(' ')[0] + ': ' + relText(r); } catch (e) {} } return ''; };
-      const scored = free.map(x => { let st = {}; try { st = figureStats(x.f) || {}; } catch (e) {} const txt = (figureGist(x.v) + ' ' + (x.v.persona || '') + ' ' + (x.v.core || '')).toLowerCase(); const crazy = (txt.match(/verrückt|chaot|durchgeknallt|exzentr|unberechenbar|verspielt|wild|schräg|abgedreht|überdreht|impulsiv|frech|spontan/g) || []).length; return { f: x.f, v: x.v, rel: relOf(x), dom: +st.dom || 50, soft: +st.soft || 50, crazy }; });
+      const relOf = x => { for (const c of aiCast()) { try { const r = relGet(c, { name: x.v.name, figureId: x.f.id }); if (r) return c.name.split(' ')[0] + ': ' + relText(r); } catch (e) { quietErr(e); } } return ''; };
+      const scored = free.map(x => { let st = {}; try { st = figureStats(x.f) || {}; } catch (e) { quietErr(e); } const txt = (figureGist(x.v) + ' ' + (x.v.persona || '') + ' ' + (x.v.core || '')).toLowerCase(); const crazy = (txt.match(/verrückt|chaot|durchgeknallt|exzentr|unberechenbar|verspielt|wild|schräg|abgedreht|überdreht|impulsiv|frech|spontan/g) || []).length; return { f: x.f, v: x.v, rel: relOf(x), dom: +st.dom || 50, soft: +st.soft || 50, crazy }; });
       const known = scored.filter(x => x.rel).sort(() => Math.random() - 0.5);
       const rest = scored.filter(x => !x.rel).sort(() => Math.random() - 0.5);
       // je eine eher ruhige und eine eher harte Wahl, bekannte Figuren zuerst
@@ -1367,7 +1367,7 @@ function addFigureToCast(figureId) {
   // vorher blieb die alte als normale Figur stehen (die KI hätte dann „Til" gespielt) und es wirkte, als ginge nichts.
   if (copy.isUser) {
     const old = characters.filter(c => c.isUser);
-    if (old.length) { characters = characters.filter(c => !c.isUser); try { showToast(`${copy.name} ist jetzt „Ich" im Gespräch - statt ${old.map(c => c.name).join(', ')}`); } catch (e) {} }
+    if (old.length) { characters = characters.filter(c => !c.isUser); try { showToast(`${copy.name} ist jetzt „Ich" im Gespräch - statt ${old.map(c => c.name).join(', ')}`); } catch (e) { quietErr(e); } }
   }
   characters.push(copy);
   if (copy.isUser) keepSingleUser(copy.figureId);
@@ -1486,9 +1486,9 @@ els.elevenModel.onchange = () => {
 els.liveVoiceMotion.onchange = () => safeSet('companion_voiceMotion', els.liveVoiceMotion.checked ? 'true' : 'false');
 let fillerPreviewAudio = null;
 function playFillerPreview(url) {
-  if (fillerPreviewAudio) { try { fillerPreviewAudio.pause(); } catch (e) {} }
+  if (fillerPreviewAudio) { try { fillerPreviewAudio.pause(); } catch (e) { quietErr(e); } }
   fillerPreviewAudio = new Audio(url);
-  fillerPreviewAudio.play().catch(() => {});
+  fillerPreviewAudio.play().catch(quietErr);
 }
 function renderFillerPreview() {
   const box = els.fillerPreviewList;
@@ -1534,7 +1534,7 @@ function renderFillerPreview() {
             const k = fillerCacheKey(fv.voiceId, fv.modelId, t);
             const old = fillerUrls.get(k);
             if (old) { URL.revokeObjectURL(old); fillerUrls.delete(k); }
-            try { await dbDelete(STORE_AUDIO, k); } catch (e) {}
+            try { await dbDelete(STORE_AUDIO, k); } catch (e) { quietErr(e); }
             const url = await fillerUrl(fv.voiceId, fv.modelId, t, true);
             if (url) playFillerPreview(url); else label.textContent += '  (Fehler)';
           } finally { redo.disabled = false; }
@@ -1568,8 +1568,8 @@ els.liveStartBtn.onclick = () => {
   els.liveSetup.style.display = 'none';
   els.liveSetupChip.style.display = '';
   prewarmFillers();
-  try { updateAmbience(); } catch (e) {}
-  try { startMicSense(); } catch (e) {}
+  try { updateAmbience(); } catch (e) { quietErr(e); }
+  try { startMicSense(); } catch (e) { quietErr(e); }
   if (!history.length) addMsg('system', 'Besetzung: ' + characters.map(c => c.name).join(', ') + '.');
   if (els.gameSelect.value) { startGame(els.gameSelect.value); return; }
   els.textInput.focus();
@@ -2279,12 +2279,12 @@ async function runStory() {
 
     highlightChunk(i);
     setStoryProgress((i + 1) / story.chunks.length);
-    try { fwPrefetchChunks(story.chunks.slice(i + 1, i + 3)); } catch (e) {}   // Gerät rechnet selbst: nächste Wellen schon einspielen
+    try { fwPrefetchChunks(story.chunks.slice(i + 1, i + 3)); } catch (e) { quietErr(e); }   // Gerät rechnet selbst: nächste Wellen schon einspielen
     schedulePhases(chunk, current.durationMs);
-    try { storySoundscape(i, current.durationMs, myGen); } catch (e) {}
+    try { storySoundscape(i, current.durationMs, myGen); } catch (e) { quietErr(e); }
     noteSpeaker(chunk.role);
     if (chunk.role === 'narrator' && !(chunk.cues && chunk.cues.length) && !Object.keys(chunk.phases || {}).some(k => (chunk.phases[k] || []).length)) {
-      try { applyNarrationMotion(chunk.text); } catch (e) {}
+      try { applyNarrationMotion(chunk.text); } catch (e) { quietErr(e); }
     }
     let cueCtl = null;
     if (chunk.cues && chunk.cues.length) {
@@ -2299,7 +2299,7 @@ async function runStory() {
 
     if (!story.playing) break;
     // Zwischenlaut wie im Live-Gespräch - im Hörspiel etwas häufiger.
-    if (nextPromise) { try { await interludeFiller(chunk.text, playbackGeneration, { story: true }); } catch (e) {} }
+    if (nextPromise) { try { await interludeFiller(chunk.text, playbackGeneration, { story: true }); } catch (e) { quietErr(e); } }
     if (story.gen !== myGen || !story.playing) break;
     story.index = nextIndex;
     if (!nextPromise) break;
@@ -2404,7 +2404,7 @@ function stopStory() {
   story.gen++;
   clearPhaseTimers();
   clearCueTimers();
-  if (story.audio) { try { story.audio.pause(); } catch (e) {} }
+  if (story.audio) { try { story.audio.pause(); } catch (e) { quietErr(e); } }
   if (story.resolveCurrent) { story.resolveCurrent(); story.resolveCurrent = null; }
   speechSynthesis.cancel();
   device1.setMotion({ texture: 'stop' });
@@ -2429,7 +2429,7 @@ function seekToChunk(i) {
   story.gen++;   // macht jeden noch laufenden Durchlauf ungültig, ohne ihn abzuwarten
   clearPhaseTimers();
   clearCueTimers();
-  if (story.audio) { try { story.audio.pause(); } catch (e) {} }
+  if (story.audio) { try { story.audio.pause(); } catch (e) { quietErr(e); } }
   if (story.resolveCurrent) { story.resolveCurrent(); story.resolveCurrent = null; }
   speechSynthesis.cancel();
 
@@ -2611,7 +2611,7 @@ document.getElementById('homeSpeedBtn').onclick = () => openSpeedDating();
 document.getElementById('ptRefresh').onclick = () => openPitches(true, 3);
 document.getElementById('ptBack').onclick = () => { els.pitchView.style.display = 'none'; };
 document.getElementById('swipeOpenBtn').onclick = openSwipe;
-document.getElementById('swBack').onclick = () => { try { stopSigMoment(true); } catch (e) {} els.swipeView.style.display = 'none'; try { renderFigureList(); } catch (e) {} };
+document.getElementById('swBack').onclick = () => { try { stopSigMoment(true); } catch (e) { quietErr(e); } els.swipeView.style.display = 'none'; try { renderFigureList(); } catch (e) { quietErr(e); } };
 document.getElementById('swNo').onclick = () => swipeAct('no');
 document.getElementById('swYes').onclick = () => swipeAct('yes');
 document.getElementById('swChat').onclick = () => swipeAct('chat');
@@ -2887,7 +2887,7 @@ function openCharMap(noRate, viewId) {
     } else if (vid === 'dyn') todo = D.map(d => ({ d, hint: DIR[d.top] }));
     else todo = D.map(d => { const sx = (d.d[VW.x] || 0), sy = (d.d[VW.y] || 0), parts = [Math.abs(sx) >= 0.2 ? CM_DIMS[VW.x][sx < 0 ? 0 : 1] : '', Math.abs(sy) >= 0.2 ? CM_DIMS[VW.y][sy < 0 ? 0 : 1] : ''].filter(Boolean); return { d, hint: parts.length ? `Verstärke deutlich, dass sie ${parts.join(' und ')} ist - spürbar in Sprache, Handlung und Vorlieben` : DIR.unbestimmt }; });
     const b = ev.currentTarget; if (!confirm(`${todo.length} Figur${todo.length === 1 ? '' : 'en'} schärfen?\n\n` + todo.map(t => '• ' + t.d.v.name).join('\n'))) return; b.disabled = true; let ok = 0;
-    for (let i = 0; i < todo.length; i++) { b.textContent = `✨ Schärfe … ${i + 1}/${todo.length}`; const f = todo[i].d.f; try { const c = characterFromVersion(f); const core = await sharpenCharacter(c, todo[i].hint); if (core) { c.core = core; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { core }) : x); ok++; } } catch (err) {} }
+    for (let i = 0; i < todo.length; i++) { b.textContent = `✨ Schärfe … ${i + 1}/${todo.length}`; const f = todo[i].d.f; try { const c = characterFromVersion(f); const core = await sharpenCharacter(c, todo[i].hint); if (core) { c.core = core; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { core }) : x); ok++; } } catch (err) { quietErr(err); } }
     showToast(`${ok} von ${todo.length} Figuren geschärft`); openCharMap(false, vid);
   };
 }
@@ -2897,10 +2897,10 @@ document.getElementById('sharpenAllBtn').onclick = async (e) => {
   btn.disabled = true; let ok = 0;
   for (let i = 0; i < list.length; i++) {
     btn.textContent = `✨ Schärfe … ${i + 1}/${list.length}`;
-    try { const c = characterFromVersion(list[i]); const core = await sharpenCharacter(c); if (core) { c.core = core; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === list[i].id ? Object.assign(x, { core }) : x); ok++; } } catch (err) {}
+    try { const c = characterFromVersion(list[i]); const core = await sharpenCharacter(c); if (core) { c.core = core; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === list[i].id ? Object.assign(x, { core }) : x); ok++; } } catch (err) { quietErr(err); }
   }
   btn.disabled = false; btn.textContent = '✨ Alle Charaktere schärfen';
-  showToast(`${ok} von ${list.length} Charakteren geschärft`); try { renderFigureList(); } catch (err) {}
+  showToast(`${ok} von ${list.length} Charakteren geschärft`); try { renderFigureList(); } catch (err) { quietErr(err); }
 };
 document.getElementById('deriveAllBtn').onclick = (e) => deriveAllFromPortraits(e.currentTarget);
 // Galerien auffüllen: jede Figur (auch das Ich) bekommt Bilder, bis sie
@@ -2923,9 +2923,9 @@ document.getElementById('portfolioAllBtn').onclick = async (e) => {
   for (const x of list) {
     if (portfolioRun.stop) break;
     btn.textContent = `📸 ${done + 1}/${list.length} ${latestVersion(x.f).name} · tippen = anhalten`;
-    try { made += await makePortfolio(x.f, null, { max: x.need, allowMe: true, stop: () => portfolioRun && portfolioRun.stop }); } catch (err) {}
+    try { made += await makePortfolio(x.f, null, { max: x.need, allowMe: true, stop: () => portfolioRun && portfolioRun.stop }); } catch (err) { quietErr(err); }
     done++;
-    try { renderFigureList(); } catch (err) {}
+    try { renderFigureList(); } catch (err) { quietErr(err); }
   }
   const stopped = portfolioRun.stop;
   portfolioRun = null;
@@ -2954,7 +2954,7 @@ document.getElementById('cfgMode').onchange = (e) => safeSet('companion_phantomM
   wf.onchange = ch; wt.onchange = ch; }
 renderWell();
 // Gleich beim Öffnen prüfen (nach dem Entsperren erneut, siehe wellTick)
-setTimeout(() => { try { const r = blockedReason(); if (r) showLimitScreen(r); } catch (e) {} }, 300);
+setTimeout(() => { try { const r = blockedReason(); if (r) showLimitScreen(r); } catch (e) { quietErr(e); } }, 300);
 document.getElementById('homeFireBtn').onclick = openCampfire;
 els.cfTopic.onchange = () => { els.cfTopicCustom.style.display = els.cfTopic.value === 'custom' ? '' : 'none'; };
 document.getElementById('cfStart').onclick = startCampfire;

@@ -16,6 +16,48 @@ window.__appHeld = [];
   window.__appRelease = () => { window.setTimeout = st; window.setInterval = si; if (raf) window.requestAnimationFrame = raf; window.__appLoading = false; const q = window.__appHeld.splice(0); q.forEach(f => { try { f(); } catch (e) { console.error(e); } }); };
 }
 
+// ---------- Leise Fehler (4.79) ----------
+// Viele Stellen fangen Fehler ab, damit die App weiterläuft („catch (e) { quietErr(e); }“). Früher verschwanden
+// sie dabei spurlos. Jetzt merkt sich quietErr jede Fundstelle einmal (mit Anzahl), damit sie im
+// Werkstattbuch und im „Bericht für Claude“ auftaucht. Kein Gesprächstext, nur Fehlermeldung und Ort.
+const QE_KEY = 'companion_quietErrors';
+const qe = { map: null, saveT: 0, sec: 0, inSec: 0, dropped: 0 };
+// Erwartbare, harmlose Fälle: abgebrochenes Abspielen, gesperrtes Autoplay, leere oder kaputte Speicherwerte
+const QE_BENIGN = /play\(\) request|interrupted by a (call to pause|new load)|user aborted|aborted by the user|The operation was aborted|Unexpected (end|token)|is not valid JSON|JSON\.parse|in JSON at position|NotAllowedError|AbortError|ResizeObserver loop/i;
+function qeLoad() { if (!qe.map) { try { qe.map = new Map(JSON.parse(localStorage.getItem(QE_KEY) || '[]')); } catch (x) { qe.map = new Map(); } } return qe.map; }
+function qeSite(stack, skip) {
+  const lines = String(stack || '').split('\n').filter(l => /\/js\/[\w-]+\.js:\d+/.test(l) && !/quietErr|qeSite/.test(l));
+  const m = (lines[skip || 0] || '').match(/\/js\/([\w-]+\.js):(\d+)/);
+  if (m) return m[1] + ':' + m[2];
+  // sonst: erste Stelle außerhalb von quietErr (z. B. index.html oder eingefügter Code)
+  const o = String(stack || '').split('\n').find(l => /:\d+:\d+\)?$/.test(l.trim()) && !/quietErr|qeSite/.test(l));
+  const k = o && o.trim().match(/([^\/\s(]+):(\d+):\d+\)?$/);
+  return k ? k[1] + ':' + k[2] : '';
+}
+function quietErr(e) {
+  try {
+    const now = Date.now(), s = now / 1000 | 0;
+    if (s !== qe.sec) { qe.sec = s; qe.inSec = 0; }
+    if (++qe.inSec > 60) { qe.dropped++; return; }          // Schutz: ein Fehler in einer schnellen Schleife bremst nichts aus
+    const name = (e && e.name) || typeof e, msg = String((e && e.message) || e || '?').slice(0, 160);
+    if (QE_BENIGN.test(name + ' ' + msg)) return;
+    const thrown = qeSite(e && e.stack, 0), caught = qeSite(new Error().stack, 0);
+    const key = msg + '@' + (thrown || caught);
+    const M = qeLoad(), it = M.get(key);
+    if (it) { it.n++; it.last = now; }
+    else {
+      M.set(key, { msg, name, thrown, caught, n: 1, first: now, last: now, v: typeof APP_VERSION === 'string' ? APP_VERSION : '' });
+      if (M.size > 80) { const old = [...M.entries()].sort((a, b) => a[1].last - b[1].last)[0]; M.delete(old[0]); }
+    }
+    if (!qe.saveT) qe.saveT = setTimeout(() => { qe.saveT = 0; try { localStorage.setItem(QE_KEY, JSON.stringify([...qeLoad()])); } catch (x) {} }, 3000);
+  } catch (x) {}
+}
+function quietErrList() { return [...qeLoad().values()].sort((a, b) => b.last - a.last); }
+function quietErrClear() { qe.map = new Map(); try { localStorage.removeItem(QE_KEY); } catch (x) {} }
+// Auch Fehler, die niemand abfängt, landen hier
+window.addEventListener('error', ev => { if (ev && ev.error) quietErr(ev.error); else if (ev && ev.message) quietErr({ name: 'Fehler', message: ev.message, stack: (ev.filename || '') + ':' + (ev.lineno || '') }); });
+window.addEventListener('unhandledrejection', ev => quietErr(ev && ev.reason));
+
 // ---------- Früh gebraucht: Abfragen, die schon beim Start laufen ----------
 // (stand vorher in 04-geraet-ki-musik-puls.js)
 function herCallHardNo() { return localStorage.getItem('companion_herCallHardNo') === 'true'; }
@@ -176,7 +218,7 @@ function sfxEnabled() { return localStorage.getItem('companion_sfx') === 'true';
             if (done) { c.close(); release(); } else c.enqueue(value);
           } catch (e) { release(); c.error(e); }
         },
-        cancel(reason) { release(); try { reader.cancel(reason); } catch (e) {} },
+        cancel(reason) { release(); try { reader.cancel(reason); } catch (e) { quietErr(e); } },
       });
       return new Response(stream, { status: res.status, statusText: res.statusText, headers: res.headers });
     } catch (e) { release(); throw e; }
@@ -253,7 +295,7 @@ const APP_DEFAULTS = {
 };
 try {
   Object.entries(APP_DEFAULTS).forEach(([k, v]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); });
-} catch (e) {}
+} catch (e) { quietErr(e); }
 // 3.92: Venice hat gemma-4-uncensored abgeschaltet (1.12.2026) und schaltet deepseek-v4-1-flash am 23.12.2026 ab.
 // Einmalig auf die Nachfolger umstellen - nur, wo noch eins der alten Modelle steht.
 try {
@@ -266,7 +308,7 @@ try {
     // Emotionale Figuren: v4 statt v3 (nur wenn v4 Turbo gewählt ist, das passt die Kette selbst an)
     localStorage.setItem('companion_modelMigr392', '1');
   }
-} catch (e) {}
+} catch (e) { quietErr(e); }
 // ============================================================================
 //  HIER DEINE ZUGANGSDATEN EINTRAGEN - einmal, dann nie wieder
 // ----------------------------------------------------------------------------
@@ -671,7 +713,7 @@ function previewDevice(num, kind) {
     tremor: [{ type: 'move', to: 500, ms: 600 }, { type: 'osc', low: 475, high: 525, bpm: MOTION_LIMITS.maxBpm, texture: 'tremor', ms: 2500 }, { type: 'stop' }],
   }[kind];
   if (!steps) return;
-  if (num === 1 && (kind === 'min' || kind === 'max')) { try { fwSyncSoon(); } catch (e) {} }
+  if (num === 1 && (kind === 'min' || kind === 'max')) { try { fwSyncSoon(); } catch (e) { quietErr(e); } }
   dev.runSequence(steps);
   const what = { min: `untere Grenze ${els[P + 'MinPos'].value}`, max: `obere Grenze ${els[P + 'MaxPos'].value}`,
     speed: `volles Tempo bei Begrenzung ${els[P + 'SpeedCap'].value}`, tremor: `Zittern mit ${els[P + 'FastGap'].value} ms Takt` }[kind];
@@ -741,8 +783,8 @@ function refreshLimitMarkers() {
 setTimeout(refreshLimitMarkers, 0); // after layout so clientHeight is correct
 // Die Spur ist beim Start oft unsichtbar (Höhe 0) - dann lagen beide Striche ganz unten.
 // Neu zeichnen, sobald sie eine Größe bekommt, und ab und zu (Grenzen können auch anderswo geändert werden).
-try { const ro = new ResizeObserver(() => refreshLimitMarkers()); [els.motionTrackFill, els.motionTrackFill2].forEach(f => { if (f && f.parentElement) ro.observe(f.parentElement); }); } catch (e) {}
-setInterval(() => { try { refreshLimitMarkers(); } catch (e) {} }, 2000);
+try { const ro = new ResizeObserver(() => refreshLimitMarkers()); [els.motionTrackFill, els.motionTrackFill2].forEach(f => { if (f && f.parentElement) ro.observe(f.parentElement); }); } catch (e) { quietErr(e); }
+setInterval(() => { try { refreshLimitMarkers(); } catch (e) { quietErr(e); } }, 2000);
 els.apiKeyVenice.value = localStorage.getItem('companion_apiKey_venice') || '';
 els.modelVenice.value = localStorage.getItem('companion_model_venice') || 'venice-uncensored';
 els.imageModel.value = localStorage.getItem('companion_imageModel') || 'venice-sd35';
@@ -821,11 +863,11 @@ function renderTaskModels() {
 
 // 3.96: Es gibt nur noch Venice. Ein früher gespeicherter anderer Anbieter wird umgestellt.
 els.llmProvider.value = 'venice';
-try { if (localStorage.getItem('companion_llmProvider') !== 'venice') localStorage.setItem('companion_llmProvider', 'venice'); } catch (e) {}
+try { if (localStorage.getItem('companion_llmProvider') !== 'venice') localStorage.setItem('companion_llmProvider', 'venice'); } catch (e) { quietErr(e); }
 // 4.08: günstige Venice-Stimmen entfernt - Zuordnungen löschen (alles läuft über ElevenLabs)
-try { localStorage.removeItem('companion_veniceVoices'); } catch (e) {}
+try { localStorage.removeItem('companion_veniceVoices'); } catch (e) { quietErr(e); }
 // 4.05: Wahrheit oder Pflicht entfernt - alte Einstellung aufräumen
-try { localStorage.removeItem('companion_truthdare'); if (localStorage.getItem('companion_game') === 'truthdare') localStorage.setItem('companion_game', ''); } catch (e) {}
+try { localStorage.removeItem('companion_truthdare'); if (localStorage.getItem('companion_game') === 'truthdare') localStorage.setItem('companion_game', ''); } catch (e) { quietErr(e); }
 els.ttsSource.value = localStorage.getItem('companion_ttsSource') || 'browser';
 els.elevenKey.value = localStorage.getItem('companion_elevenKey') || '';
 els.audioCacheEnabled.checked = (localStorage.getItem('companion_audioCache') ?? 'true') === 'true';
@@ -838,7 +880,7 @@ if (localStorage.getItem('companion_bodySenseInit') !== 'true') {
   safeSet('companion_micSense', 'true'); safeSet('companion_bodySenseWhen', 'headphones'); safeSet('companion_bodySenseInit', 'true');
 }
 els.micSenseEnabled.checked = localStorage.getItem('companion_micSense') === 'true';
-{ const sm = document.getElementById('speechMic'); sm.value = speechMicMode(); sm.onchange = () => { safeSet('companion_speechMic', sm.value); if (sm.value === 'scribe') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); els.callMode.value = 'kopfhoerer'; document.getElementById('bargeIn').checked = true; } try { applyMicSettingsNow('Mikrofon: ' + sm.value); } catch (e) {} }; }
+{ const sm = document.getElementById('speechMic'); sm.value = speechMicMode(); sm.onchange = () => { safeSet('companion_speechMic', sm.value); if (sm.value === 'scribe') { safeSet('companion_callMode', 'kopfhoerer'); safeSet('companion_bargeIn', 'true'); els.callMode.value = 'kopfhoerer'; document.getElementById('bargeIn').checked = true; } try { applyMicSettingsNow('Mikrofon: ' + sm.value); } catch (e) { quietErr(e); } }; }
 { const bi = document.getElementById('bargeIn'); bi.checked = localStorage.getItem('companion_bargeIn') !== 'false'; bi.onchange = () => safeSet('companion_bargeIn', bi.checked ? 'true' : 'false'); }
 {
   const w = document.getElementById('bodySenseWhen'), e = document.getElementById('bodyEdge'), info = document.getElementById('bodySenseInfo');
@@ -1319,7 +1361,7 @@ els.exportSettingsBtn.onclick = async () => {
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     const name = `archiv-${stamp}.dat`;
     // Erst einmal automatisch versuchen …
-    try { await deliverFile(blob, name); } catch (e) {}
+    try { await deliverFile(blob, name); } catch (e) { quietErr(e); }
     // … und zusätzlich ein Knopf, der garantiert aus einem frischen Tipp heraus speichert.
     setBackupInfo(`Sicherung fertig: ${(bytes.length / 1048576).toFixed(1)} MB. Kennwort gut aufbewahren. Nicht in den Downloads? Dann unten auf „Datei speichern" tippen.`, true);
     let btn = document.getElementById('bkSaveAgain');
@@ -1365,7 +1407,7 @@ els.importSettingsBtn.onclick = async () => {
       els.importSettingsBtn.dataset.mode = '';
       const msg = await mergeImagesFromBackup(bundle);
       setBackupInfo(msg, true);
-      try { renderFigureList(); } catch (e) {}
+      try { renderFigureList(); } catch (e) { quietErr(e); }
       els.importSettingsBtn.disabled = false;
       return;
     }
@@ -1373,7 +1415,7 @@ els.importSettingsBtn.onclick = async () => {
       els.importSettingsBtn.dataset.mode = '';
       const msg = await mergePortraitsFromBackup(bundle);
       setBackupInfo(msg, true);
-      try { renderFigureList(); } catch (e) {}
+      try { renderFigureList(); } catch (e) { quietErr(e); }
       els.importSettingsBtn.disabled = false;
       return;
     }
@@ -1458,7 +1500,7 @@ const REQUEST_TIMEOUT_MS = 120000;
 let inFlight = new Set();
 
 function abortAllRequests() {
-  inFlight.forEach(c => { try { c.abort(); } catch (e) {} });
+  inFlight.forEach(c => { try { c.abort(); } catch (e) { quietErr(e); } });
   inFlight.clear();
 }
 
@@ -1508,8 +1550,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.78';
+const APP_VERSION = '4.79';
 const CHANGELOG = [
+  { v: '4.79', date: '2026-12-07', items: [
+    '🔎 Leise Fehler werden sichtbar: An über 1.000 Stellen fängt die App Fehler ab, damit nichts abstürzt - bisher verschwanden sie dabei spurlos. Jetzt merkt sie sich jede Stelle einmal (mit Anzahl und Version). Zu sehen im Werkstattbuch unter „Leise Fehler“, und sie gehen mit dem „Bericht für Claude“ mit - nur Fehlermeldung und Ort im Programm, nie Gesprächstext.',
+    'Harmlose Fälle (z. B. abgebrochenes Abspielen) werden gar nicht erst gemerkt. Die Liste bleibt auf dem Gerät und wird nicht abgeglichen.',
+  ] },
   { v: '4.78', date: '2026-12-07', items: [
     '🧱 Unter der Haube aufgeräumt: Die App war eine einzige riesige Datei mit über 40.000 Zeilen. Jetzt liegen Gestaltung (css/app.css) und Programm in 19 Dateien nach Themen (js/01-grundlagen.js bis js/19-start.js) - leichter zu pflegen, Fehler lassen sich schneller finden. Für dich ändert sich nichts.',
     'Ein Ladeschutz sorgt dafür, dass alles in derselben Reihenfolge startet wie vorher. Eine neue Prüfung schlägt an, sobald ein Programmteil beim Laden etwas aus einem späteren Teil braucht - auch bei langsamem Netz.',

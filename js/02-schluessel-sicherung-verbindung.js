@@ -66,7 +66,7 @@ function openDb() {
       // Tab mit neuer Version), lieferte jede spätere Abfrage nichts - Galerie
       // schwarz, Porträts nur noch als Vorschau. Dann neu öffnen statt aufgeben.
       db.onclose = () => { dbPromise = null; };
-      db.onversionchange = () => { try { db.close(); } catch (e) {} dbPromise = null; };
+      db.onversionchange = () => { try { db.close(); } catch (e) { quietErr(e); } dbPromise = null; };
       resolve(db);
     };
     request.onerror = () => { dbPromise = null; reject(request.error); };
@@ -96,7 +96,7 @@ function dbRun(store, mode, action, retried) {
 }
 
 const dbGet = (store, key) => dbRun(store, 'readonly', s => s.get(key));
-const dbPut = (store, key, value) => { if (store === STORE_IMAGES && !window.__syncApplying) { try { const m = JSON.parse(localStorage.getItem('syncmeta_img') || '{}'); m[key] = Date.now(); localStorage.setItem('syncmeta_img', JSON.stringify(m)); window.__syncDirtyAt = Date.now(); } catch (e) {} } return dbRun(store, 'readwrite', s => s.put(value, key)); };
+const dbPut = (store, key, value) => { if (store === STORE_IMAGES && !window.__syncApplying) { try { const m = JSON.parse(localStorage.getItem('syncmeta_img') || '{}'); m[key] = Date.now(); localStorage.setItem('syncmeta_img', JSON.stringify(m)); window.__syncDirtyAt = Date.now(); } catch (e) { quietErr(e); } } return dbRun(store, 'readwrite', s => s.put(value, key)); };
 const dbDelete = (store, key) => dbRun(store, 'readwrite', s => s.delete(key));
 const dbKeys = (store) => dbRun(store, 'readonly', s => s.getAllKeys());
 const dbAll = (store) => dbRun(store, 'readonly', s => s.getAll());
@@ -119,7 +119,7 @@ function audioKey(voiceId, modelId, text) {
 //    Bild-Datenbank und bleibt unberührt.
 const SPEECH_KEY_RE = /^[0-9a-z]+_\d+_[^|]{1,8}(\|ts)?(\|L\d+)?$/;
 async function storageHousekeeping() {
-  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { quietErr(e); }
   try {
     const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
     if (est && est.usage > 350 * 1048576) {
@@ -132,11 +132,11 @@ async function storageHousekeeping() {
         if (freed >= target) break;
         const v = await dbGet(STORE_AUDIO, k).catch(() => null);
         freed += v ? (v.size || (v.blob && v.blob.size) || 0) : 0;
-        await dbDelete(STORE_AUDIO, k).catch(() => {}); n++;
+        await dbDelete(STORE_AUDIO, k).catch(quietErr); n++;
       }
       if (n) logEvent('msg', { role: 'system', text: `Speicher: ${n} alte gesprochene Sätze gelöscht (${(freed / 1048576).toFixed(0)} MB).` });
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   try {
     if (localStorageBytes() > 4.2 * 1048576) {
       let shrunk = 0;
@@ -151,7 +151,7 @@ async function storageHousekeeping() {
       }
       if (shrunk) { saveArchive(); logEvent('msg', { role: 'system', text: `Speicher: ${shrunk} Vorschaubilder verkleinert (Originale bleiben in der Galerie).` }); }
     }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function shrinkDataUrl(dataUrl, maxW, q) {
   return new Promise((resolve, reject) => {
@@ -216,7 +216,7 @@ const sessionStart = Date.now();
 
 let sessionLogTrimmed = false;
 function logEvent(kind, data) {
-  try { if (kind === 'msg' && data && data.role && data.role !== 'system' && typeof cpPrivate === 'function' && cpPrivate()) data = Object.assign({}, data, { text: '(privat)' }); } catch (e) {}
+  try { if (kind === 'msg' && data && data.role && data.role !== 'system' && typeof cpPrivate === 'function' && cpPrivate()) data = Object.assign({}, data, { text: '(privat)' }); } catch (e) { quietErr(e); }
   if (sessionLog.length >= SESSION_LOG_MAX) {
     const i = sessionLog.findIndex(e => e.kind === 'tcode');
     sessionLog.splice(i >= 0 ? i : 0, 1);
@@ -385,13 +385,13 @@ els.copyLogBtn.onclick = async () => {
 // deinen Geräten von selbst gleich - über ein privates GitHub-Repository. Vor dem Hochladen wird alles mit deinem
 // Abgleich-Kennwort verschlüsselt (AES-256-GCM, Schlüssel per PBKDF2 aus dem Kennwort): wer das Repository sieht,
 // sieht nur Zufallsbytes. Das Kennwort verlässt das Gerät nie. Zusammengeführt wird je Eintrag - das Neuere gewinnt.
-const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg)/;
+const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg|quietErrors)/;
 const sync = { busy: false, key: null, keyFor: '', lastAt: 0, shas: {}, status: '', pendingReload: false, imgQueue: 0 };
 function syncCfg() { return { repo: (localStorage.getItem('companion_syncRepo') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), token: (localStorage.getItem('companion_syncToken') || '').trim(), pass: localStorage.getItem('companion_syncPass') || '', images: localStorage.getItem('companion_syncImages') !== '0' }; }
 function syncOn() { const c = syncCfg(); return localStorage.getItem('companion_syncOn') === '1' && /^[\w.-]+\/[\w.-]+$/.test(c.repo) && c.token && c.pass.length >= 8; }
 function syncTimes() { try { return JSON.parse(localStorage.getItem('syncmeta_times') || '{}'); } catch (e) { return {}; } }
 function syncDels() { try { return JSON.parse(localStorage.getItem('syncmeta_dels') || '{}'); } catch (e) { return {}; } }
-function syncImgSkip(k) { let o = {}; try { o = JSON.parse(localStorage.getItem('syncmeta_imgskip') || '{}'); } catch (e) {} if (k !== undefined) { o[k] = Date.now(); try { localStorage.setItem('syncmeta_imgskip', JSON.stringify(o)); } catch (e) {} } return o; }
+function syncImgSkip(k) { let o = {}; try { o = JSON.parse(localStorage.getItem('syncmeta_imgskip') || '{}'); } catch (e) { quietErr(e); } if (k !== undefined) { o[k] = Date.now(); try { localStorage.setItem('syncmeta_imgskip', JSON.stringify(o)); } catch (e) { quietErr(e); } } return o; }
 function syncImgTimes() { try { return JSON.parse(localStorage.getItem('syncmeta_img') || '{}'); } catch (e) { return {}; } }
 // Ablaufdatum des Tokens (GitHub schickt es bei jeder Antwort mit): rechtzeitig warnen, statt plötzlich 401
 function syncTokenExpNote() {
@@ -404,7 +404,7 @@ function syncSetStatus(t, bad) { sync.status = t; const el = document.getElement
 async function ghApi(path, opts) {
   const c = syncCfg(); opts = opts || {};
   const res = await fetch(`https://api.github.com/repos/${c.repo}/contents/${path}`, { method: opts.method || 'GET', headers: Object.assign({ Authorization: 'Bearer ' + c.token, Accept: opts.accept || 'application/vnd.github.object', 'X-GitHub-Api-Version': '2022-11-28' }, opts.body ? { 'Content-Type': 'application/json' } : {}), body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
-  try { const ex = res.headers.get('github-authentication-token-expiration'); if (ex && ex !== localStorage.getItem('companion_syncTokenExp')) { safeSet('companion_syncTokenExp', ex); syncTokenExpNote(); } } catch (e) {}
+  try { const ex = res.headers.get('github-authentication-token-expiration'); if (ex && ex !== localStorage.getItem('companion_syncTokenExp')) { safeSet('companion_syncTokenExp', ex); syncTokenExpNote(); } } catch (e) { quietErr(e); }
   if (res.status === 404) return null;
   if (res.status === 401 || res.status === 403) throw new Error('GitHub lehnt den Token ab (' + res.status + ') - abgelaufen, neu erzeugt oder ohne Contents-Recht? Neuen Token erzeugen und auf BEIDEN Geräten eintragen');
   if (!res.ok) { const e = new Error('GitHub ' + res.status + ': ' + (await res.text()).slice(0, 120)); e.status = res.status; if (res.status === 409 || res.status === 422) e.conflict = true; throw e; }
@@ -424,7 +424,7 @@ async function ghGet(path) {   // → ArrayBuffer oder null; merkt sich die sha.
 }
 async function ghPut(path, bytes, msg) {
   const b64 = await blobToBase64(new Blob([bytes]));
-  if (sync.shas[path] === undefined) { try { const m = await ghApi(path); if (m) sync.shas[path] = (await m.json()).sha; } catch (e) {} }
+  if (sync.shas[path] === undefined) { try { const m = await ghApi(path); if (m) sync.shas[path] = (await m.json()).sha; } catch (e) { quietErr(e); } }
   const res = await ghApi(path, { method: 'PUT', body: Object.assign({ message: msg || 'Abgleich', content: b64 }, sync.shas[path] ? { sha: sync.shas[path] } : {}) });
   const j = await res.json(); sync.shas[path] = j.content && j.content.sha;
 }
@@ -439,7 +439,7 @@ const syncKeys = { pass: null, map: new Map(), legacy: null };
 const syncHex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
 function syncLocalSalt() {
   let h = localStorage.getItem('syncmeta_salt') || '';
-  if (!/^[0-9a-f]{32}$/.test(h)) { h = syncHex(crypto.getRandomValues(new Uint8Array(16))); try { localStorage.setItem('syncmeta_salt', h); } catch (e) {} }
+  if (!/^[0-9a-f]{32}$/.test(h)) { h = syncHex(crypto.getRandomValues(new Uint8Array(16))); try { localStorage.setItem('syncmeta_salt', h); } catch (e) { quietErr(e); } }
   return new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
 }
 async function syncKeyFor(salt, raw) {
@@ -458,7 +458,7 @@ const isV2 = b => b.length > 32 && SYNC_MAGIC.every((x, i) => b[i] === x);
 async function syncDecRaw(buf) {
   const b = new Uint8Array(buf); if (b.length < 29) throw new Error('kurz');
   if (isV2(b)) { const key = await syncKeyFor(b.slice(4, 20)); return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(20, 32) }, key, b.slice(32))); }
-  for (const key of await syncLegacyKeys()) { try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))); } catch (e) {} }
+  for (const key of await syncLegacyKeys()) { try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))); } catch (e) { quietErr(e); } }
   throw new Error('passt nicht');
 }
 async function syncEncRaw(bytes) {
@@ -471,7 +471,7 @@ async function syncEncRaw(bytes) {
 async function syncRepoPrivate() {
   const c = syncCfg(); if (sync.privOk === c.repo) return;
   let j = null;
-  try { const res = await fetch(`https://api.github.com/repos/${c.repo}`, { headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } }); if (res.ok) j = await res.json(); } catch (e) {}
+  try { const res = await fetch(`https://api.github.com/repos/${c.repo}`, { headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } }); if (res.ok) j = await res.json(); } catch (e) { quietErr(e); }
   if (j && j.private === false) { const e = new Error(`Das Repository ${c.repo} ist ÖFFENTLICH - der Abgleich ist angehalten, damit dort nichts von dir landet. Auf GitHub unter Settings → Danger Zone auf „Private" stellen (oder ein privates Repository eintragen).`); e.publicRepo = true; throw e; }
   if (j && j.private === true) sync.privOk = c.repo;
 }
@@ -483,7 +483,7 @@ async function syncKey() {
   let ok = !chk;
   if (chk) { try { ok = new TextDecoder().decode(await syncDecRaw(chk)) === SYNC_CHECK; } catch (e) { ok = false; } }
   if (chk && !ok) {   // Prüfdatei kaputt oder aus einem halben Versuch? Wenn die Hauptdatei sich öffnen lässt, passt das Kennwort trotzdem
-    const core = await ghGet('core.bin'); if (core) { try { await syncDecRaw(core); ok = true; } catch (e) {} }
+    const core = await ghGet('core.bin'); if (core) { try { await syncDecRaw(core); ok = true; } catch (e) { quietErr(e); } }
   }
   if (!ok) { sync.key = null; const e = new Error('Das Abgleich-Kennwort passt nicht zu den Daten auf GitHub (hier: ' + await syncPassPrint() + '). Vergleich das mit dem anderen Gerät. Ist es auf beiden gleich, tipp auf EINEM Gerät auf „♻️ Neu anlegen" und danach auf dem anderen auf „Jetzt abgleichen".'); e.wrongPass = true; throw e; }
   if (!chk || !isV2(new Uint8Array(chk))) await ghPut('check.bin', await syncEncRaw(new TextEncoder().encode(SYNC_CHECK)), 'Abgleich-Prüfung');
@@ -520,19 +520,19 @@ async function syncNow(reason) {
       let win = !R ? L : !L ? R : (R[1] > L[1] ? R : L);
       if (win && D > win[1]) win = null;   // gelöscht, nachdem es zuletzt geändert wurde
       if (win) merged.keys[k] = win;
-      if (win && win === R && (!L || L[0] !== R[0])) { window.__syncApplying = true; try { localStorage.setItem(k, R[0]); times[k] = R[1]; applied++; } catch (e) {} window.__syncApplying = false; }
-      if (!win && L) { window.__syncApplying = true; try { localStorage.removeItem(k); } catch (e) {} window.__syncApplying = false; applied++; }
+      if (win && win === R && (!L || L[0] !== R[0])) { window.__syncApplying = true; try { localStorage.setItem(k, R[0]); times[k] = R[1]; applied++; } catch (e) { quietErr(e); } window.__syncApplying = false; }
+      if (!win && L) { window.__syncApplying = true; try { localStorage.removeItem(k); } catch (e) { quietErr(e); } window.__syncApplying = false; applied++; }
       if (win && win === L && (!R || R[0] !== L[0] || R[1] !== L[1])) pushed++;
     });
     // 2. Geschichten und Werkstattbuch: Vereinigung (nichts geht verloren)
     let stories = [], ws = [];
-    try { const ks = await dbKeys(STORE_STORIES), vs = await dbAll(STORE_STORIES); stories = ks.map((k, i) => ({ k, v: vs[i] })); } catch (e) {}
-    try { ws = await wbAllSessions(); } catch (e) {}
+    try { const ks = await dbKeys(STORE_STORIES), vs = await dbAll(STORE_STORIES); stories = ks.map((k, i) => ({ k, v: vs[i] })); } catch (e) { quietErr(e); }
+    try { ws = await wbAllSessions(); } catch (e) { quietErr(e); }
     const rStories = remote ? remote.stories || [] : [], rWs = remote ? remote.ws || [] : [];
-    for (const e of rStories) if (!stories.some(x => x.k === e.k)) { try { await dbPut(STORE_STORIES, e.k, e.v); stories.push(e); applied++; } catch (er) {} }
-    for (const r of rWs) if (!ws.some(x => x.id === r.id)) { try { await wbPutSession(r); ws.push(r); } catch (er) {} }
+    for (const e of rStories) if (!stories.some(x => x.k === e.k)) { try { await dbPut(STORE_STORIES, e.k, e.v); stories.push(e); applied++; } catch (er) { quietErr(er); } }
+    for (const r of rWs) if (!ws.some(x => x.id === r.id)) { try { await wbPutSession(r); ws.push(r); } catch (er) { quietErr(er); } }
     if (stories.length > rStories.length || ws.length > rWs.length) pushed++;
-    try { window.__syncReloadTimes && window.__syncReloadTimes(); } catch (e) {}
+    try { window.__syncReloadTimes && window.__syncReloadTimes(); } catch (e) { quietErr(e); }
     localStorage.setItem('syncmeta_times', JSON.stringify(times));
     sync.stage = 'Daten hochladen'; if (pushed || !remote) { await syncPutJson('core.bin', Object.assign(merged, { stories, ws, t: Date.now() }), 'Abgleich ' + new Date().toISOString().slice(0, 16)); }
     localStorage.setItem('companion_syncDone', '1');
@@ -565,7 +565,7 @@ async function syncNow(reason) {
       localStorage.setItem('syncmeta_img', JSON.stringify(it));
       if (imgLeft) setTimeout(() => syncNow('Bilder'), failRun >= 3 ? 60000 : 4000);
     }
-    sync.conflicts = 0; syncShowPrint().catch(() => {}); sync.lastAt = Date.now(); safeSet('companion_syncLastAt', String(sync.lastAt)); sync.dirty = false;
+    sync.conflicts = 0; syncShowPrint().catch(quietErr); sync.lastAt = Date.now(); safeSet('companion_syncLastAt', String(sync.lastAt)); sync.dirty = false;
     syncSetStatus(`Abgeglichen ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}: ${applied ? applied + ' vom anderen Gerät übernommen, ' : ''}${pushed ? 'eigene Änderungen hochgeladen, ' : ''}${imgUp || imgDown ? `Bilder ↑${imgUp} ↓${imgDown}${imgLeft ? ' (weitere folgen)' : ''}, ` : ''}${((Date.now() - t0) / 1000).toFixed(1)} s`.replace(/, ([\d.]+ s)$/, ' · $1'));
     logEvent('msg', { role: 'system', text: `🔄 Abgleich (${reason || 'auto'}): ${applied} übernommen, ${pushed ? 'hochgeladen' : 'nichts hochzuladen'}, Bilder ↑${imgUp} ↓${imgDown}${imgBad ? ' (' + imgBad + ' kaputt übersprungen)' : ''}${imgFail ? ' (' + imgFail + ' gingen gerade nicht - später nochmal)' : ''}` });
     if (sync.pendingApplied) { applied = applied || 1; sync.pendingApplied = false; }
@@ -573,19 +573,19 @@ async function syncNow(reason) {
   } catch (e) {
     if (e.conflict && (sync.conflicts = (sync.conflicts || 0) + 1) <= 4) {   // das andere Gerät hat gerade gleichzeitig geschrieben (oder GitHub war noch nicht nachgezogen): neu zusammenführen
       if (applied) sync.pendingApplied = true; sync.shas = {}; syncSetStatus('Das andere Gerät war gleichzeitig dran - gleiche gleich nochmal ab …');
-      setTimeout(() => { try { syncNow('nochmal'); } catch (er) {} }, 2500 + Math.random() * 3000); return;
+      setTimeout(() => { try { syncNow('nochmal'); } catch (er) { quietErr(er); } }, 2500 + Math.random() * 3000); return;
     }
-    sync.conflicts = 0; syncShowPrint().catch(() => {}); const stg = sync.stage ? ' (bei: ' + sync.stage + ')' : ''; e.message = e.message + stg; syncSetStatus('Abgleich ging nicht: ' + e.message + (/Failed to fetch|NetworkError|Load failed/.test(e.message) ? ' - keine Verbindung zu GitHub; versucht es gleich wieder' : ''), true); logEvent('msg', { role: 'system', text: '🔄 Abgleich: ' + e.message }); }
+    sync.conflicts = 0; syncShowPrint().catch(quietErr); const stg = sync.stage ? ' (bei: ' + sync.stage + ')' : ''; e.message = e.message + stg; syncSetStatus('Abgleich ging nicht: ' + e.message + (/Failed to fetch|NetworkError|Load failed/.test(e.message) ? ' - keine Verbindung zu GitHub; versucht es gleich wieder' : ''), true); logEvent('msg', { role: 'system', text: '🔄 Abgleich: ' + e.message }); }
   finally { sync.busy = false; }
 }
 // wann abgleichen: beim Öffnen, beim Zurückkommen, beim Verlassen, und jede Minute, wenn sich etwas geändert hat
-setTimeout(() => { try { syncNow('Start'); } catch (e) {} }, 4000);
-document.addEventListener('visibilitychange', () => { try { if (syncOn()) syncNow(document.hidden ? 'verlassen' : 'zurück'); } catch (e) {} });
-setInterval(() => { try { if (!syncOn()) return; if (sync.pendingReload && !inSession()) { sync.pendingReload = false; location.reload(); return; } if ((window.__syncDirtyAt || 0) > sync.lastAt || Date.now() - sync.lastAt > 300000) syncNow('laufend'); } catch (e) {} }, 60000);
-window.addEventListener('online', () => { try { syncNow('Netz zurück'); } catch (e) {} });
+setTimeout(() => { try { syncNow('Start'); } catch (e) { quietErr(e); } }, 4000);
+document.addEventListener('visibilitychange', () => { try { if (syncOn()) syncNow(document.hidden ? 'verlassen' : 'zurück'); } catch (e) { quietErr(e); } });
+setInterval(() => { try { if (!syncOn()) return; if (sync.pendingReload && !inSession()) { sync.pendingReload = false; location.reload(); return; } if ((window.__syncDirtyAt || 0) > sync.lastAt || Date.now() - sync.lastAt > 300000) syncNow('laufend'); } catch (e) { quietErr(e); } }, 60000);
+window.addEventListener('online', () => { try { syncNow('Netz zurück'); } catch (e) { quietErr(e); } });
 function syncUiInit() {
-  setTimeout(() => { syncShowPrint().catch(() => {}); try { syncTokenExpNote(); } catch (e) {} }, 0);
-  syncUiInit.mask = () => { syncShowPrint().catch(() => {}); const c = syncCfg(), g = id => document.getElementById(id); g('syncToken').value = c.token ? '••••••••' + c.token.slice(-4) : ''; g('syncPass').value = c.pass ? '••••••••' : ''; };
+  setTimeout(() => { syncShowPrint().catch(quietErr); try { syncTokenExpNote(); } catch (e) { quietErr(e); } }, 0);
+  syncUiInit.mask = () => { syncShowPrint().catch(quietErr); const c = syncCfg(), g = id => document.getElementById(id); g('syncToken').value = c.token ? '••••••••' + c.token.slice(-4) : ''; g('syncPass').value = c.pass ? '••••••••' : ''; };
   const g = id => document.getElementById(id); if (!g('syncRepo')) return;
   const c = syncCfg(); g('syncRepo').value = c.repo; g('syncToken').value = c.token ? '••••••••' + c.token.slice(-4) : ''; g('syncPass').value = c.pass ? '••••••••' : ''; g('syncImages').checked = c.images; g('syncOnBox').checked = localStorage.getItem('companion_syncOn') === '1';
   const last = +localStorage.getItem('companion_syncLastAt') || 0; syncSetStatus(sync.status || (last ? 'Zuletzt abgeglichen: ' + new Date(last).toLocaleString('de-DE') : 'Noch nicht eingerichtet'));
@@ -618,7 +618,7 @@ function syncUiInit() {
   g('syncOnBox').onchange = () => { safeSet('companion_syncOn', g('syncOnBox').checked ? '1' : '0'); if (g('syncOnBox').checked) syncNow('eingeschaltet'); };
   g('syncNowBtn').onclick = () => { if (!syncOn()) { showToast('Erst Repository, Token und Kennwort eintragen und „Abgleich an" setzen', true); return; } syncNow('von Hand'); };
 }
-setTimeout(() => { try { syncUiInit(); } catch (e) {} }, 500);
+setTimeout(() => { try { syncUiInit(); } catch (e) { quietErr(e); } }, 500);
 
 function collectSettings() {
   const data = {};
@@ -681,7 +681,7 @@ async function buildEncryptedBackup(password, parts, onProgress) {
   if (parts.settings) {
     bundle.settings = collectSettings();
     // Werkstattbuch-Sitzungen liegen in einer eigenen Datenbank - früher fehlten sie in der Sicherung
-    try { bundle.workshop = await wbAllSessions(); } catch (e) {}
+    try { bundle.workshop = await wbAllSessions(); } catch (e) { quietErr(e); }
   }
   if (parts.models) {
     onProgress('3D-Modelle...');
@@ -775,7 +775,7 @@ async function mergeImagesFromBackup(bundle) {
   let put = 0, skipped = 0;
   for (const e of list) {
     if (have.has(e.k)) { skipped++; continue; }
-    try { await dbPut(STORE_IMAGES, e.k, base64ToBlob(e.b, e.t)); put++; } catch (err) {}
+    try { await dbPut(STORE_IMAGES, e.k, base64ToBlob(e.b, e.t)); put++; } catch (err) { quietErr(err); }
   }
   hiResCache.clear();
   // Vorschaubilder der Figuren aus den Originalen wieder scharf machen
@@ -792,20 +792,20 @@ async function mergeImagesFromBackup(bundle) {
       const thumb = await shrinkDataUrl(url, 384, 0.84).catch(() => null);
       URL.revokeObjectURL(url);
       if (thumb && (!v.image || thumb.length > v.image.length * 1.15)) { undo.push([v, v.image]); v.image = thumb; sharpened++; }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
   if (sharpened) { try { saveArchive(); } catch (e) { undo.forEach(([v, img]) => { v.image = img; }); sharpened = 0; } }
   characters = characters.map(x => x.figureId && getFigure(x.figureId) ? characterFromVersion(getFigure(x.figureId), x.version, x.isUser) : x);
-  try { saveCharacters(); } catch (e) {}
+  try { saveCharacters(); } catch (e) { quietErr(e); }
   const keys = new Set(await dbKeys(STORE_IMAGES).catch(() => []));
   const gal = galleryIndex(); const galOk = gal.filter(g => keys.has(g.key)).length;
   const port = figureArchive.flatMap(f => f.versions.filter(v => v.imageKey)); const portOk = port.filter(v => keys.has(v.imageKey)).length;
-  try { refreshStorageDiag(); } catch (e) {}
+  try { refreshStorageDiag(); } catch (e) { quietErr(e); }
   return `${put} Bilder zurückgeholt${skipped ? `, ${skipped} waren schon da` : ''}. Galerie: ${galOk} von ${gal.length} Bildern vorhanden. Porträts in voller Größe: ${portOk} von ${port.length}.${sharpened ? ` ${sharpened} Vorschaubilder neu erzeugt.` : ''}${galOk < gal.length ? ' Was jetzt noch fehlt, ist nach dieser Sicherung entstanden - „Fehlende Bilder aus der Galerie entfernen" räumt die leeren Kacheln weg.' : ''}`;
 }
 async function mergePortraitsFromBackup(bundle) {
   let oldArchive = [];
-  try { oldArchive = JSON.parse((bundle.settings || {}).companion_figureArchive || '[]'); } catch (e) {}
+  try { oldArchive = JSON.parse((bundle.settings || {}).companion_figureArchive || '[]'); } catch (e) { quietErr(e); }
   if (!oldArchive.length) throw new Error('In dieser Sicherung sind keine Figuren.');
   const imgs = new Map((bundle.images || []).map(e => [e.k, e]));
   const latestOf = f => f.versions.slice().sort((a, b) => b.v - a.v)[0];
@@ -840,7 +840,7 @@ async function mergePortraitsFromBackup(bundle) {
   characters = characters.map(x => x.figureId && touched.includes(x.figureId) ? characterFromVersion(getFigure(x.figureId)) : x);
   saveCharacters();
   // Merkmale aus den zurückgeholten Porträts neu erkennen (im Hintergrund)
-  (async () => { for (const id of touched) { try { await autoPhantom(id, 'Porträt aus Sicherung'); } catch (e) {} } })();
+  (async () => { for (const id of touched) { try { await autoPhantom(id, 'Porträt aus Sicherung'); } catch (e) { quietErr(e); } } })();
   const parts = [`${swapped} Porträts getauscht`];
   if (fullAdded) parts.push(`${fullAdded} Porträts in voller Größe ergänzt (Bild war schon da, nur nicht scharf)`);
   if (added) parts.push(`${added} fehlende Figuren zurückgeholt`);
@@ -867,14 +867,14 @@ async function restoreBackup(bundle) {
     report.push(`${keys.length} Einstellungen`);
   }
   if (Array.isArray(bundle.workshop)) {
-    for (const r of bundle.workshop) { try { await wbPutSession(r); } catch (e) {} }
+    for (const r of bundle.workshop) { try { await wbPutSession(r); } catch (e) { quietErr(e); } }
     report.push(`${bundle.workshop.length} Werkstattbuch-Sitzungen`);
   }
   if (Array.isArray(bundle.models)) {
     let n = 0;
     for (const e of bundle.models) { try {
       let v; if (e.json !== undefined) v = e.json; else { const bl = base64ToBlob(e.b, e.t); v = e.raw === 'blob' ? bl : e.raw === 'obj' ? Object.assign({}, e.meta || {}, { blob: bl }) : await bl.arrayBuffer(); }
-      await avPut(e.k, v); n++; } catch (err) {} }
+      await avPut(e.k, v); n++; } catch (err) { quietErr(err); } }
     report.push(`${n} 3D-Modelle`);
   }
   if (Array.isArray(bundle.stories)) {
@@ -917,7 +917,7 @@ let lastMsg = null;
 function showToast(text, isWarning) {
   if (!els.toastHost) return;
   // 4.13: Vorhang (dunkle Fläche „Augen zu") - keine Hinweise, nur Warnungen (die stehen im Protokoll ohnehin)
-  try { if (!isWarning && els.padOverlay && els.padOverlay.style.display !== 'none') { logEvent('msg', { role: 'system', text: 'Hinweis (im Vorhang nicht gezeigt): ' + text }); return; } } catch (e) {}
+  try { if (!isWarning && els.padOverlay && els.padOverlay.style.display !== 'none') { logEvent('msg', { role: 'system', text: 'Hinweis (im Vorhang nicht gezeigt): ' + text }); return; } } catch (e) { quietErr(e); }
   const node = document.createElement('div');
   node.className = 'toast' + (isWarning ? ' warn' : '');
   node.textContent = text;
@@ -1127,7 +1127,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
 
     ws.onopen = () => {
       // Ein überholter Socket darf den Zustand nicht mehr anfassen.
-      if (state.socket !== ws) { try { ws.close(); } catch (e) {} return; }
+      if (state.socket !== ws) { try { ws.close(); } catch (e) { quietErr(e); } return; }
       state.sent = null; // Lage des Geräts ist nach dem Verbinden unbekannt
       state.openAt = Date.now();
       setConnStatus(true);
@@ -1140,12 +1140,12 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // Antworten des Geräts (z. B. auf #help oder #motion-…): nur kurz nach einem Firmware-Befehl ins Protokoll, sonst wäre es Rauschen
     ws.onmessage = (ev) => {
       let t = String(ev.data || '').trim(); if (!t) return;
-      try { const j = JSON.parse(t); if (j && typeof j.message === 'string') t = j.message.trim(); } catch (e) {}
+      try { const j = JSON.parse(t); if (j && typeof j.message === 'string') t = j.message.trim(); } catch (e) { quietErr(e); }
       if (!t) return;
-      (state.fwHooks || []).slice().forEach(h => { try { h(t); } catch (e) {} });
+      (state.fwHooks || []).slice().forEach(h => { try { h(t); } catch (e) { quietErr(e); } });
       if (!(state.fwListenUntil > Date.now())) return;
       logEvent('msg', { role: 'system', text: label + ' antwortet: ' + t.slice(0, 600) });
-      try { const el = document.getElementById('fwOut'); if (el) { el.textContent = (el.textContent + '\n' + t).slice(-3000); el.scrollTop = el.scrollHeight; } } catch (e) {}
+      try { const el = document.getElementById('fwOut'); if (el) { el.textContent = (el.textContent + '\n' + t).slice(-3000); el.scrollTop = el.scrollHeight; } } catch (e) { quietErr(e); }
     };
     ws.onclose = () => {
       // Das Schließen eines alten Sockets setzte vorher den neuen, offenen auf
@@ -1192,7 +1192,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     state.sent = null;
     state.dropAnnounced = false;
     state.reconnectDelay = WS_RECONNECT_MIN_MS;
-    if (state.socket) { try { state.socket.close(); } catch (e) {} }
+    if (state.socket) { try { state.socket.close(); } catch (e) { quietErr(e); } }
     state.socket = null;
     setConnStatus(false);
     addMsg('system', label + ' getrennt.');
@@ -1220,7 +1220,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     if (!match) return;
     const pos = parseInt(match[1], 10);
     const stepMs = parseInt(match[2], 10);
-    try { if (typeof window.motionHook === 'function') window.motionHook(label, pos, stepMs); } catch (e) {}
+    try { if (typeof window.motionHook === 'function') window.motionHook(label, pos, stepMs); } catch (e) { quietErr(e); }
     const trackHeight = trackFillEl.parentElement.clientHeight;
     const fillHeight = 40;
     const pct = Math.max(0, Math.min(1, pos / 999));
@@ -1243,7 +1243,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // nach einem Abbruch verbreiterter Befehlsabstand: bei stabiler Verbindung langsam wieder zurück (vorher blieb er für immer breit)
     if (state.sendGapMs > WS_SEND_GAP_START_MS && Date.now() - (state.openAt || 0) > 60000 && Date.now() - (state.gapEasedAt || 0) > 30000) { state.sendGapMs = Math.max(WS_SEND_GAP_START_MS, state.sendGapMs - 20); state.gapEasedAt = Date.now(); }
     if (Date.now() - (state.lastSendAt || 0) < WS_KEEPALIVE_MS) return;
-    try { state.socket.send('D0\n'); state.lastSendAt = Date.now(); } catch (e) {}
+    try { state.socket.send('D0\n'); state.lastSendAt = Date.now(); } catch (e) { quietErr(e); }
   }, 2000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !state.wantConnected || isOpen()) return;
@@ -1340,7 +1340,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     const built = buildLine(job, now, getSettings());
     let line = built.line;
     // Vibration an V0/V1 (Ausgang am Board, z. B. kleiner Vibrationsmotor über MOSFET): in derselben Zeile mitsenden
-    try { const vb = vibeCmd(now); if (vb) line += ' ' + vb; } catch (e) {}
+    try { const vb = vibeCmd(now); if (vb) line += ' ' + vb; } catch (e) { quietErr(e); }
     try {
       state.socket.send(line + '\n');
       logEvent('tcode', { device: label, line });
@@ -1402,7 +1402,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     if (seq) { clearTimeout(seq.timer); seq = null; }
   }
   // Übernimmt gerade der Bewegungsgenerator der Firmware, wird er beim Wechsel zu etwas anderem abgeschaltet
-  function fwRelease() { if (state.fwActive) { state.fwActive = false; try { return fwGen.stop(true) || 0; } catch (e) {} } return 0; }   // liefert, wie lange der Generator noch bis zum Umkehrpunkt läuft
+  function fwRelease() { if (state.fwActive) { state.fwActive = false; try { return fwGen.stop(true) || 0; } catch (e) { quietErr(e); } } return 0; }   // liefert, wie lange der Generator noch bis zum Umkehrpunkt läuft
   function haltLoop() {
     stopEase(); const w = fwRelease();
     const m = state.motion;
@@ -1445,7 +1445,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
         }
         return;
       }
-      if (step.fx) { try { gestaltFx(step.fx); } catch (e) {} }
+      if (step.fx) { try { gestaltFx(step.fx); } catch (e) { quietErr(e); } }
       if (step.type === 'osc') { resume = { low: step.low, high: step.high, bpm: step.bpm, texture: step.texture, vib: step.vib, amp: step.amp, side: step.side }; endPos = null; }
       if (step.type === 'move') endPos = step.to;
       const m = state.motion;
@@ -1732,7 +1732,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     clearTimeout(state.reconnectTimer);
     state.reconnectDelay = WS_RECONNECT_MIN_MS;
     // hängender Aufbau (Handy war im Ruhezustand): verwerfen und neu
-    if (state.socket && state.socket.readyState !== WebSocket.OPEN) { const old = state.socket; state.socket = null; try { old.onclose = null; old.close(); } catch (e) {} }
+    if (state.socket && state.socket.readyState !== WebSocket.OPEN) { const old = state.socket; state.socket = null; try { old.onclose = null; old.close(); } catch (e) { quietErr(e); } }
     state.connecting = false;
     setConnStatus(false);
     connect(true);
@@ -1751,19 +1751,19 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
 }
 
-try { const ef = document.getElementById('edgeFollow'); if (ef) ef.value = localStorage.getItem('companion_edgeFollow') || 'takt'; } catch (e) {}
-try { const es = document.getElementById('edgeStrength'); if (es) es.value = localStorage.getItem('companion_edgeStrength') || '70'; const ew = document.getElementById('edgeSwap'); if (ew) ew.checked = localStorage.getItem('companion_edgeSwap') === '1'; } catch (e) {}
-try { const rm = document.getElementById('roomMapOn'); if (rm) rm.checked = localStorage.getItem('companion_roomMap') !== '0'; } catch (e) {}
-try { const tp = document.getElementById('toyPrefsOn'); if (tp) tp.checked = localStorage.getItem('companion_toyPrefs') === '1'; } catch (e) {}
-try { const ba = document.getElementById('bgAudioOn'); if (ba) ba.checked = bgAudioWanted(); } catch (e) {}
-try { const go = document.getElementById('guidedOn'); if (go) go.checked = localStorage.getItem('companion_guided') === '1'; const gm = document.getElementById('guidedMin'); if (gm) gm.value = localStorage.getItem('companion_guidedMin') || '60'; } catch (e) {}
-try { const co = document.getElementById('conductorOn'); if (co) co.checked = conductorOn(); const cm = document.getElementById('conductorMax'); if (cm) cm.value = String(conductorMax()); } catch (e) {}
-try { const ts = document.getElementById('twistSel'); if (ts) ts.value = twistSetting(); const lv = document.getElementById('lively'); if (lv) lv.checked = localStorage.getItem('companion_lively') !== '0'; } catch (e) {}
-try { const sw = document.getElementById('d1swsig'); if (sw) sw.checked = localStorage.getItem('companion_swipeSig') !== '0'; } catch (e) {}
-try { const ti = document.getElementById('d1tint'); if (ti) ti.checked = localStorage.getItem('companion_tint') !== '0'; } catch (e) {}
-try { const va = document.getElementById('d1accents'); if (va) va.checked = voiceAccentsOn(); } catch (e) {}
-try { const wa = document.getElementById('d1words'); if (wa) wa.checked = localStorage.getItem('companion_wordAnchors') !== '0'; const ld = document.getElementById('d1lead'); if (ld) ld.value = localStorage.getItem('companion_motionLead') || 'auto'; } catch (e) {}
-try { const vs = document.getElementById('d1vibe'); if (vs) vs.value = localStorage.getItem('companion_d1_vibe') || 'off'; } catch (e) {}
+try { const ef = document.getElementById('edgeFollow'); if (ef) ef.value = localStorage.getItem('companion_edgeFollow') || 'takt'; } catch (e) { quietErr(e); }
+try { const es = document.getElementById('edgeStrength'); if (es) es.value = localStorage.getItem('companion_edgeStrength') || '70'; const ew = document.getElementById('edgeSwap'); if (ew) ew.checked = localStorage.getItem('companion_edgeSwap') === '1'; } catch (e) { quietErr(e); }
+try { const rm = document.getElementById('roomMapOn'); if (rm) rm.checked = localStorage.getItem('companion_roomMap') !== '0'; } catch (e) { quietErr(e); }
+try { const tp = document.getElementById('toyPrefsOn'); if (tp) tp.checked = localStorage.getItem('companion_toyPrefs') === '1'; } catch (e) { quietErr(e); }
+try { const ba = document.getElementById('bgAudioOn'); if (ba) ba.checked = bgAudioWanted(); } catch (e) { quietErr(e); }
+try { const go = document.getElementById('guidedOn'); if (go) go.checked = localStorage.getItem('companion_guided') === '1'; const gm = document.getElementById('guidedMin'); if (gm) gm.value = localStorage.getItem('companion_guidedMin') || '60'; } catch (e) { quietErr(e); }
+try { const co = document.getElementById('conductorOn'); if (co) co.checked = conductorOn(); const cm = document.getElementById('conductorMax'); if (cm) cm.value = String(conductorMax()); } catch (e) { quietErr(e); }
+try { const ts = document.getElementById('twistSel'); if (ts) ts.value = twistSetting(); const lv = document.getElementById('lively'); if (lv) lv.checked = localStorage.getItem('companion_lively') !== '0'; } catch (e) { quietErr(e); }
+try { const sw = document.getElementById('d1swsig'); if (sw) sw.checked = localStorage.getItem('companion_swipeSig') !== '0'; } catch (e) { quietErr(e); }
+try { const ti = document.getElementById('d1tint'); if (ti) ti.checked = localStorage.getItem('companion_tint') !== '0'; } catch (e) { quietErr(e); }
+try { const va = document.getElementById('d1accents'); if (va) va.checked = voiceAccentsOn(); } catch (e) { quietErr(e); }
+try { const wa = document.getElementById('d1words'); if (wa) wa.checked = localStorage.getItem('companion_wordAnchors') !== '0'; const ld = document.getElementById('d1lead'); if (ld) ld.value = localStorage.getItem('companion_motionLead') || 'auto'; } catch (e) { quietErr(e); }
+try { const vs = document.getElementById('d1vibe'); if (vs) vs.value = localStorage.getItem('companion_d1_vibe') || 'off'; } catch (e) { quietErr(e); }
 const device1 = createDevice(els.connectBtn, els.bleStatus, els.motionStatus, els.motionTrackFill, 'Gerät 1', 'd1');
 const device2 = createDevice(els.connectBtn2, els.bleStatus2, els.motionStatus2, els.motionTrackFill2, 'Gerät 2', 'd2');
 
@@ -1789,18 +1789,18 @@ function ftbUrl() { const h = ftbHost(); return 'ws://' + (/:\d+$/.test(h) ? h :
 function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
 function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
 function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
-function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) {} ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
+function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) { quietErr(e); } ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
 function ftbConnect() {
   if (!ftb.on) return; clearTimeout(ftb.timer);
   let ws;
   try { ws = new WebSocket(ftbUrl()); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
-    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName() + '-1', version: 0 })); } catch (e) {}
+    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName() + '-1', version: 0 })); } catch (e) { quietErr(e); }
     ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
     logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
   };
-  ws.onmessage = (ev) => { try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) {} };
+  ws.onmessage = (ev) => { try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) { quietErr(e); } };
   ws.onclose = () => {
     if (ftb.ws === ws) ftb.ws = null;
     if (!ftb.on) return;
@@ -1821,7 +1821,7 @@ function ftbHandle(txt) {
     ftb.lastAt = Date.now(); ftb.n++; if (ftb.n === 1) safeSet('companion_ftbSeen', '1');
     ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
     if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus(`FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); } continue; }
-    if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) {} logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
+    if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
     const L = device1.limits();
     device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
   }
@@ -1834,7 +1834,7 @@ function ftbHandle(txt) {
 const LM_KEY = 'companion_learnedMoves';
 function lmLoad() { try { const L = JSON.parse(localStorage.getItem(LM_KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
 function lmSave(L) { safeSet(LM_KEY, JSON.stringify(L.slice(-30))); lmSyncInfo(); }
-function lmSyncInfo() { try { if (lmLoad().length) PATTERN_INFO.gelernt = 'eine echte, menschliche Bewegung, die Til selbst (bei FapTap) mit 🔥/👍 markiert hat - weiche Kurven, wechselnde Hublängen, natürlicher Rhythmus. Wähle sie, wenn es sich besonders echt anfühlen soll'; else delete PATTERN_INFO.gelernt; } catch (e) {} }
+function lmSyncInfo() { try { if (lmLoad().length) PATTERN_INFO.gelernt = 'eine echte, menschliche Bewegung, die Til selbst (bei FapTap) mit 🔥/👍 markiert hat - weiche Kurven, wechselnde Hublängen, natürlicher Rhythmus. Wähle sie, wenn es sich besonders echt anfühlen soll'; else delete PATTERN_INFO.gelernt; } catch (e) { quietErr(e); } }
 function lmStrokes(windowMs) {
   const now = Date.now();
   const pts = ftb.rec.filter(r => r.t >= now - windowMs).map(r => ({ at: r.t + r.ms, p: r.p }));
@@ -1921,15 +1921,15 @@ function ftbMicStart() {
     r.onresult = (ev) => { for (let i = ev.resultIndex || 0; i < ev.results.length; i++) { const x = ev.results[i]; if (x.isFinal !== false && x[0]) ftbVoice(x[0].transcript); } };
     r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { if (!document.hidden) { ftbMic.on = false; showToast('Mikrofon nicht erlaubt', true); ftbUiTick(); } } };
     // Die Erkennung beendet sich nach jeder Pause von selbst - solange es an ist, gleich wieder zuhören
-    r.onend = () => { if (ftbMic.on && !document.hidden) setTimeout(() => { if (ftbMic.on) { try { r.start(); } catch (e) {} } }, 250); };
+    r.onend = () => { if (ftbMic.on && !document.hidden) setTimeout(() => { if (ftbMic.on) { try { r.start(); } catch (e) { quietErr(e); } } }, 250); };
     ftbMic.rec = r;
   }
-  ftbMic.on = true; try { ftbMic.rec.start(); } catch (e) {}
+  ftbMic.on = true; try { ftbMic.rec.start(); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: '📺 Mikrofon wertet mit aus („das hat mir gefallen", „genau so", „merken" …)' });
   ftbUiTick();
 }
-function ftbMicStop() { ftbMic.on = false; try { ftbMic.rec && ftbMic.rec.stop(); } catch (e) {} ftbUiTick(); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ftbMic.on && ftbMic.rec) { try { ftbMic.rec.start(); } catch (e) {} } });
+function ftbMicStop() { ftbMic.on = false; try { ftbMic.rec && ftbMic.rec.stop(); } catch (e) { quietErr(e); } ftbUiTick(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ftbMic.on && ftbMic.rec) { try { ftbMic.rec.start(); } catch (e) { quietErr(e); } } });
 // Puls: steigt er deutlich, während FapTap läuft, merkt sich die App den Moment selbst (höchstens alle 45 s)
 const ftbHr = { lastAt: 0 };
 function ftbHrCheck() {
@@ -1994,7 +1994,7 @@ function ftbUiTick() {
   }
   const lc = m.querySelector('.ftb-live'); if (lc) lc.textContent = ftb.on && Date.now() - ftb.lastAt < 3000 ? '● Bewegung kommt an' : ftb.on ? '○ wartet auf FapTap' : '○ Brücke aus';
 }
-setInterval(() => { try { ftbHrCheck(); const m = document.getElementById('ftbSheet'); if (m && m.style.display !== 'none') ftbUiTick(); } catch (e) {} }, 2000);
+setInterval(() => { try { ftbHrCheck(); const m = document.getElementById('ftbSheet'); if (m && m.style.display !== 'none') ftbUiTick(); } catch (e) { quietErr(e); } }, 2000);
 // Als Muster: eine gemerkte Bewegung (nach Gewicht: 🔥 öfter als 👍, Puls-Bestätigung zählt mit), zweimal durchlaufen, dann im gleichen Gefühl weiter
 function lmPatternSteps(tempoIdx) {
   const L = lmLoad(); if (!L.length) return null;
@@ -2055,13 +2055,13 @@ function openFapTapBridge() {
     // Beim Schließen hört auch das Mikrofon auf - die Brücke selbst läuft weiter
     m.querySelector('.ftb-close').onclick = () => { m.style.display = 'none'; ftbMicStop(); };
     m.addEventListener('click', e => { if (e.target === m) { m.style.display = 'none'; ftbMicStop(); } });
-    m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-nameIn').onchange = (e) => { safeSet('companion_ftbName', e.target.value.trim()); m.querySelector('.ftb-name').textContent = ftbName(); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) { quietErr(er); } } };
     m.querySelector('.ftb-demo').onclick = () => ftbVizDemo();
     m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
     m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
     m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
     m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
-    m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) {} } };
+    m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) { quietErr(er); } } };
     m.querySelector('.ftb-toggle').onclick = () => { if (ftb.on) ftbStop(); else ftbStart(); m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an'; };
     m.querySelector('.ftb-open').onclick = () => { if (!ftb.on) { ftbStart(); m.querySelector('.ftb-toggle').textContent = 'Brücke aus'; } window.open('https://faptap.net', '_blank', 'noopener'); };
   }
@@ -2075,7 +2075,7 @@ function openFapTapBridge() {
   m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
   ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
 }
-setTimeout(() => { try { if (localStorage.getItem('companion_ftbOn') === '1') ftbStart(); } catch (e) {} }, 2500);
+setTimeout(() => { try { if (localStorage.getItem('companion_ftbOn') === '1') ftbStart(); } catch (e) { quietErr(e); } }, 2500);
 // Damit Text und Gerät zusammenpassen: die Figur erfährt die Untergrenze vorab
 function tempoFloorHint() {
   if (!tempoFloorActive()) return '';
@@ -2095,7 +2095,7 @@ function tempoFloorReq(req) {
   if (!changed) return req;
   if (Date.now() - tempoFloor.logAt > 8000) {
     tempoFloor.logAt = Date.now();
-    try { logEvent('msg', { role: 'system', text: `Tempo-Boden (dein Wunsch gilt noch ${Math.round((tempoFloor.until - Date.now()) / 1000)} s): ${req.low}-${req.high}@${req.bpm || 0} → ${low}-${high}@${bpm}` }); } catch (e) {}
+    try { logEvent('msg', { role: 'system', text: `Tempo-Boden (dein Wunsch gilt noch ${Math.round((tempoFloor.until - Date.now()) / 1000)} s): ${req.low}-${req.high}@${req.bpm || 0} → ${low}-${high}@${bpm}` }); } catch (e) { quietErr(e); }
   }
   return Object.assign({}, req, { low, high, bpm });
 }
@@ -2115,7 +2115,7 @@ function tempoFloorReq(req) {
 });
 
 els.stopBtn.onclick = () => {
-  try { clearTimeout(edgeReleaseTimer); inDanger = false; } catch (e) {}
+  try { clearTimeout(edgeReleaseTimer); inDanger = false; } catch (e) { quietErr(e); }
   if (game.running) endGame('Stopp');
   // In der Geschichte sauber über die Geschichte stoppen - sonst brachen die
   // abgewürgten Audio-Anfragen sie mittendrin ab, ohne dass sie richtig endete.
@@ -2129,7 +2129,7 @@ els.stopBtn.onclick = () => {
   // Stopp beendet auch den Selbstlauf - vorher erzeugte er nach dem Stopp
   // einfach die nächste Fortsetzung.
   if (typeof autoPlaying !== 'undefined' && autoPlaying) { autoPlaying = false; setAutoStatus(false); }
-  try { guided.userStopped = true; hsp.userStopped = true; } catch (e) {}
+  try { guided.userStopped = true; hsp.userStopped = true; } catch (e) { quietErr(e); }
   chainEpoch += 1;
   if (typeof abortAllRequests === 'function') abortAllRequests();
   playbackGeneration += 1;

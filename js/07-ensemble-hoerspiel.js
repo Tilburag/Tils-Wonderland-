@@ -166,19 +166,19 @@ function edgeUi() {
   if (b) b.textContent = edgeConnected() ? 'Edge trennen' : 'Edge verbinden';
 }
 async function edgeToggle() {
-  if (edgeConnected()) { await edgeSend(0, 0, true); try { edge.dev.gatt.disconnect(); } catch (e) {} edge.tx = null; edgeUi(); return; }
+  if (edgeConnected()) { await edgeSend(0, 0, true); try { edge.dev.gatt.disconnect(); } catch (e) { quietErr(e); } edge.tx = null; edgeUi(); return; }
   if (!navigator.bluetooth) { showToast('Dieser Browser kann kein Bluetooth - bitte Chrome auf Android oder am Rechner', true); return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LVS' }], optionalServices: EDGE_SERVICES });
     edge.dev = dev; dev.addEventListener('gattserverdisconnected', () => { edge.tx = null; edgeUi(); logEvent('msg', { role: 'system', text: 'Edge: Verbindung getrennt' }); });
     const server = await dev.gatt.connect(); let tx = null;
-    for (const sid of EDGE_SERVICES) { try { const svc = await server.getPrimaryService(sid); const txId = sid.replace(/^(\w{4})0001/, '$10002'); tx = await svc.getCharacteristic(sid.startsWith('6e40') ? '6e400002-b5a3-f393-e0a9-e50e24dcca9e' : txId); if (tx) break; } catch (e) {} }
+    for (const sid of EDGE_SERVICES) { try { const svc = await server.getPrimaryService(sid); const txId = sid.replace(/^(\w{4})0001/, '$10002'); tx = await svc.getCharacteristic(sid.startsWith('6e40') ? '6e400002-b5a3-f393-e0a9-e50e24dcca9e' : txId); if (tx) break; } catch (e) { quietErr(e); } }
     if (!tx) throw new Error('kein passender Lovense-Dienst gefunden');
     edge.tx = tx; edge.last = [-1, -1]; edgeUi(); logEvent('msg', { role: 'system', text: `Edge verbunden: ${dev.name || 'Lovense'}` }); showToast('Edge verbunden');
   } catch (e) { if (!/cancel|abgebrochen|chosen/i.test(e.message)) showToast('Edge: ' + e.message, true); edgeUi(); }
 }
 function edgeWrite(cmd) {
-  edge.queue = edge.queue.then(async () => { if (!edgeConnected()) return; try { const data = new TextEncoder().encode(cmd); if (edge.tx.writeValueWithoutResponse) await edge.tx.writeValueWithoutResponse(data); else await edge.tx.writeValue(data); } catch (e) {} await new Promise(r => setTimeout(r, 60)); });
+  edge.queue = edge.queue.then(async () => { if (!edgeConnected()) return; try { const data = new TextEncoder().encode(cmd); if (edge.tx.writeValueWithoutResponse) await edge.tx.writeValueWithoutResponse(data); else await edge.tx.writeValue(data); } catch (e) { quietErr(e); } await new Promise(r => setTimeout(r, 60)); });
   return edge.queue;
 }
 function edgeSend(a, b, force) {
@@ -235,7 +235,7 @@ function edgeFollowLevels(dt) {
   const arm = 20 * k * L * (0.25 + 0.75 * depth);
   return [head, arm];
 }
-setInterval(() => { try { if (!edgeConnected() && !document.getElementById('edgeM1')) return; const now = Date.now(), dt = edge.t ? (now - edge.t) / 1000 : 0.15; edge.t = now; const [a, b] = edgeFollowLevels(dt); edgeSend(a, b); } catch (e) {} }, 150);
+setInterval(() => { try { if (!edgeConnected() && !document.getElementById('edgeM1')) return; const now = Date.now(), dt = edge.t ? (now - edge.t) / 1000 : 0.15; edge.t = now; const [a, b] = edgeFollowLevels(dt); edgeSend(a, b); } catch (e) { quietErr(e); } }, 150);
 document.addEventListener('visibilitychange', () => { if (document.hidden && edgeConnected() && !(bgAudioWanted() && bgSessionActive())) edgeSend(0, 0, true); });
 async function edgeTest() {
   if (!edgeConnected()) { showToast('Edge ist nicht verbunden', true); return; }
@@ -258,7 +258,7 @@ function guidedReset() { Object.assign(guided, { startAt: Date.now(), readyAt: 0
 function guidedDevKey() { return [device1.isConnected() ? 'g1' : '', typeof device2 !== 'undefined' && device2.isConnected() ? 'g2' : '', edgeConnected() ? 'edge' : '', typeof hr !== 'undefined' && hr.connected ? 'puls' : ''].filter(Boolean).join(','); }
 function guidedPhase() {
   if (!guided.startAt) return '';
-  try { if (hostHold()) return 'ankommen'; } catch (e) {}   // im Salon beginnt der Abend erst, wenn Til gewählt hat
+  try { if (hostHold()) return 'ankommen'; } catch (e) { quietErr(e); }   // im Salon beginnt der Abend erst, wenn Til gewählt hat
   if (guided.came) return 'nachglühen';
   if (!guided.readyAt) return 'ankommen';
   const total = guidedMin() * 60000, play = Math.max(10 * 60000, total - Math.max(0, guided.readyAt - guided.startAt)), f = (Date.now() - guided.readyAt) / play;
@@ -300,12 +300,12 @@ setInterval(() => {
     }
     if (ph === 'nachglühen' && guided.afterN >= 0 && replyCount() - guided.afterN >= 3 && !guided.endShown && activeReplies === 0) { guided.endShown = true; setTimeout(guidedEndCard, 2500); }
     guidedChip(ph);
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }, 1000);
 // Im geführten Abend läuft alles von selbst weiter - auch nach deiner Antwort; nur „Stopp" hält an, bis du wieder etwas sagst
 function guidedResumeAuto() {
   if (!guidedOn() || !inSession() || guided.userStopped || autoPlaying || game.running) return;
-  try { if (hostActive() && ((host.stage === 'present' && (host.introIdx || 0) >= host.current.length) || (host.stage === 'scene' && host.cards && host.cards.length && host.chosenCard < 0))) return; } catch (e) {}   // Madame hat gefragt - auf Tils Antwort warten
+  try { if (hostActive() && ((host.stage === 'present' && (host.introIdx || 0) >= host.current.length) || (host.stage === 'scene' && host.cards && host.cards.length && host.chosenCard < 0))) return; } catch (e) { quietErr(e); }   // Madame hat gefragt - auf Tils Antwort warten
   if (guidedPhase() === 'nachglühen' && guided.afterN >= 0 && replyCount() - guided.afterN >= 3) return;   // Abschluss steht an
   clearTimeout(guided.resumeT);
   // Im Anruf erst Til zu Wort kommen lassen: ohne Kopfhörer ist das Mikrofon nur zu, während sie spricht - lief es gleich weiter, kam er nie dazwischen
@@ -338,7 +338,7 @@ function guidedEndCard() {
     <div style="display:flex; gap:10px; margin-top:16px;"><button type="button" class="btn-secondary ge-more" style="flex:1;">Noch ein bisschen</button><button type="button" class="btn-primary ge-end" style="flex:1;">Abend beenden</button></div></div>`;
   document.body.appendChild(v);
   v.querySelector('.ge-more').onclick = () => { v.remove(); guided.afterN = replyCount(); guided.endShown = false; };
-  v.querySelector('.ge-end').onclick = () => { v.remove(); [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} }); try { edgeSend(0, 0, true); } catch (e) {} guided.startAt = 0; leaveSession(); };
+  v.querySelector('.ge-end').onclick = () => { v.remove(); [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } }); try { edgeSend(0, 0, true); } catch (e) { quietErr(e); } guided.startAt = 0; leaveSession(); };
 }
 // ---------- 🌙 Abendbegleitung: eine Gastgeberin führt durch den Abend ----------
 const host = { id: null, stage: '', queue: [], current: [], chosen: [], cards: null, chosenCard: -1, note: '', startN: 0, presented: 0 };
@@ -354,7 +354,7 @@ function hostFigure() {
 function hostNext() { const pool = surprisePool(); if (!pool.length) return; const id = localStorage.getItem('companion_hostId'); const i = pool.findIndex(x => x.f.id === id); safeSet('companion_hostId', pool[(i + 1) % pool.length].f.id); }
 // Wer vorgestellt wird: selten gesehene zuerst, und je zwei, die sich deutlich unterscheiden
 function hostQueue(hostId) {
-  let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) {}
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) { quietErr(e); }
   const pool = surprisePool().filter(x => x.f.id !== hostId && x.v.gender !== 'maennlich').map(x => ({ x, w: (seen[x.v.name] || 0) + Math.random() * 1.5, ax: axesFor(Object.assign({ figureId: x.f.id }, x.v)) })).sort((a, b) => a.w - b.w);
   const out = [];
   while (pool.length) { const a = pool.shift(); out.push(a.x.f.id); if (!pool.length) break; let bi = 0, best = -1; pool.forEach((b, k) => { const d = a.ax && b.ax ? cmDist({ d: a.ax.d }, { d: b.ax.d }) : Math.random(); if (d > best) { best = d; bi = k; } }); out.push(pool.splice(bi, 1)[0].x.f.id); }
@@ -367,8 +367,8 @@ async function startHostEvening(hf) {
   switchMode('live'); history = [];
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(hf)].filter(Boolean); saveCharacters();
   safeSet('companion_sceneDesc', `Ein elegantes, diskretes Haus am Abend - gedämpftes Licht, Samt, leise Musik. ${hv.name} ist die Gastgeberin, die Madame des Hauses: sie empfängt Til persönlich, plaudert mit ihm und stellt ihm dann nach und nach die Damen des Hauses vor, bis er findet, mit wem er den Abend verbringen will.`);
-  try { renderLivePanel(); } catch (e) {}
-  logEvent('msg', { role: 'system', text: `🌙 Abendbegleitung: ${hv.name} empfängt dich` }); try { noteRecent('salon'); } catch (e) {}
+  try { renderLivePanel(); } catch (e) { quietErr(e); }
+  logEvent('msg', { role: 'system', text: `🌙 Abendbegleitung: ${hv.name} empfängt dich` }); try { noteRecent('salon'); } catch (e) { quietErr(e); }
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
 }
 // Solange die Madame empfängt, vorstellt oder die Ideen anbietet: nur Gespräch, keine Bewegung, kein Weiterlaufen ohne Tils Antwort
@@ -378,7 +378,7 @@ function hostPresentNext(n) {
   const ids = []; while (ids.length < (n || 2) && host.queue.length) { const id = host.queue.shift(); if (!characters.some(c => c.figureId === id)) ids.push(id); }
   if (!ids.length) { host.note += '\nEs sind heute keine weiteren Damen da - sie bietet ihm an, sich doch für eine der Vorgestellten zu entscheiden, oder sie selbst bleibt bei ihm.'; return; }
   host.current = host.keepCurrent ? host.current.concat(ids) : ids; host.introIdx = host.keepCurrent ? host.current.length - ids.length : 0; host.keepCurrent = false; host.presented += ids.length; host.stage = 'present';
-  ids.forEach(id => { const f = getFigure(id); if (f) { addFigureToCast(id); try { ensureVoiceReady(id); } catch (e) {} } });
+  ids.forEach(id => { const f = getFigure(id); if (f) { addFigureToCast(id); try { ensureVoiceReady(id); } catch (e) { quietErr(e); } } });
   logEvent('msg', { role: 'system', text: '🌙 Vorgestellt: ' + ids.map(id => latestVersion(getFigure(id)).name).join(' & ') });
 }
 function hostDismiss(ids, why) { ids.forEach(id => { const c = characters.find(x => x.figureId === id); if (c) conductorExit(c, why || 'die Madame schickt sie mit einem Lächeln wieder hinaus'); }); host.current = host.current.filter(id => !ids.includes(id)); }
@@ -400,7 +400,7 @@ async function hostBefore(userText) {
   if (host.stage === 'smalltalk') { if (n >= 2 || /(zeig|stell|vorstell|wer ist (da|heute)|damen|mädels|wen hast du)/.test(t)) hostPresentNext(2); return; }
   if (host.stage === 'present' && t) {
     const cur = host.current.map(id => ({ id, name: latestVersion(getFigure(id)).name, first: latestVersion(getFigure(id)).name.split(' ')[0].toLowerCase() }));
-    let d = null; try { d = await hostClassify(userText, cur); logEvent('msg', { role: 'system', text: '🌙 Verstanden: ' + JSON.stringify(d).slice(0, 200) }); } catch (e) {}
+    let d = null; try { d = await hostClassify(userText, cur); logEvent('msg', { role: 'system', text: '🌙 Verstanden: ' + JSON.stringify(d).slice(0, 200) }); } catch (e) { quietErr(e); }
     if (!d) {   // Regeln als Notnagel - „weiter" allein heißt NICHT „die nächsten"
       const named = cur.filter(c => t.includes(c.first));
       const yes = /(gefällt mir|gefallen mir|nehm|nimm|die (will|möchte)|bleib|behalt|genau die|beide|alle (beide|zwei|drei))/.test(t) || (named.length && /(ja|gern|mag|will)/.test(t));
@@ -411,7 +411,7 @@ async function hostBefore(userText) {
     const nm = x => String(x || '').toLowerCase().split(' ')[0];
     const pick = cur.filter(c => d.beide || (d.waehlt || []).some(x => nm(x) === c.first));
     const back = (d.zurueck || []).map(x => figureByName(x) || figureArchive.find(f => nm((latestVersion(f) || {}).name) === nm(x))).filter(f => f && f.id !== host.id && !cur.some(c => c.id === f.id));
-    back.forEach(f => { if (!characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) {} } if (!host.chosen.includes(f.id)) host.chosen.push(f.id); logEvent('msg', { role: 'system', text: '🌙 Til will ' + latestVersion(f).name + ' - sie kommt dazu' }); });
+    back.forEach(f => { if (!characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) { quietErr(e); } } if (!host.chosen.includes(f.id)) host.chosen.push(f.id); logEvent('msg', { role: 'system', text: '🌙 Til will ' + latestVersion(f).name + ' - sie kommt dazu' }); });
     if (d.noch_eine && !pick.length) { host.keepCurrent = true; hostPresentNext(1); return; }
     if (pick.length || back.length) {
       pick.forEach(c => { if (!host.chosen.includes(c.id)) host.chosen.push(c.id); });
@@ -436,7 +436,7 @@ Antworte NUR als JSON: {"ideen": [{"titel": "2-4 Wörter", "teaser": "ein verfü
   try { const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.95, Math.max(700, taskBudget('draft', 700)), { task: 'draft' }));
     host.cards = ((j && j.ideen) || []).slice(0, 3).map(x => ({ title: String(x.titel || ''), teaser: String(x.teaser || ''), scene: String(x.szene || ''), cast: cast.map(v => v.name) })).filter(c => c.title && c.scene);
     if (host.cards.length) logEvent('msg', { role: 'system', text: '🌙 Ideen: ' + host.cards.map(c => c.title).join(' · ') });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function hostTakeIdea(i) {
   const c = host.cards[i]; if (!c) return; host.chosenCard = i; safeSet('companion_sceneDesc', c.scene);
@@ -507,7 +507,7 @@ Antworte NUR als JSON.`;
   try {
     const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.9, Math.max(1100, taskBudget('draft', 1100)), { task: 'draft' }));
     if (j && Array.isArray(j.akte) && j.akte.length >= 3) { hsp.plot = j; hsp.decided = {}; setTimeout(hsSave, 4000); logEvent('msg', { role: 'system', text: `🎧 Folge: „${j.titel || ''}" - ${j.akte.map(a => a.name).join(' → ')}` }); }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function hsAct() { const n = replyCount() - (hsp.baseN || 0); return Math.min((hsp.plot ? hsp.plot.akte.length : 5) - 1, Math.floor(Math.max(0, n) / (hsp.perAct || 5))); }
 function hsPlotText() {
@@ -527,9 +527,9 @@ function hsChoiceChips() {
   if (!el) { el = document.createElement('div'); el.id = 'hsChoice'; el.style.cssText = 'position:fixed; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom,0px) + 178px); z-index:1600; display:flex; flex-direction:column; gap:6px;'; document.body.appendChild(el); }
   const key = k + dec.a; if (el.dataset.k === key) return; el.dataset.k = key;
   el.innerHTML = `<div style="font-size:12px; opacity:0.8; background:rgba(20,12,16,0.9); border-radius:10px; padding:6px 10px;">🔀 ${esc(dec.frage)}</div>` + [dec.a, dec.b].map((o, i) => `<button type="button" class="btn-secondary" data-o="${i}" style="height:auto; padding:9px 12px; text-align:left; background:rgba(20,12,16,0.92);">${i ? 'B' : 'A'} · ${esc(o)}</button>`).join('');
-  el.querySelectorAll('button').forEach(b => b.onclick = () => { hsp.decided[k] = true; el.remove(); const o = b.dataset.o === '1' ? dec.b : dec.a; logEvent('msg', { role: 'system', text: '🔀 Entscheidung: ' + o }); autoPlaying = false; setAutoStatus(false); hsp.userStopped = false; const said = 'Ich entscheide mich: ' + o; try { addUserMsg(said); } catch (e) {} askActive(said); });
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { hsp.decided[k] = true; el.remove(); const o = b.dataset.o === '1' ? dec.b : dec.a; logEvent('msg', { role: 'system', text: '🔀 Entscheidung: ' + o }); autoPlaying = false; setAutoStatus(false); hsp.userStopped = false; const said = 'Ich entscheide mich: ' + o; try { addUserMsg(said); } catch (e) { quietErr(e); } askActive(said); });
 }
-setInterval(() => { try { hsChoiceChips(); } catch (e) {} }, 800);
+setInterval(() => { try { hsChoiceChips(); } catch (e) { quietErr(e); } }, 800);
 function hsResume() {
   if (!hsp.active || hsp.userStopped || autoPlaying || !inSession() || currentMode !== 'live' || game.running) return;
   const callWait = typeof callActive !== 'undefined' && callActive ? 12000 : 900;
@@ -544,22 +544,22 @@ function hsChips() {
     : `<button type="button" class="${invited ? 'btn-primary' : 'btn-secondary'} hs-join" style="height:38px; padding:0 12px; font-size:13px;${invited ? ' box-shadow:0 0 18px rgba(255,90,120,0.6);' : ' background:rgba(20,12,16,0.92);'}">🔥 Einsteigen</button>`;
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; const j = el.querySelector('.hs-join'), bk = el.querySelector('.hs-back'); if (j) j.onclick = () => hsJoin(true); if (bk) bk.onclick = () => hsJoin(false); }
 }
-function hsInvite() { if (!hsp.active || hsp.joined) return; hsp.invitedAt = Date.now(); logEvent('msg', { role: 'system', text: '🎧 Einladung: die Geschichte wird sinnlich - „🔥 Einsteigen" leuchtet' }); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) {} hsChips(); }
+function hsInvite() { if (!hsp.active || hsp.joined) return; hsp.invitedAt = Date.now(); logEvent('msg', { role: 'system', text: '🎧 Einladung: die Geschichte wird sinnlich - „🔥 Einsteigen" leuchtet' }); try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch (e) { quietErr(e); } hsChips(); }
 function hsJoin(on) {
   hsp.joined = on; hsChips(); hsSave();
   logEvent('msg', { role: 'system', text: on ? '🎧 Til steigt ein' : '🎧 zurück zur Geschichte' });
   if (on && device1.isConnected() && typeof readyGate !== 'undefined') readyGate = 'ready';
-  if (!on) { [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} }); try { edgeSend(0, 0, true); } catch (e) {} }
+  if (!on) { [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } }); try { edgeSend(0, 0, true); } catch (e) { quietErr(e); } }
   autoPlaying = false; setAutoStatus(false); hsp.userStopped = false;
   askActive(on ? '(Ich steige ein - ich bin jetzt ganz bei euch.)' : '(Erzählt die Geschichte weiter - wo waren wir?)');
 }
 // Besetzung abwechslungsreich: wer zuletzt oft dran war (Karten, Hörspiele), kommt seltener
 function hsPickCast(group) {
-  const pool = surprisePool(); let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) {}
+  const pool = surprisePool(); let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) { quietErr(e); }
   const w = f => (seen[(latestVersion(f) || {}).name] || 0);
   const cands = [];
   relList().forEach(x => cands.push([x.fa, x.fb]));
-  try { const D = charMapData().filter(d => d.ai); if (D.length >= 3) cmSimilarity(D).far.forEach(p => cands.push([p.a.f, p.b.f])); } catch (e) {}
+  try { const D = charMapData().filter(d => d.ai); if (D.length >= 3) cmSimilarity(D).far.forEach(p => cands.push([p.a.f, p.b.f])); } catch (e) { quietErr(e); }
   const women = pool.filter(x => x.v.gender !== 'maennlich').map(x => x.f);
   for (let k = 0; k < 8 && women.length >= 2; k++) { const sh = women.slice().sort(() => Math.random() - 0.5); cands.push([sh[0], sh[1]]); }
   let pair = cands.filter(p => p[0] && p[1] && p[0] !== p[1]).map(p => ({ p, sc: w(p[0]) + w(p[1]) + Math.random() * 2 })).sort((a, b) => a.sc - b.sc)[0];
@@ -574,7 +574,7 @@ function hsPickCast(group) {
 }
 function startHoerspiel(world, group) {
   const pool = surprisePool(); if (!pool.length) { showToast('Erst ein paar Figuren anlegen', true); return; }
-  try { localStorage.removeItem('companion_hsState'); } catch (e) {}
+  try { localStorage.removeItem('companion_hsState'); } catch (e) { quietErr(e); }
   const cast = hsPickCast(group);
   hsp.world = world || HS_WORLDS[Math.floor(Math.random() * HS_WORLDS.length)];
   Object.assign(hsp, { active: true, joined: false, userStopped: false, invitedAt: 0, startedAt: Date.now(), group: !!group, plot: null, decided: {}, perAct: 5, baseN: 0 });
@@ -582,10 +582,10 @@ function startHoerspiel(world, group) {
   const meFig = archiveMeFigure(); switchMode('live'); history = [];
   characters = [meFig ? characterFromVersion(meFig) : null].concat(cast.map(f => characterFromVersion(f))).filter(Boolean); saveCharacters();
   safeSet('companion_sceneDesc', `${hsp.world[1]}: ${hsp.world[2]}. Til ist mitten in dieser Geschichte dabei.`);
-  try { renderLivePanel(); } catch (e) {}
+  try { renderLivePanel(); } catch (e) { quietErr(e); }
   logEvent('msg', { role: 'system', text: `🎧 Hörspiel: ${hsp.world[1]} mit ${aiCast().map(c => c.name).join(' & ')}` });
-  try { localStorage.setItem('companion_spatial', 'true'); } catch (e) {}
-  try { noteRecent('hoerspiel'); } catch (e) {}
+  try { localStorage.setItem('companion_spatial', 'true'); } catch (e) { quietErr(e); }
+  try { noteRecent('hoerspiel'); } catch (e) { quietErr(e); }
   hsPlan().finally(() => { try { els.liveStartBtn.click(); } catch (e) { enterLive({}); } });
 }
 async function hsNarratorVoice(btn) {
@@ -619,7 +619,7 @@ function openHoerspielPicker() {
 }
 // Hörspiel-Zustand merken: beim Weitermachen oder nach dem Neuöffnen der App geht es als Hörspiel weiter
 function hsHistKey() { const m = (typeof history !== 'undefined' ? history : []).find(x => typeof x.content === 'string'); return m ? String(m.content).slice(0, 80) : ''; }
-function hsSave() { try { if (!hsp.world) return; safeSet('companion_hsState', JSON.stringify({ world: hsp.world, plot: hsp.plot, group: hsp.group, joined: hsp.joined, baseN: hsp.baseN || 0, decided: hsp.decided || {}, perAct: hsp.perAct || 5, key: hsHistKey() })); } catch (e) {} }
+function hsSave() { try { if (!hsp.world) return; safeSet('companion_hsState', JSON.stringify({ world: hsp.world, plot: hsp.plot, group: hsp.group, joined: hsp.joined, baseN: hsp.baseN || 0, decided: hsp.decided || {}, perAct: hsp.perAct || 5, key: hsHistKey() })); } catch (e) { quietErr(e); } }
 function hsRestore() {
   try { const st = JSON.parse(localStorage.getItem('companion_hsState') || 'null'); if (!st || !st.world || !history.length || st.key !== hsHistKey()) return false;
     Object.assign(hsp, { active: true, world: st.world, plot: st.plot, group: st.group, joined: !!st.joined, baseN: st.baseN || 0, decided: st.decided || {}, perAct: st.perAct || 5, userStopped: false, startedAt: Date.now() });
@@ -629,7 +629,7 @@ setInterval(() => { try {
   if (hsp.active && !inSession() && Date.now() - (hsp.startedAt || 0) > 5000) { hsSave(); hsp.active = false; }
   if (!hsp.active && inSession() && currentMode === 'live' && Date.now() - (hsp.triedAt || 0) > 4000) { hsp.triedAt = Date.now(); if (hsRestore()) hsResume(); }
   if (hsp.active && Date.now() - (hsp.savedAt || 0) > 10000) { hsp.savedAt = Date.now(); hsSave(); }
-  hsChips(); } catch (e) {} }, 700);
+  hsChips(); } catch (e) { quietErr(e); } }, 700);
 // ---------- 📱 Weitersprechen bei ausgeschaltetem Bildschirm (wie eine Hörbuch-App) ----------
 const bgAudio = { el: null, url: null, on: false };
 function bgNoiseUrl() {
@@ -644,8 +644,8 @@ function bgSessionActive() { return inSession() && currentMode === 'live' && ((t
 function bgAudioTick() {
   const want = bgAudioWanted() && bgSessionActive();
   if (want && !bgAudio.on) {
-    try { if (!bgAudio.el) { bgAudio.el = new Audio(bgNoiseUrl()); bgAudio.el.loop = true; bgAudio.el.volume = 1; } bgAudio.el.play().then(() => { bgAudio.on = true; logEvent('msg', { role: 'system', text: '📱 Hintergrund-Wiedergabe an - spricht auch bei ausgeschaltetem Bildschirm weiter' }); }).catch(() => {}); } catch (e) {}
-  } else if (!want && bgAudio.on && !inSession()) { try { bgAudio.el.pause(); } catch (e) {} bgAudio.on = false; }
+    try { if (!bgAudio.el) { bgAudio.el = new Audio(bgNoiseUrl()); bgAudio.el.loop = true; bgAudio.el.volume = 1; } bgAudio.el.play().then(() => { bgAudio.on = true; logEvent('msg', { role: 'system', text: '📱 Hintergrund-Wiedergabe an - spricht auch bei ausgeschaltetem Bildschirm weiter' }); }).catch(quietErr); } catch (e) { quietErr(e); }
+  } else if (!want && bgAudio.on && !inSession()) { try { bgAudio.el.pause(); } catch (e) { quietErr(e); } bgAudio.on = false; }
   if ('mediaSession' in navigator && want) {
     try {
       const cast = aiCharacters().filter(c => !c.isNarrator).map(c => c.name.split(' ')[0]).join(' & ');
@@ -654,14 +654,14 @@ function bgAudioTick() {
       navigator.mediaSession.playbackState = autoPlaying || activeReplies > 0 ? 'playing' : 'paused';
       if (!bgAudio.handlers) {
         bgAudio.handlers = true;
-        navigator.mediaSession.setActionHandler('pause', () => { autoPlaying = false; setAutoStatus(false); try { guided.userStopped = true; hsp.userStopped = true; } catch (e) {} try { if (currentElevenAudio) currentElevenAudio.pause(); } catch (e) {} [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} }); navigator.mediaSession.playbackState = 'paused'; logEvent('msg', { role: 'system', text: '⏸ Pause über den Sperrbildschirm' }); });
-        navigator.mediaSession.setActionHandler('play', () => { try { guided.userStopped = false; hsp.userStopped = false; } catch (e) {} try { if (currentElevenAudio && currentElevenAudio.paused) currentElevenAudio.play(); } catch (e) {} if (!autoPlaying) { autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop(); } navigator.mediaSession.playbackState = 'playing'; logEvent('msg', { role: 'system', text: '▶ Weiter über den Sperrbildschirm' }); });
-        try { navigator.mediaSession.setActionHandler('nexttrack', () => { if (!autoPlaying) { autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop(); } }); } catch (e) {}
+        navigator.mediaSession.setActionHandler('pause', () => { autoPlaying = false; setAutoStatus(false); try { guided.userStopped = true; hsp.userStopped = true; } catch (e) { quietErr(e); } try { if (currentElevenAudio) currentElevenAudio.pause(); } catch (e) { quietErr(e); } [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } }); navigator.mediaSession.playbackState = 'paused'; logEvent('msg', { role: 'system', text: '⏸ Pause über den Sperrbildschirm' }); });
+        navigator.mediaSession.setActionHandler('play', () => { try { guided.userStopped = false; hsp.userStopped = false; } catch (e) { quietErr(e); } try { if (currentElevenAudio && currentElevenAudio.paused) currentElevenAudio.play(); } catch (e) { quietErr(e); } if (!autoPlaying) { autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop(); } navigator.mediaSession.playbackState = 'playing'; logEvent('msg', { role: 'system', text: '▶ Weiter über den Sperrbildschirm' }); });
+        try { navigator.mediaSession.setActionHandler('nexttrack', () => { if (!autoPlaying) { autoPlaying = true; autoStepCount = 0; setAutoStatus(true); runAutoLoop(); } }); } catch (e) { quietErr(e); }
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
   }
 }
-setInterval(() => { try { bgAudioTick(); } catch (e) {} }, 1500);
+setInterval(() => { try { bgAudioTick(); } catch (e) { quietErr(e); } }, 1500);
 // ---------- Raumkarte: wo sitzt wer, wer spricht, wer führt gerade das Gerät ----------
 function roomMapTick() {
   let el = document.getElementById('roomMap');
@@ -680,7 +680,7 @@ function roomMapTick() {
     return `<div style="position:absolute; left:${x - 11}px; top:${y - 11}px; width:22px; height:22px; border-radius:50%; background:${on ? '#d9b26b' : '#4a3a42'}; color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; box-shadow:${dv ? '0 0 0 3px #ff6a5a' : 'none'}; transition:all .3s;">${esc(String(c.name)[0])}</div>${P.st === 'oben' || P.st === 'unten' ? `<div style="position:absolute; left:${x + 8}px; top:${y - 16}px; font-size:10px;">${P.st === 'oben' ? '⬆' : '⬇'}</div>` : ''}`; }).join('');
   el.innerHTML = `<div style="position:absolute; left:51px; top:51px; width:10px; height:10px; border-radius:50%; background:#fff; opacity:0.8;"></div><div style="position:absolute; left:0; right:0; top:2px; text-align:center; font-size:9px; opacity:0.55;">vorn</div>${dots}`;
 }
-setInterval(() => { try { roomMapTick(); } catch (e) {} try { if (document.getElementById('hostChips') && (!inSession() || !hostActive() || host.chosen >= 0)) hostChips(); } catch (e) {} }, 500);
+setInterval(() => { try { roomMapTick(); } catch (e) { quietErr(e); } try { if (document.getElementById('hostChips') && (!inSession() || !hostActive() || host.chosen >= 0)) hostChips(); } catch (e) { quietErr(e); } }, 500);
 // ---------- Lebendige Bewegung: läuft dieselbe Bewegung lange, atmet sie leicht in Tempo und Länge ----------
 const lively = { base: null, at: 0, lastVary: 0, logged: false };
 function livelyNote(num, req) { if (num !== 1) return; if (!req || req.muster || req.texture === 'stop' || req.texture === 'hold' || !Number.isFinite(req.low)) { lively.base = null; return; } lively.base = Object.assign({}, req); lively.at = Date.now(); lively.lastVary = 0; lively.logged = false; }
@@ -698,7 +698,7 @@ setInterval(() => {
     const v = Object.assign({}, b, { bpm: Math.max(8, Math.round((b.bpm || 40) * f)), low: Math.round(mid - nl / 2), high: Math.round(mid + nl / 2) });
     lively.lastVary = now; device1.setMotion(Object.assign(v, { lively: true }));
     if (!lively.logged) { lively.logged = true; logEvent('msg', { role: 'system', text: 'Lebendige Bewegung: dieselbe Bewegung läuft schon eine Weile - sie atmet jetzt leicht in Tempo und Länge.' }); }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }, 1000);
 function applyMotionItem(num, item) {
   const dev = num === 2 ? device2 : device1;
@@ -1022,12 +1022,12 @@ function parseEnsembleText(text) {
       // alle ihre Zeilen verworfen werden und er nichts von ihr hört
       if (absent && absentWanted(absent)) {
         const f = figureArchive.find(x => (latestVersion(x) || {}).name === absent);
-        if (f && !characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); saveCharacters(); refreshCastViews(); } catch (e) {} logEvent('msg', { role: 'system', text: `Besetzung: ${absent} auf deinen Wunsch dazugeholt (sie sprach schon mit).` }); showToast(absent.split(' ')[0] + ' ist jetzt dabei'); }
+        if (f && !characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: `Besetzung: ${absent} auf deinen Wunsch dazugeholt (sie sprach schon mit).` }); showToast(absent.split(' ')[0] + ' ist jetzt dabei'); }
         if (!names.includes(absent)) names.push(absent);
         matchedName = absent;
       } else if (absent) {
         logEvent('msg', { role: 'system', text: 'Zeile einer abwesenden Figur entfernt (' + absent + '): ' + line.slice(0, 100) });
-        try { offerAbsentFigure(absent); } catch (e) {}
+        try { offerAbsentFigure(absent); } catch (e) { quietErr(e); }
         return;
       }
     }

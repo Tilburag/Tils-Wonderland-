@@ -10,8 +10,8 @@
 const HELP = { msgs: [], busy: false, errs: [], seenErr: 0, withText: false };
 window.addEventListener('error', e => { HELP.errs.push({ t: Date.now(), m: String(e.message || 'Fehler') + (e.lineno ? ` (Zeile ${e.lineno})` : '') }); HELP.errs = HELP.errs.slice(-15); });
 window.addEventListener('unhandledrejection', e => { const r = e.reason; HELP.errs.push({ t: Date.now(), m: 'Unbehandelt: ' + String((r && r.message) || r || '?').slice(0, 200) }); HELP.errs = HELP.errs.slice(-15); });
-try { HELP.msgs = JSON.parse(localStorage.getItem('companion_helpChat') || '[]').slice(-30); } catch (e) {}
-function helpSave() { try { safeSet('companion_helpChat', JSON.stringify(HELP.msgs.slice(-30))); } catch (e) {} }
+try { HELP.msgs = JSON.parse(localStorage.getItem('companion_helpChat') || '[]').slice(-30); } catch (e) { quietErr(e); }
+function helpSave() { try { safeSet('companion_helpChat', JSON.stringify(HELP.msgs.slice(-30))); } catch (e) { quietErr(e); } }
 
 const HELP_GAMES = {
   live: 'Live-Gespräch: freies Gespräch mit der Besetzung, Gerät folgt der Handlung.',
@@ -70,8 +70,8 @@ ${Object.values(HELP_GAMES).map(x => '- ' + x).join('\n')}`;
 
 function helpScreen() {
   const v = id => { const e = document.getElementById(id); return e && e.style.display !== 'none' && e.offsetParent !== null; };
-  try { if (g3.active) return g3.G ? 'Spiel ' + g3.G.title : 'Spiel'; } catch (e) {}
-  try { if (ar.active) return 'Spiel Versuchung'; } catch (e) {}
+  try { if (g3.active) return g3.G ? 'Spiel ' + g3.G.title : 'Spiel'; } catch (e) { quietErr(e); }
+  try { if (ar.active) return 'Spiel Versuchung'; } catch (e) { quietErr(e); }
   if (document.body.classList.contains('in-session')) return currentMode === 'story' ? 'Geschichte (Vollbild)' : 'Live-Sitzung (Vollbild)';
   return [['homePanel', 'Start'], ['gamesPanel', 'Spielen'], ['figuresPanel', 'Figuren'], ['mePanel', 'Ich'], ['settingsPanel', 'Einstellungen']].find(([id]) => v(id))?.[1] || 'unbekannt';
 }
@@ -120,7 +120,7 @@ async function helpProtocolAny() {
   try { if (typeof wbMeaningful === 'function' && !wbMeaningful()) { const all = await wbAllSessions(); const last = all.find(s => s.id !== sessionStart && s.protocol); if (last) {
     let s = last.protocol.split('\n').filter(l => HELP.withText || !/^\[[^\]]+\] TEXT (?!system)/.test(l)).map(l => (!HELP.withText && /^\s*Beschreibung:/.test(l)) ? '  Beschreibung: (ausgeblendet)' : l).join('\n');
     if (s.length > 14000) s = s.slice(0, 2500) + '\n(… gekürzt …)\n' + s.slice(-11000);
-    return [s, `der letzten gesicherten Sitzung (${new Date(last.start).toLocaleString('de-DE')}, mit ${(last.cast || []).join(', ') || '?'})`]; } } } catch (e) {}
+    return [s, `der letzten gesicherten Sitzung (${new Date(last.start).toLocaleString('de-DE')}, mit ${(last.cast || []).join(', ') || '?'})`]; } } } catch (e) { quietErr(e); }
   return [helpProtocol(), 'der aktuellen Sitzung'];
 }
 function helpSystem() {
@@ -265,7 +265,7 @@ const HELP_TOUR = [
   { go: () => showGames(), sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Versuchung/.test(b.textContent)), text: '<b>Spielen</b>: oben die Arcade-Spiele wie Versuchung, darunter alles mit Gerät, Erzähltes und das Messen.' },
   { sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Auf die Minute/.test(b.textContent)), text: '<b>Auf die Minute</b>: Zeit und Kanten einstellen - genau dann sollst du kommen. Die Figuren planen mit.' },
   { go: () => showFigures(), sel: '.tab[data-tab="figures"]', text: '<b>Figuren</b>: Archiv, Figurenkarten, Galerien. „Galerien auffüllen" macht fehlende Bilder.' },
-  { go: () => { try { showMe(); } catch (e) {} }, sel: '.tab[data-tab="me"]', text: '<b>Ich</b>: deine Woche, was die App gelernt hat (nur mit Pulsgurt) und die ganze Auswertung.' },
+  { go: () => { try { showMe(); } catch (e) { quietErr(e); } }, sel: '.tab[data-tab="me"]', text: '<b>Ich</b>: deine Woche, was die App gelernt hat (nur mit Pulsgurt) und die ganze Auswertung.' },
   { go: () => showHome(), sel: '#setupBtn', text: 'Und das Zahnrad: <b>Einstellungen</b> in fünf Gruppen, mit Suche. Das war\'s - viel Spaß!' },
 ];
 function helpTour() {
@@ -285,12 +285,12 @@ function helpTour() {
   const end = () => { wrap.remove(); };
   const show = () => {
     const st = HELP_TOUR[i];
-    try { st.go && st.go(); } catch (e) {}
+    try { st.go && st.go(); } catch (e) { quietErr(e); }
     setTimeout(() => {
       const el = typeof st.sel === 'function' ? st.sel() : document.querySelector(st.sel);
       const r = el && el.getBoundingClientRect();
       if (r && r.width) {
-        if (r.top < 60 || r.bottom > innerHeight - 60) { try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+        if (r.top < 60 || r.bottom > innerHeight - 60) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { quietErr(e); } }
         const r2 = el.getBoundingClientRect();
         Object.assign(hole.style, { left: (r2.left - 6) + 'px', top: (r2.top - 6) + 'px', width: (r2.width + 12) + 'px', height: (r2.height + 12) + 'px', opacity: '1' });
         const below = r2.bottom + 170 < innerHeight;
@@ -346,11 +346,11 @@ const WB_KEY = 'companion_workshop';
 // Hier trage ich ein, welche Punkte mit welcher Version behoben sind
 const WB_RESOLVED = {};
 function wbLoad() {
-  try { const o = JSON.parse(localStorage.getItem(WB_KEY) || 'null'); if (o && o.items) return Object.assign({ seq: 0, items: [], proposals: [], changes: [], auto: true }, o); } catch (e) {}
+  try { const o = JSON.parse(localStorage.getItem(WB_KEY) || 'null'); if (o && o.items) return Object.assign({ seq: 0, items: [], proposals: [], changes: [], auto: true }, o); } catch (e) { quietErr(e); }
   return { seq: 0, items: [], proposals: [], changes: [], auto: true };
 }
 const wb = { data: wbLoad(), busy: false, lastSaveLen: -1, db: null };
-function wbSave() { try { safeSet(WB_KEY, JSON.stringify(wb.data)); } catch (e) {} }
+function wbSave() { try { safeSet(WB_KEY, JSON.stringify(wb.data)); } catch (e) { quietErr(e); } }
 // Behobenes abhaken
 Object.entries(WB_RESOLVED).forEach(([v, ids]) => ids.forEach(id => { const it = wb.data.items.find(x => x.id === id); if (it && it.status !== 'erledigt') { it.status = 'erledigt'; it.fixedIn = v; } }));
 wbSave();
@@ -389,7 +389,7 @@ function wbApply(k, v, why, src) {
   wb.data.changes.push({ t: Date.now(), k, from, to: val, why: why || '', src: src || 'Mila' });
   wb.data.changes = wb.data.changes.slice(-60);
   wbSave();
-  try { logEvent('msg', { role: 'system', text: `Einstellung geändert (${src || 'Mila'}): ${S.label} ${wbShow(k, from)} → ${wbShow(k, val)}.` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `Einstellung geändert (${src || 'Mila'}): ${S.label} ${wbShow(k, from)} → ${wbShow(k, val)}.` }); } catch (e) { quietErr(e); }
   return true;
 }
 function wbUndo(i) {
@@ -399,7 +399,7 @@ function wbUndo(i) {
   const el = S.el && document.getElementById(S.el); if (el) { if (el.type === 'checkbox') el.checked = c.from === 'true'; else el.value = c.from; }
   const ve = S.valEl && document.getElementById(S.valEl); if (ve) ve.textContent = c.from;
   c.undone = Date.now(); wbSave();
-  try { logEvent('msg', { role: 'system', text: `Einstellung zurückgenommen: ${S.label} wieder ${wbShow(c.k, c.from)}.` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `Einstellung zurückgenommen: ${S.label} wieder ${wbShow(c.k, c.from)}.` }); } catch (e) { quietErr(e); }
 }
 function wbConfirmSet(k, v, why) {
   const S = WB_SETTINGS[k]; const val = wbValid(k, v); if (!S || val == null) { alert('Diese Einstellung darf Mila nicht ändern.'); return false; }
@@ -420,8 +420,8 @@ function wbDb() {
 function wbTx(mode, fn) { return wbDb().then(db => new Promise((res, rej) => { const tx = db.transaction('sessions', mode); const st = tx.objectStore('sessions'); const out = fn(st); tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); tx.onerror = () => rej(tx.error); })); }
 function wbAllSessions() { return wbTx('readonly', st => st.getAll()).then(a => (a || []).sort((x, y) => y.id - x.id)).catch(() => []); }
 function wbGetSession(id) { return wbTx('readonly', st => st.get(id)).catch(() => null); }
-function wbPutSession(rec) { return wbTx('readwrite', st => { st.put(rec); }).catch(() => {}); }
-function wbDelSession(id) { return wbTx('readwrite', st => { st.delete(id); }).catch(() => {}); }
+function wbPutSession(rec) { return wbTx('readwrite', st => { st.put(rec); }).catch(quietErr); }
+function wbDelSession(id) { return wbTx('readwrite', st => { st.delete(id); }).catch(quietErr); }
 function wbMeaningful() { return sessionLog.filter(e => e.kind === 'msg' || e.kind === 'motion').length >= 4; }
 function wbProtocolNow() {
   let txt = ''; try { txt = buildSessionExport(); } catch (e) { return ''; }
@@ -528,7 +528,7 @@ ${wbShorten(fresh)}`;
   await wbPutSession(rec);
   wb.data.items = wb.data.items.slice(-200);
   wbSave();
-  try { logEvent('msg', { role: 'system', text: `Werkstattbuch: Sitzung ausgewertet - ${added} neu, ${merged} bekannt.` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `Werkstattbuch: Sitzung ausgewertet - ${added} neu, ${merged} bekannt.` }); } catch (e) { quietErr(e); }
   return { added, merged };
 }
 async function wbAnalyzePending(manual) {
@@ -549,7 +549,7 @@ async function wbAnalyzePending(manual) {
     }
   } catch (e) { console.error(e); }
   wb.busy = false;
-  try { wbRender(); } catch (e) {}
+  try { wbRender(); } catch (e) { quietErr(e); }
   return sum;
 }
 // Beim Start ältere Sitzungen auswerten; nach dem Verlassen einer Sitzung die aktuelle
@@ -568,7 +568,7 @@ function wbNote(text, src) {
   wb.data.seq++;
   const it = { id: 'W-' + wb.data.seq, kind: 'note', t: Date.now(), last: Date.now(), count: 1, sessions: [sessionStart], version: APP_VERSION, sev: 'mittel', title: text.slice(0, 120), detail: text.length > 120 ? text : '', evidence: [], cause: '', fix: '', status: 'offen', where: (() => { try { return helpScreen(); } catch (e) { return ''; } })(), src: src || 'Notiz' };
   wb.data.items.push(it); wbSave();
-  try { logEvent('msg', { role: 'system', text: `Notiz fürs Werkstattbuch: ${text.slice(0, 200)}` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `Notiz fürs Werkstattbuch: ${text.slice(0, 200)}` }); } catch (e) { quietErr(e); }
   return it;
 }
 
@@ -609,11 +609,19 @@ async function wbReport(opts) {
   if (good.length) { lines.push('## Lief gut', ...good, ''); }
   // Kennzahlen aus der App
   lines.push('## Kennzahlen');
-  try { const L = dlLogList().slice(-8); if (L.length) lines.push('Auf die Minute: ' + L.map(x => `${x.min} Min ${x.diffSec > 0 ? '+' : ''}${x.diffSec}s (${x.edgesDone}/${x.edgesPlan} Kanten${x.finalTookMs ? ', Finale ' + Math.round(x.finalTookMs / 1000) + 's' : ''})`).join(' · ')); } catch (e) {}
-  try { const r = recentGames(); if (r.length) lines.push('Zuletzt gespielt: ' + r.join(', ')); } catch (e) {}
+  try { const L = dlLogList().slice(-8); if (L.length) lines.push('Auf die Minute: ' + L.map(x => `${x.min} Min ${x.diffSec > 0 ? '+' : ''}${x.diffSec}s (${x.edgesDone}/${x.edgesPlan} Kanten${x.finalTookMs ? ', Finale ' + Math.round(x.finalTookMs / 1000) + 's' : ''})`).join(' · ')); } catch (e) { quietErr(e); }
+  try { const r = recentGames(); if (r.length) lines.push('Zuletzt gespielt: ' + r.join(', ')); } catch (e) { quietErr(e); }
   lines.push('Sitzungen: ' + all.slice(0, 12).map(s => `${fmt(s.start)} ${Math.round((s.end - s.start) / 60000)} Min, ${s.msgs || 0} Meldungen${s.errs && s.errs.length ? ', ' + s.errs.length + ' Fehler' : ''}`).join(' · '));
   lines.push('Speicher: ' + storageDiag);
   lines.push('');
+  // 4.79: leise abgefangene Fehler (Ort im Programm, Anzahl - kein Gesprächstext)
+  try {
+    const q = quietErrList();
+    lines.push(`## Leise Fehler (${q.length} Stellen)`);
+    q.slice(0, 40).forEach(x => lines.push(`- ${x.n}× ${x.name}: ${x.msg} · geworfen ${x.thrown || '?'} · abgefangen ${x.caught || '?'} · v${x.v} · zuletzt ${fmt(x.last)}`));
+    if (!q.length) lines.push('(keine)');
+    lines.push('');
+  } catch (e) { quietErr(e); }
   // Protokoll(e) anhängen
   const attach = opts.all ? all.filter(s => s.start > since).slice(0, 6) : all.slice(0, 1);
   attach.forEach(s => {
@@ -636,8 +644,8 @@ async function wbExport(opts) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     return 'gespeichert';
-  } catch (e) {}
-  try { await navigator.clipboard.writeText(text); return 'kopiert'; } catch (e) {}
+  } catch (e) { quietErr(e); }
+  try { await navigator.clipboard.writeText(text); return 'kopiert'; } catch (e) { quietErr(e); }
   return 'fehlgeschlagen';
 }
 
@@ -692,6 +700,10 @@ async function wbRender() {
     <div class="home-label" style="margin-top:14px;">Offen (${open.length})</div>
     ${open.length ? open.slice().sort((a, b) => ({ hoch: 0, mittel: 1, niedrig: 2 }[a.sev] - { hoch: 0, mittel: 1, niedrig: 2 }[b.sev]) || b.last - a.last).map(card).join('') : '<p class="hint">Nichts offen. Nach der nächsten Sitzung schaut Mila wieder nach.</p>'}
     ${D.changes.length ? `<div class="home-label" style="margin-top:14px;">Geänderte Einstellungen</div>${D.changes.slice().reverse().slice(0, 12).map(c => { const i = D.changes.indexOf(c); const S = WB_SETTINGS[c.k] || { label: c.k }; return `<div style="display:flex; gap:8px; align-items:center; font-size:13px; padding:6px 0; border-bottom:1px solid var(--line);"><span style="flex:1;">${fmt(c.t)} · ${esc(S.label)}: ${esc(wbShow(c.k, c.from))} → ${esc(wbShow(c.k, c.to))}${c.undone ? ' <i>(zurückgenommen)</i>' : ''}</span>${c.undone ? '' : `<button type="button" class="btn-secondary" data-wb="undo" data-i="${i}" style="width:auto; padding:4px 10px; font-size:12px;">↶</button>`}</div>`; }).join('')}` : ''}
+    ${(() => { const q = quietErrList(); return `<details style="margin-top:14px;"><summary class="home-label" style="cursor:pointer;">Leise Fehler (${q.length})</summary>
+      <p class="hint" style="margin:6px 0;">Fehler, die die App abgefangen hat, damit sie weiterläuft. Sie gehen mit dem Bericht an Claude - nur Meldung und Ort im Programm, kein Gesprächstext.</p>
+      ${q.slice(0, 30).map(x => `<div style="font:12px/1.4 ui-monospace, monospace; padding:6px 0; border-bottom:1px solid var(--line); word-break:break-word;"><b>${x.n}×</b> ${esc(x.msg)}<br><span style="color:var(--text-dim);">${esc(x.thrown || x.caught || '?')} · ${fmt(x.last)}</span></div>`).join('') || '<p class="hint">Keine - alles ruhig.</p>'}
+      ${q.length ? '<button type="button" class="btn-secondary" data-wb="qeclear" style="width:auto; padding:5px 10px; font-size:12.5px; margin-top:8px;">Liste leeren</button>' : ''}</details>`; })()}
     <details style="margin-top:14px;"><summary class="home-label" style="cursor:pointer;">Gesicherte Sitzungen (${all.length})</summary>
       ${all.map(s => `<div style="display:flex; gap:8px; align-items:center; font-size:13px; padding:7px 0; border-bottom:1px solid var(--line);"><span style="flex:1;">${fmt(s.start)} · ${Math.max(1, Math.round((s.end - s.start) / 60000))} Min · ${s.msgs || 0} Meldungen${s.cast && s.cast.length ? ' · ' + esc(s.cast.join(', ')) : ''}${s.errs && s.errs.length ? ' · ⚠ ' + s.errs.length : ''}${s.analyzedAt ? ' · ✓' : ''}</span><button type="button" class="btn-secondary" data-wb="sdel" data-sid="${s.id}" style="width:auto; padding:4px 10px; font-size:12px;">🗑</button></div>`).join('') || '<p class="hint">Noch nichts gesichert.</p>'}
     </details>
@@ -702,6 +714,7 @@ async function wbRender() {
     const a = b.dataset.wb, it = b.dataset.id && D.items.find(x => x.id === b.dataset.id), p = b.dataset.i != null ? D.proposals[+b.dataset.i] : null;
     if (a === 'report') { msg('Bericht wird erstellt …'); const r = await wbExport({ all: body.querySelector('#wbAllProt').checked, withText: body.querySelector('#wbWithText').checked }); msg(r === 'geteilt' ? '✓ Bericht geteilt' : r === 'gespeichert' ? '✓ Bericht als Datei gespeichert (Downloads)' : r === 'kopiert' ? '✓ Bericht in die Zwischenablage kopiert' : r === 'abgebrochen' ? 'Abgebrochen' : 'Ging nicht'); wbRender(); return; }
     if (a === 'analyze') { msg('Mila wertet aus …'); b.textContent = '🔍 wertet aus …'; const r = await wbAnalyzePending(true); msg(r ? (r.n ? `✓ ${r.n} Sitzung(en) ausgewertet: ${r.added} neu, ${r.merged} bekannt` : 'Nichts Neues zum Auswerten.') : 'Läuft schon …'); return; }
+    if (a === 'qeclear') { if (confirm('Liste der leisen Fehler leeren?')) { quietErrClear(); wbRender(); } return; }
     if (a === 'note') { const t = prompt('Notiz für Claude:'); if (t && t.trim()) { wbNote(t, 'Werkstattbuch'); wbRender(); } return; }
     if (a === 'done' && it) { it.status = 'erledigt'; it.doneAt = Date.now(); }
     if (a === 'drop' && it) { it.status = 'verworfen'; it.doneAt = Date.now(); }
@@ -817,7 +830,7 @@ const SP_IMG = { generate: 0.01, edit: 0.04, multi: 0.04 };
 const sp = { data: null, bal: null, el: null, at: 0, warned: '' };
 function spLoad() { try { return JSON.parse(localStorage.getItem(SP_KEY) || '{}'); } catch (e) { return {}; } }
 function spGet() { if (!sp.data) { sp.data = spLoad(); sp.data.days = sp.data.days || {}; } return sp.data; }
-function spSave() { const D = spGet(); const keys = Object.keys(D.days).sort(); keys.slice(0, Math.max(0, keys.length - 60)).forEach(k => delete D.days[k]); try { safeSet(SP_KEY, JSON.stringify(D)); } catch (e) {} }
+function spSave() { const D = spGet(); const keys = Object.keys(D.days).sort(); keys.slice(0, Math.max(0, keys.length - 60)).forEach(k => delete D.days[k]); try { safeSet(SP_KEY, JSON.stringify(D)); } catch (e) { quietErr(e); } }
 function spDay(d) { const k = new Date(d || Date.now()); return k.getFullYear() + '-' + String(k.getMonth() + 1).padStart(2, '0') + '-' + String(k.getDate()).padStart(2, '0'); }
 function spToday() { const D = spGet(); const k = spDay(); return D.days[k] || (D.days[k] = { usd: 0, text: { n: 0, inT: 0, outT: 0, usd: 0 }, img: { n: 0, usd: 0 }, edit: { n: 0, usd: 0 }, video: { n: 0 }, el: { n: 0, chars: 0 }, sfx: { n: 0 } }); }
 function spAddUsd(bucket, usd) { const T = spToday(); T[bucket].usd = (T[bucket].usd || 0) + usd; T.usd += usd; }
@@ -836,7 +849,7 @@ function spAddUsd(bucket, usd) { const T = spToday(); T[bucket].usd = (T[bucket]
           const usd = (u.prompt_tokens || 0) * pr[0] / 1e6 + (u.completion_tokens || 0) * pr[1] / 1e6;
           const T = spToday(); T.text.n++; T.text.inT += u.prompt_tokens || 0; T.text.outT += u.completion_tokens || 0;
           spAddUsd('text', usd); spSave();
-        }).catch(() => {});
+        }).catch(quietErr);
       } else if (/api\.venice\.ai\/api\/v1\/image\/(generate|edit|multi)/.test(url)) {
         const kind = url.match(/image\/(generate|edit|multi)/)[1];
         const T = spToday(); const b = kind === 'generate' ? 'img' : 'edit';
@@ -844,12 +857,12 @@ function spAddUsd(bucket, usd) { const T = spToday(); T[bucket].usd = (T[bucket]
       } else if (url.startsWith('https://api.venice.ai/api/v1/video/') && /queue|generate/.test(url)) {
         spToday().video.n++; spSave();
       } else if (url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/')) {
-        let chars = 0; try { chars = String(JSON.parse(init && init.body || '{}').text || '').length; } catch (e) {}
+        let chars = 0; try { chars = String(JSON.parse(init && init.body || '{}').text || '').length; } catch (e) { quietErr(e); }
         const T = spToday(); T.el.n++; T.el.chars += chars; spSave();
       } else if (/api\.elevenlabs\.io\/v1\/(sound-generation|music)/.test(url)) {
         spToday().sfx.n++; spSave();
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return res;
   };
 }
@@ -873,13 +886,13 @@ async function spRefresh() {
     }
   } catch (e) { out.elevenErr = 'ElevenLabs nicht erreichbar'; }
   sp.bal = out; sp.at = Date.now();
-  try { safeSet('companion_spendBal', JSON.stringify({ at: sp.at, bal: out })); } catch (e) {}
+  try { safeSet('companion_spendBal', JSON.stringify({ at: sp.at, bal: out })); } catch (e) { quietErr(e); }
   spWarn();
   return out;
 }
-try { const o = JSON.parse(localStorage.getItem('companion_spendBal') || 'null'); if (o) { sp.bal = o.bal; sp.at = o.at; } } catch (e) {}
-setTimeout(() => { if (!sp.at || Date.now() - sp.at > 3600000) spRefresh().catch(() => {}); }, 15000);
-setInterval(() => { if (Date.now() - sp.at > 3600000) spRefresh().catch(() => {}); }, 600000);
+try { const o = JSON.parse(localStorage.getItem('companion_spendBal') || 'null'); if (o) { sp.bal = o.bal; sp.at = o.at; } } catch (e) { quietErr(e); }
+setTimeout(() => { if (!sp.at || Date.now() - sp.at > 3600000) spRefresh().catch(quietErr); }, 15000);
+setInterval(() => { if (Date.now() - sp.at > 3600000) spRefresh().catch(quietErr); }, 600000);
 // Einmal am Tag warnen, wenn ein Guthaben knapp wird
 function spLow() {
   const B = sp.bal || {}; const out = [];
@@ -892,7 +905,7 @@ function spWarn() {
   const key = spDay() + low.join();
   if (sp.warned === key || localStorage.getItem('companion_spendWarned') === key) return;
   sp.warned = key; safeSet('companion_spendWarned', key);
-  try { addMsg('system', '💶 ' + low.join(' · ') + '. Details unter Ich → Verbrauch.'); } catch (e) {}
+  try { addMsg('system', '💶 ' + low.join(' · ') + '. Details unter Ich → Verbrauch.'); } catch (e) { quietErr(e); }
 }
 function elevenBalanceLine() {
   const B = (typeof sp !== 'undefined' && sp.bal) || {};
@@ -965,7 +978,7 @@ function spPaint() {
     let t = orig();
     const n = aiCharacters().filter(c => !c.isNarrator).length;
     if (n >= 2) t += `\n\nMITEINANDER: Die Figuren dürfen zwischendurch auch miteinander scherzen - sich necken, aufziehen, sich gegenseitig zum Lachen bringen, gemeinsam herzhaft lachen ([lacht herzhaft], [prustet los]). Kurz und passend zur Stimmung, aus ihrem Charakter heraus, nicht in jeder Antwort; in sehr intensiven Momenten höchstens ein frecher Halbsatz.`;
-    try { if (sfxEnabled()) t += `\n\nGERÄUSCHE: Was ihr in der Handlung beschreibt, hört Til teils wirklich - etwa wenn eine Peitsche oder Gerte knallt, Handschellen klicken, eine Kette rasselt, Gläser anstoßen, eine Tür aufgeht, ein Klaps fällt. Nutzt das, wenn es zur Szene passt, aber nicht ständig.`; } catch (e) {}
+    try { if (sfxEnabled()) t += `\n\nGERÄUSCHE: Was ihr in der Handlung beschreibt, hört Til teils wirklich - etwa wenn eine Peitsche oder Gerte knallt, Handschellen klicken, eine Kette rasselt, Gläser anstoßen, eine Tür aufgeht, ein Klaps fällt. Nutzt das, wenn es zur Szene passt, aber nicht ständig.`; } catch (e) { quietErr(e); }
     return t;
   };
 }
@@ -1058,7 +1071,7 @@ async function bkRun(password, withAudio) {
   const blob = new Blob([bytes], { type: 'application/octet-stream' });
   const r = await deliverFile(blob, name).catch(() => null);
   safeSet('companion_lastBackup', String(Date.now()));
-  try { logEvent('msg', { role: 'system', text: `Sicherung erstellt: ${name}, ${(bytes.length / 1048576).toFixed(1)} MB.` }); } catch (e) {}
+  try { logEvent('msg', { role: 'system', text: `Sicherung erstellt: ${name}, ${(bytes.length / 1048576).toFixed(1)} MB.` }); } catch (e) { quietErr(e); }
   return { name, mb: bytes.length / 1048576, blob, r };
 }
 function bkOpen(reason) {
@@ -1104,7 +1117,7 @@ OV_DEFS.push(['bkSheet', () => { const v = document.getElementById('bkSheet'); r
 // Sprachaufbereitung für jede gesprochene Zeile (4.07: früher vier Wickel an drei Stellen; 4.08: ohne Venice-Stimmen)
 function prepareSpeech(text, role, timed, ctx) {
   // 3D: Was gesprochen wird, steuert Stellung und zweite Hand
-  try { avkFromText(text); } catch (e) {}
+  try { avkFromText(text); } catch (e) { quietErr(e); }
   const r = prepareSpeechBase(text, role, timed, ctx);
   if (r && typeof r.play === 'function') {
     const op = r.play;
@@ -1170,7 +1183,7 @@ Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..
   const origParse = parseJsonLoose;
   parseJsonLoose = function (raw) {
     const j = origParse(raw);
-    try { if (j && Array.isArray(j.cards) && j.cards.some(c => c && c.voice)) pv.lastVoices = j.cards.map(c => c && Array.isArray(c.voice) ? c.voice : null); } catch (e) {}
+    try { if (j && Array.isArray(j.cards) && j.cards.some(c => c && c.voice)) pv.lastVoices = j.cards.map(c => c && Array.isArray(c.voice) ? c.voice : null); } catch (e) { quietErr(e); }
     return j;
   };
   const origMake = makePitches;
@@ -1231,7 +1244,7 @@ function pvCleanup() {
 }
 function pvStop() {
   pv.token++;
-  try { interruptPlayback(); } catch (e) {}
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
   document.querySelectorAll('.pv-cap').forEach(x => { x.style.opacity = '0'; });
   document.querySelectorAll('.pt-card.pv-live').forEach(x => x.classList.remove('pv-live'));
 }
@@ -1253,7 +1266,7 @@ async function pvSpeak(P, i) {
     cap.innerHTML = `<div style="display:flex; gap:10px; align-items:flex-start;"><div style="flex:0 0 44px; height:44px; border-radius:50%; overflow:hidden; border:2px solid var(--gold, #d9ad62); background:#2a1a24;">${v.image ? `<img src="${esc(v.image)}" style="position:static; width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div>
       <div><div style="font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(l.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:18px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(l.text))}</div></div></div>`;
     cap.style.opacity = '1';
-    try { await prepareSpeech(l.text, l.name, false, { level: 0 }).play(); } catch (e) {}
+    try { await prepareSpeech(l.text, l.name, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
     if (my !== pv.token) return;
     await new Promise(r => setTimeout(r, 350));
   }
@@ -1280,7 +1293,7 @@ async function pvSpeak(P, i) {
         row.insertBefore(b, row.children[1] || null);
       }
       // Vorstellung schon vorbereiten
-      if (i < 3 || P.cards[i].isNew) pvVoice(P, i).catch(() => {});
+      if (i < 3 || P.cards[i].isNew) pvVoice(P, i).catch(quietErr);
     });
     // Beim Wischen: die sichtbare Karte stellt sich vor
     pv.obs = new IntersectionObserver(entries => {
@@ -1329,9 +1342,9 @@ async function pvSpeak(P, i) {
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
   swv.token++; introSeq++;   // auch eine gerade entstehende Vorstellung nicht mehr abspielen
-  if (swv.audio) { try { swv.audio.pause(); } catch (e) {} swv.audio = null; }
-  if (previewAudio) { try { previewAudio.pause(); } catch (e) {} previewAudio = null; }
-  try { speechSynthesis.cancel(); } catch (e) {}
+  if (swv.audio) { try { swv.audio.pause(); } catch (e) { quietErr(e); } swv.audio = null; }
+  if (previewAudio) { try { previewAudio.pause(); } catch (e) { quietErr(e); } previewAudio = null; }
+  try { speechSynthesis.cancel(); } catch (e) { quietErr(e); }
   document.querySelectorAll('#swStage .swv-cap').forEach(c => { c.style.opacity = '0'; });
   document.querySelectorAll('#swStage .sw-card.swv-live').forEach(c => c.classList.remove('swv-live'));
 }
@@ -1348,7 +1361,7 @@ async function swvPlay(f, card, manual) {
     if (!manual) return;
     // Auf Wunsch neu erzeugen (kostet einmalig), danach abspielen
     if (btn) btn.textContent = '…';
-    try { await introduceFigure(v, f.id, null, false); } catch (e) {}
+    try { await introduceFigure(v, f.id, null, false); } catch (e) { quietErr(e); }
     if (my !== swv.token) return;
     const s2 = loadIntroMap()[f.id];
     if (s2) show(s2.text);
@@ -1363,7 +1376,7 @@ async function swvPlay(f, card, manual) {
   if (blob) {
     const a = new Audio(URL.createObjectURL(blob));
     swv.audio = a;
-    try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) {}
+    try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
     a.onended = () => { URL.revokeObjectURL(a.src); done(); };
     a.onerror = done;
     a.play().catch(done);
@@ -1377,7 +1390,7 @@ async function swvPlay(f, card, manual) {
       let b2 = null; try { b2 = await elevenIntroAudio(stored.text, v); await dbPut(STORE_AUDIO, INTRO_PREFIX + f.id, b2); } catch (e) { showToast('Vertonen ging nicht: ' + e.message, true); }
       if (my !== swv.token || !b2) { done(); return; }
       const a = new Audio(URL.createObjectURL(b2)); swv.audio = a; if (btn) btn.textContent = '⏹';
-      try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) {}
+      try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
       a.onended = () => { URL.revokeObjectURL(a.src); done(); }; a.onerror = done; a.play().catch(done);
       return;
     }
@@ -1463,13 +1476,13 @@ function riskSave() {
         if (run > (L.long[k] || 0)) L.long[k] = run;
         riskSave();
       }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return r;
   };
   // Öffnen trotz Sperre = Versuch, die eigene Grenze zu umgehen
   const oShow = showLimitScreen;
   showLimitScreen = function (r) {
-    try { if (document.visibilityState === 'visible' && !/Pause/.test(r.title || '')) { const L = riskLog(), k = dayKey(); const last = L._lastBlock || 0; if (Date.now() - last > 30 * 60000) { L.blocked[k] = (L.blocked[k] || 0) + 1; L._lastBlock = Date.now(); riskSave(); } } } catch (e) {}
+    try { if (document.visibilityState === 'visible' && !/Pause/.test(r.title || '')) { const L = riskLog(), k = dayKey(); const last = L._lastBlock || 0; if (Date.now() - last > 30 * 60000) { L.blocked[k] = (L.blocked[k] || 0) + 1; L._lastBlock = Date.now(); riskSave(); } } } catch (e) { quietErr(e); }
     return oShow.apply(this, arguments);
   };
   // Grenzen lockern
@@ -1479,11 +1492,11 @@ function riskSave() {
       const cur = wellCfg(); const v = (key === 'limit' || key === 'break') ? +value : String(value);
       const wFree = key === 'work' && !(cur.work !== '' && inWork(cur.work, new Date()));
       if (key !== 'break' && !wFree && String(v) !== String(cur[key]) && !stricter(key, cur[key], v)) { riskLog().loosen.push(Date.now()); riskSave(); }
-    } catch (e) {}
+    } catch (e) { quietErr(e); }
     return oSet.apply(this, arguments);
   };
   const oCame = onCame;
-  onCame = function () { try { const L = riskLog(), k = dayKey(); L.came[k] = (L.came[k] || 0) + 1; riskSave(); } catch (e) {} return oCame.apply(this, arguments); };
+  onCame = function () { try { const L = riskLog(), k = dayKey(); L.came[k] = (L.came[k] || 0) + 1; riskSave(); } catch (e) { quietErr(e); } return oCame.apply(this, arguments); };
 }
 // ---------- Selbsttest ----------
 // Eigene Formulierungen entlang der Kriterien (letzte 4 Wochen), 0 = nie … 4 = sehr oft
@@ -1516,7 +1529,7 @@ function riskTestOpen() {
       const hist = (() => { try { return JSON.parse(localStorage.getItem('companion_riskHist') || '[]'); } catch (e) { return []; } })();
       hist.push({ t: Date.now(), i: riskIndex().index }); safeSet('companion_riskHist', JSON.stringify(hist.slice(-24)));
       closeSheet('riskSheet');
-      try { if (typeof renderMeSummary === 'function' && document.getElementById('mePanel') && document.getElementById('mePanel').offsetParent) showMe(); } catch (e) {}
+      try { if (typeof renderMeSummary === 'function' && document.getElementById('mePanel') && document.getElementById('mePanel').offsetParent) showMe(); } catch (e) { quietErr(e); }
       riskMaybeTalk(true);
     };
   };
@@ -1619,7 +1632,7 @@ async function riskTalk(auto) {
     while (convo.length && convo[0].role !== 'user') convo.shift();
     convo.push({ role: 'user', content: ask });
     text = String(await callProvider(provider, helpSystem(), convo, 0.6, taskBudget('draft', 700), { task: 'draft' }) || '').trim();
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   if (!text) text = auto
     ? `Hey, ich muss dich mal was fragen - ganz ohne Vorwurf. Dein Nutzungsindex steht gerade bei **${R.index}**: ${R.parts.filter(p => p.v >= 0.5).map(p => p.label + ' (' + p.hint + ')').join(', ') || 'mehrere Werte sind hoch'}. Wie geht es dir damit? Fühlt sich das noch nach deiner Entscheidung an? Wenn du magst, richten wir zusammen eine feste Grenze ein - und falls es dir schon länger schwerfällt aufzuhören: Eine Suchtberatung oder dein Hausarzt sind gute, vertrauliche Anlaufstellen. Das ist kein Scheitern. [[open:me]] [[open:risk]]`
     : `Dein Nutzungsindex steht bei **${R.index}** (${Lv.name}). ${Lv.text} Wie geht es dir damit? [[open:risk]] [[open:me]]`;

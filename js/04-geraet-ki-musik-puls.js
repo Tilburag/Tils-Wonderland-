@@ -200,7 +200,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
       try {
         const cached = await dbGet(STORE_AUDIO, rq.key);
         if (cached && cached.blob) return { url: URL.createObjectURL(cached.blob), starts: cached.starts || null };
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
     }
     const send = (r) => fetchWithRetry(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/with-timestamps`, {
       method: 'POST',
@@ -220,7 +220,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
     }
     if (!res.ok) {
       let detail = '';
-      try { const b = await res.json(); detail = b?.detail?.message || JSON.stringify(b).slice(0, 200); } catch (e) {}
+      try { const b = await res.json(); detail = b?.detail?.message || JSON.stringify(b).slice(0, 200); } catch (e) { quietErr(e); }
       throw new Error('ElevenLabs ' + res.status + (detail ? ': ' + detail : ''));
     }
     const data = await res.json();
@@ -235,7 +235,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
       // Weicht die Zeichenzahl ab, wird die Zeitachse anteilig umgelegt.
       starts = Array.from({ length: text.length }, (_, k) => aStarts[Math.round(k * (aStarts.length - 1) / Math.max(1, text.length - 1))]);
     }
-    if (audioCacheEnabled()) dbPut(STORE_AUDIO, rq.key, { blob, starts }).catch(() => {});
+    if (audioCacheEnabled()) dbPut(STORE_AUDIO, rq.key, { blob, starts }).catch(quietErr);
     return { url: URL.createObjectURL(blob), starts };
   })();
 }
@@ -269,7 +269,7 @@ async function beatTick() {
   if (document.visibilityState !== 'visible') return;
   if (vibrateEnabled()) {
     const strength = st.bpm >= 150 ? 60 : st.bpm >= 90 ? 40 : 20;
-    try { navigator.vibrate(strength); } catch (e) {}
+    try { navigator.vibrate(strength); } catch (e) { quietErr(e); }
   }
   if (!breathEnabled() || isMuted || beat.busy) return;
   if ((localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
@@ -296,7 +296,7 @@ async function beatTick() {
     await new Promise(res => { a.onended = a.onerror = res; setTimeout(res, 2500); a.play().catch(res); });
   } finally { beat.busy = false; }
 }
-setInterval(() => { beatTick().catch(() => {}); }, 60);
+setInterval(() => { beatTick().catch(quietErr); }, 60);
 
 // ---------- Raumklang: Position, Raum, Ducking ----------
 // Nur für ElevenLabs-Audio (die Android-Stimme lässt sich nicht umleiten).
@@ -326,7 +326,7 @@ function ensureAudioCtx() {
       setRoom('room');
     } catch (e) { spatial.ctx = null; return null; }
   }
-  if (spatial.ctx.state === 'suspended') spatial.ctx.resume().catch(() => {});
+  if (spatial.ctx.state === 'suspended') spatial.ctx.resume().catch(quietErr);
   return spatial.ctx;
 }
 // Browser erlauben Audio-Verarbeitung erst nach einer Berührung.
@@ -528,7 +528,7 @@ function routeAudio(el, kind, role, text) {
     let cut = false, pauseTimer = null;
     const cleanup = () => {
       if (cut) return; cut = true; clearTimeout(pauseTimer);
-      nodes.forEach(n => { try { n.disconnect(); } catch (e) {} });
+      nodes.forEach(n => { try { n.disconnect(); } catch (e) { quietErr(e); } });
       spatial.live = Math.max(0, (spatial.live || 0) - 1);
     };
     spatial.live = (spatial.live || 0) + 1;
@@ -540,9 +540,9 @@ function routeAudio(el, kind, role, text) {
     // Wird eine gelöste Zeile doch fortgesetzt (Geschichte pausiert): direkt wieder anschließen
     el.addEventListener('play', () => {
       clearTimeout(pauseTimer);
-      if (cut) { cut = false; spatial.live = (spatial.live || 0) + 1; try { src.connect(spatial.master); } catch (e) {} nodes.length = 0; nodes.push(src); }
+      if (cut) { cut = false; spatial.live = (spatial.live || 0) + 1; try { src.connect(spatial.master); } catch (e) { quietErr(e); } nodes.length = 0; nodes.push(src); }
     });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 // Ducking: Kulisse leiser, solange eine Stimme spricht.
 function ambTargetVolume() { return ambVolume() * (spatial.speaking > 0 ? 0.4 : 1); }
@@ -568,7 +568,7 @@ function overlapOn() { return localStorage.getItem('companion_overlap') !== '0' 
 function overlapFor(cur, next) {
   if (!overlapOn() || !cur || !next || next.silent || cur.silent) return 0;
   if (cur.role === 'narrator' || next.role === 'narrator' || cur.role === next.role) return 0;
-  try { if (introPhase(sceneStep)) return 0; } catch (e) {}
+  try { if (introPhase(sceneStep)) return 0; } catch (e) { quietErr(e); }
   const nt = stripAudioTags(String(next.text || '')).trim();
   if (!nt) return 0;
   const reaction = /^(ja|jaa+|oh+|ohh|ah+|mmh+|mhm|hihi|haha|hm+|uh+|wow|genau|oh ja|o+h gott|nein|na|hey|psst|komm)\b/i.test(nt);
@@ -581,7 +581,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
   const audio = new Audio(objectUrl);
   routeAudio(audio, 'voice', role, whisper ? '[whispers]' : text);
   // 4.62: „sprich langsamer/schneller", „lauter/leiser" per Stimme
-  try { const r = voiceRate(); if (r !== 1) { audio.preservesPitch = true; audio.playbackRate = r; } if (!audio.__gains) audio.volume = Math.min(1, voiceGain()); } catch (e) {}
+  try { const r = voiceRate(); if (r !== 1) { audio.preservesPitch = true; audio.playbackRate = r; } if (!audio.__gains) audio.volume = Math.min(1, voiceGain()); } catch (e) { quietErr(e); }
   trackSpeaking(audio);
   currentElevenAudio = audio;
   if (voiceDuck.on) voiceDuck(true);   // 4.02: auch der nächste Satz der alten Antwort bleibt leise
@@ -601,16 +601,16 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
         if ((d - audio.currentTime) * 1000 / (audio.playbackRate || 1) > ov) return;
         released = true; lingerAudios.add(audio);
         try {
-          if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.15); } catch (e) {} }); }
+          if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.15); } catch (e) { quietErr(e); } }); }
           else audio.volume = 0.6;
-        } catch (e) {}
+        } catch (e) { quietErr(e); }
         if (currentElevenResolve === resolve) currentElevenResolve = null;
-        try { logEvent('msg', { role: 'system', text: `Stimmen überlappen: ${String(role).split(' ')[0]} klingt aus, die nächste setzt ${(ov / 1000).toFixed(1).replace('.', ',')} s früher ein.` }); } catch (e) {}
+        try { logEvent('msg', { role: 'system', text: `Stimmen überlappen: ${String(role).split(' ')[0]} klingt aus, die nächste setzt ${(ov / 1000).toFixed(1).replace('.', ',')} s früher ein.` }); } catch (e) { quietErr(e); }
         resolve();
       });
     }
     // 4.37: Fehler beim Abspielen standen nie im Protokoll - der Text erschien, die Stimme blieb einfach stumm
-    audio.onerror = () => { if (!begun) { try { logEvent('msg', { role: 'system', text: `Stimme: Ton ließ sich nicht abspielen (Fehler ${(audio.error && audio.error.code) || '?'}) - Abschnitt übersprungen.` }); } catch (e) {} } done(); };
+    audio.onerror = () => { if (!begun) { try { logEvent('msg', { role: 'system', text: `Stimme: Ton ließ sich nicht abspielen (Fehler ${(audio.error && audio.error.code) || '?'}) - Abschnitt übersprungen.` }); } catch (e) { quietErr(e); } } done(); };
     // Beim Streamen ist die Länge erst am Ende bekannt - die Wiederholungs-Prüfung läuft dann nach
     let loopChecked = false;
     const loopCheck = () => {
@@ -620,17 +620,17 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
         if (dur > est * 1.55 + 1200 + tags * 1200 && dur > 4500) {
           const cut = Math.round(est * 1.25 + 600 + tags * 900); loopChecked = true;
           logEvent('msg', { role: 'system', text: `Stimme: Clip ${(dur / 1000).toFixed(1)} s statt etwa ${(est / 1000).toFixed(1)} s - wiederholt sich vermutlich, endet nach ${(cut / 1000).toFixed(1)} s.` });
-          setTimeout(() => { if (!audio.paused && !audio.ended) { try { audio.pause(); } catch (e) {} done(); } }, Math.max(0, cut - audio.currentTime * 1000));
+          setTimeout(() => { if (!audio.paused && !audio.ended) { try { audio.pause(); } catch (e) { quietErr(e); } done(); } }, Math.max(0, cut - audio.currentTime * 1000));
           return cut;
         }
-      } catch (e) {}
+      } catch (e) { quietErr(e); }
       return 0;
     };
     audio.addEventListener('durationchange', () => { if (begun) loopCheck(); });
     audio.onplaying = () => {
       if (begun) return;
       begun = true;
-      try { latHeard(); } catch (e) {}
+      try { latHeard(); } catch (e) { quietErr(e); }
       if (!isFinite(audio.duration)) { if (onStart) onStart(makeTimeline(text, estimateSpeechMs(text || '', role), starts)); return; }
       // Neuere Stimm-Modelle (v3/v4 mit Regieanweisungen) wiederholen manchmal Sätze innerhalb eines Clips -
       // im Protokoll stand die Zeile einmal, zu hören war sie zwei-, dreimal. Ist der Clip viel länger, als der
@@ -646,20 +646,20 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
     const tryPlay = (attempt) => audio.play().catch((err) => {
       if (!stillMine()) return done();
       const why = (err && err.name) || 'Fehler', bg = document.hidden ? ', App im Hintergrund / Bildschirm aus' : '';
-      if (attempt >= 2) { try { logEvent('msg', { role: 'system', text: `Stimme: Abspielen erneut verweigert (${why}${bg}) - Abschnitt übersprungen.` }); } catch (e) {} return done(); }
+      if (attempt >= 2) { try { logEvent('msg', { role: 'system', text: `Stimme: Abspielen erneut verweigert (${why}${bg}) - Abschnitt übersprungen.` }); } catch (e) { quietErr(e); } return done(); }
       if (why === 'NotAllowedError') {
-        try { logEvent('msg', { role: 'system', text: `Stimme: Handy lässt den Ton gerade nicht abspielen (${why}${bg}) - wartet auf eine Berührung oder bis die App wieder sichtbar ist.` }); } catch (e) {}
-        try { showToast('🔈 Kurz auf den Bildschirm tippen - dann spricht sie weiter', true); } catch (e) {}
+        try { logEvent('msg', { role: 'system', text: `Stimme: Handy lässt den Ton gerade nicht abspielen (${why}${bg}) - wartet auf eine Berührung oder bis die App wieder sichtbar ist.` }); } catch (e) { quietErr(e); }
+        try { showToast('🔈 Kurz auf den Bildschirm tippen - dann spricht sie weiter', true); } catch (e) { quietErr(e); }
         const evs = ['pointerdown', 'touchstart', 'keydown'];
         let fired = false;
         const go = () => { if (fired) return; fired = true; clearTimeout(tm); evs.forEach(e => document.removeEventListener(e, go, true)); document.removeEventListener('visibilitychange', vis); if (stillMine()) tryPlay(attempt + 1); else done(); };
         const vis = () => { if (!document.hidden) setTimeout(go, 150); };
         evs.forEach(e => document.addEventListener(e, go, true));
         document.addEventListener('visibilitychange', vis);
-        const tm = setTimeout(() => { if (fired) return; fired = true; evs.forEach(e => document.removeEventListener(e, go, true)); document.removeEventListener('visibilitychange', vis); try { logEvent('msg', { role: 'system', text: 'Stimme: 20 s ohne Berührung - Abschnitt übersprungen.' }); } catch (e) {} done(); }, 20000);
+        const tm = setTimeout(() => { if (fired) return; fired = true; evs.forEach(e => document.removeEventListener(e, go, true)); document.removeEventListener('visibilitychange', vis); try { logEvent('msg', { role: 'system', text: 'Stimme: 20 s ohne Berührung - Abschnitt übersprungen.' }); } catch (e) { quietErr(e); } done(); }, 20000);
         return;
       }
-      try { logEvent('msg', { role: 'system', text: `Stimme startet nicht (${why}${bg}) - neuer Versuch.` }); } catch (e) {}
+      try { logEvent('msg', { role: 'system', text: `Stimme startet nicht (${why}${bg}) - neuer Versuch.` }); } catch (e) { quietErr(e); }
       setTimeout(() => { if (stillMine()) tryPlay(attempt + 1); else done(); }, 400);
     });
     tryPlay(0);
@@ -671,7 +671,7 @@ function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
 // the sound. Browser TTS has nothing to prefetch, so it just defers.
 // Grundfassung: ElevenLabs bzw. Browserstimme. Aufgerufen wird prepareSpeech (weiter unten), das hier nur nutzt.
 function prepareSpeechBase(text, role, timed, ctx) {
-  try { noteSpokenText(text); } catch (e) {}
+  try { noteSpokenText(text); } catch (e) { quietErr(e); }
   const level = voiceAdjust(ctx && ctx.level !== undefined ? ctx.level : currentMotionLevel());
   ctx = Object.assign({}, ctx || {}, { level });
   const estimate = () => makeTimeline(text, estimateSpeechMs(text, role), null);
@@ -775,9 +775,9 @@ function replyLengthKey() {
 // Kurze Happen laden schneller, und deine Antwort passt öfter dazwischen.
 const BRISK_AUTO = { words: 60, desc: 'Ein schneller Hörspiel-Dialog in kurzen Happen: höchstens 3 Zeilen, jede nur ein, zwei kurze Sätze, zusammen höchstens etwa 60 Wörter. Die Figuren werfen sich die Sätze zu, wie im echten Gespräch - lieber knapp und lebendig als ausführlich. Hör nach einem kleinen Schritt auf; gleich geht es von selbst weiter, und Til kann jederzeit dazwischenreden.' };
 function briskAuto() {
-  try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined) return true; } catch (e) {}
-  try { if (typeof hostActive === 'function' && hostActive()) return true; } catch (e) {}
-  try { if (typeof rl !== 'undefined' && rl.active) return true; } catch (e) {}   // 4.42: Zufallsbegegnung
+  try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined) return true; } catch (e) { quietErr(e); }
+  try { if (typeof hostActive === 'function' && hostActive()) return true; } catch (e) { quietErr(e); }
+  try { if (typeof rl !== 'undefined' && rl.active) return true; } catch (e) { quietErr(e); }   // 4.42: Zufallsbegegnung
   return false;
 }
 function liveShape() { return LIVE_SHAPE[replyLengthKey()] || LIVE_SHAPE.mittel; }
@@ -928,11 +928,11 @@ function detectAmbienceIn(texts) {
 async function ambienceBlob(key, fresh) {
   const dbKey = 'amb_v1_' + key;
   if (amb.blocked && !fresh) {
-    try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) {}
+    try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) { quietErr(e); }
     return null;
   }
-  if (fresh) { try { await dbDelete(STORE_AUDIO, dbKey); } catch (e) {} }
-  else { try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) {} }
+  if (fresh) { try { await dbDelete(STORE_AUDIO, dbKey); } catch (e) { quietErr(e); } }
+  else { try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) { quietErr(e); } }
   const apiKey = apiKeyFor('companion_elevenKey');
   if (!apiKey) return null;
   const body = { text: AMBIENCES[key].prompt, duration_seconds: 22, prompt_influence: 0.4, loop: true, model_id: 'eleven_text_to_sound_v2' };
@@ -943,14 +943,14 @@ async function ambienceBlob(key, fresh) {
   if (!res.ok && (res.status === 400 || res.status === 422)) {
     // Ältere Schnittstelle ohne Schleife/Modellwahl: dann blendet die App selbst über.
     delete body.loop; delete body.model_id;
-    try { res.body && res.body.cancel(); } catch (e) {}   // sonst blieb der Platz im Anfrage-Limit 2 Minuten belegt
+    try { res.body && res.body.cancel(); } catch (e) { quietErr(e); }   // sonst blieb der Platz im Anfrage-Limit 2 Minuten belegt
     res = await send(body);
   }
   if (!res.ok) {
     let detail = '';
-    try { const b = await res.clone().json(); detail = b?.detail?.message || b?.detail?.status || ''; } catch (e) {}
+    try { const b = await res.clone().json(); detail = b?.detail?.message || b?.detail?.status || ''; } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: 'Geräuschkulisse: ElevenLabs-Fehler ' + res.status + (detail ? ' - ' + String(detail).slice(0, 150) : '') });
-    try { res.body && res.body.cancel(); } catch (e) {}
+    try { res.body && res.body.cancel(); } catch (e) { quietErr(e); }
     if (res.status === 401 || res.status === 403) {
       // Fehlende Berechtigung ändert sich nicht von allein - nicht bei jeder
       // Antwort erneut versuchen, sondern einmal verständlich sagen, was fehlt.
@@ -960,7 +960,7 @@ async function ambienceBlob(key, fresh) {
     return null;
   }
   const blob = await res.blob();
-  dbPut(STORE_AUDIO, dbKey, blob).catch(() => {}); audioMetaTouch(dbKey);
+  dbPut(STORE_AUDIO, dbKey, blob).catch(quietErr); audioMetaTouch(dbKey);
   logEvent('msg', { role: 'system', text: 'Geräuschkulisse erzeugt: ' + AMBIENCES[key].label });
   return blob;
 }
@@ -968,7 +968,7 @@ function fadeAudio(a, target, ms, done) {
   const start = a.volume, t0 = Date.now();
   const iv = setInterval(() => {
     const f = Math.min(1, (Date.now() - t0) / ms);
-    try { a.volume = Math.max(0, Math.min(1, start + (target - start) * f)); } catch (e) {}
+    try { a.volume = Math.max(0, Math.min(1, start + (target - start) * f)); } catch (e) { quietErr(e); }
     if (f >= 1) { clearInterval(iv); if (done) done(); }
   }, 60);
 }
@@ -976,21 +976,21 @@ function stopAmbiencePlayers(ms) {
   clearTimeout(amb.loopTimer);
   const old = amb.players;
   amb.players = [];
-  old.forEach(a => fadeAudio(a, 0, ms, () => { try { a.pause(); } catch (e) {} }));
+  old.forEach(a => fadeAudio(a, 0, ms, () => { try { a.pause(); } catch (e) { quietErr(e); } }));
 }
 // Spielt die Kulisse in Dauerschleife, mit Überblendung an der Nahtstelle.
 function loopAmbience(url, key) {
   if (amb.key !== key) return;
   const a = new Audio(url);
   a.volume = 0;
-  a.play().catch(() => {});
+  a.play().catch(quietErr);
   amb.players.push(a);
   fadeAudio(a, ambTargetVolume(), 2500);
   const schedule = () => {
     const d = a.duration && isFinite(a.duration) ? a.duration : 20;
     amb.loopTimer = setTimeout(() => {
       if (amb.key !== key) return;
-      fadeAudio(a, 0, 2500, () => { try { a.pause(); } catch (e) {} amb.players = amb.players.filter(x => x !== a); });
+      fadeAudio(a, 0, 2500, () => { try { a.pause(); } catch (e) { quietErr(e); } amb.players = amb.players.filter(x => x !== a); });
       loopAmbience(url, key);
     }, Math.max(4000, (d - 2.5) * 1000));
   };
@@ -1006,7 +1006,7 @@ async function setAmbience(key, fresh) {
   const blob = await ambienceBlob(key, fresh).catch(() => null);
   if (!blob || amb.key !== key) return;
   // Die vorige Kulisse freigeben, sobald sie ausgeblendet ist
-  if (amb.url) { const old = amb.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) {} }, 8000); }
+  if (amb.url) { const old = amb.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) { quietErr(e); } }, 8000); }
   amb.url = URL.createObjectURL(blob);
   loopAmbience(amb.url, key);
 }
@@ -1045,7 +1045,7 @@ function turnImage(why) {
 function turnImageShow(url) {
   const old = document.getElementById('turnImg'); if (old) old.remove();
   const curtain = els.padOverlay && els.padOverlay.style.display !== 'none';
-  if (curtain && localStorage.getItem('companion_padImages') === 'true') { try { setPadImage(url); } catch (e) {} return; }   // im Vorhang mit Bildern: dort weich einblenden
+  if (curtain && localStorage.getItem('companion_padImages') === 'true') { try { setPadImage(url); } catch (e) { quietErr(e); } return; }   // im Vorhang mit Bildern: dort weich einblenden
   const el = document.createElement('div'); el.id = 'turnImg';
   el.style.cssText = 'position:fixed; inset:0; z-index:2100; background:#000; opacity:0; transition:opacity 1.8s ease; cursor:pointer;';
   el.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%; height:100%; object-fit:contain; filter:brightness(${curtain ? 0.45 : 0.8});">`;
@@ -1062,14 +1062,14 @@ function applyLocationMove(text) {
   amb.place = mv.key;   // Ort auch ohne Geräuschkulisse merken (für den Nachhall)
   amb.pendingKey = null; amb.switchAt = Date.now();
   logEvent('msg', { role: 'system', text: `Ortswechsel: ${AMBIENCES[mv.key].label} („${mv.at.trim().slice(0, 60)}")` });
-  setAmbience(ambienceEnabled() && !isMuted ? mv.key : null).catch(() => {});
-  if (!(ambienceEnabled() && !isMuted)) { try { setRoom(mv.key); } catch (e) {} }
+  setAmbience(ambienceEnabled() && !isMuted ? mv.key : null).catch(quietErr);
+  if (!(ambienceEnabled() && !isMuted)) { try { setRoom(mv.key); } catch (e) { quietErr(e); } }
   // Alle kommen von weiter weg an ihren Platz im neuen Raum; alte Stellungen gelten nicht mehr
   try {
     Object.keys(voicePose).forEach(k => delete voicePose[k]);
     spatial.lastPos = spatial.lastPos || {};
     aiCharacters().filter(c => !c.isNarrator).forEach((c, i) => { const az = (seatOf(c.name) || 0) * 0.3 * Math.PI / 180, d = 2.6; spatial.lastPos[c.name] = [Math.sin(az) * d, 0, -Math.cos(az) * d]; });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
   return true;
 }
 function updateAmbience() {
@@ -1189,8 +1189,8 @@ function moodForNow() {
 async function musicBlob(mood, fresh, styleOverride) {
   const style = styleOverride || currentMusicStyle();
   const dbKey = style === 'lounge' ? 'music_v1_' + mood : 'music_v1_' + style + '_' + mood;   // Lounge behält die alten Stücke
-  if (fresh) { try { await dbDelete(STORE_AUDIO, dbKey); } catch (e) {} }
-  else { try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) {} }
+  if (fresh) { try { await dbDelete(STORE_AUDIO, dbKey); } catch (e) { quietErr(e); } }
+  else { try { const b = await dbGet(STORE_AUDIO, dbKey); if (b) return b; } catch (e) { quietErr(e); } }
   if (music.blocked) return null;
   const apiKey = apiKeyFor('companion_elevenKey');
   if (!apiKey) return null;
@@ -1201,9 +1201,9 @@ async function musicBlob(mood, fresh, styleOverride) {
   });
   if (!res.ok) {
     let detail = '';
-    try { const b = await res.clone().json(); detail = b?.detail?.message || b?.detail?.status || ''; } catch (e) {}
+    try { const b = await res.clone().json(); detail = b?.detail?.message || b?.detail?.status || ''; } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: 'Musik: ElevenLabs-Fehler ' + res.status + (detail ? ' - ' + String(detail).slice(0, 150) : '') });
-    try { res.body && res.body.cancel(); } catch (e) {}
+    try { res.body && res.body.cancel(); } catch (e) { quietErr(e); }
     if (res.status === 401 || res.status === 403) {
       music.blocked = true;
       addMsg('system', 'Musik: Dein ElevenLabs-Schlüssel darf keine Musik erzeugen (' + res.status + '). Bei ElevenLabs in den Einstellungen des API-Schlüssels die Berechtigung für Musik einschalten - oder einen Schlüssel mit allen Rechten eintragen.');
@@ -1211,27 +1211,27 @@ async function musicBlob(mood, fresh, styleOverride) {
     return null;
   }
   const blob = await res.blob();
-  dbPut(STORE_AUDIO, dbKey, blob).catch(() => {}); audioMetaTouch(dbKey);
+  dbPut(STORE_AUDIO, dbKey, blob).catch(quietErr); audioMetaTouch(dbKey);
   logEvent('msg', { role: 'system', text: 'Musik erzeugt: ' + MUSIC_STYLES[style].label + ', ' + MUSIC_MOODS[mood].label });
   return blob;
 }
 function stopMusicPlayers(ms) {
   clearTimeout(music.loopTimer);
   const old = music.players; music.players = [];
-  old.forEach(a => fadeAudio(a, 0, ms, () => { try { a.pause(); } catch (e) {} }));
+  old.forEach(a => fadeAudio(a, 0, ms, () => { try { a.pause(); } catch (e) { quietErr(e); } }));
 }
 function loopMusic(url, mood) {
   if (music.mood !== mood) return;
   const a = new Audio(url);
   a.volume = 0;
-  a.play().catch(() => {});
+  a.play().catch(quietErr);
   music.players.push(a);
   fadeAudio(a, musicTargetVolume(), 4000);
   const schedule = () => {
     const d = a.duration && isFinite(a.duration) ? a.duration : 85;
     music.loopTimer = setTimeout(() => {
       if (music.mood !== mood) return;
-      fadeAudio(a, 0, 4000, () => { try { a.pause(); } catch (e) {} music.players = music.players.filter(x => x !== a); });
+      fadeAudio(a, 0, 4000, () => { try { a.pause(); } catch (e) { quietErr(e); } music.players = music.players.filter(x => x !== a); });
       loopMusic(url, mood);
     }, Math.max(8000, (d - 4) * 1000));
   };
@@ -1248,7 +1248,7 @@ async function setMusic(mood, fresh) {
   const blob = await musicBlob(mood, fresh).catch(() => null);
   if (!blob || music.mood !== mood) return;
   // Das vorige Stück (rund 1,5 MB) freigeben, sobald es ausgeblendet ist
-  if (music.url) { const old = music.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) {} }, 10000); }
+  if (music.url) { const old = music.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) { quietErr(e); } }, 10000); }
   music.url = URL.createObjectURL(blob);
   loopMusic(music.url, mood);
 }
@@ -1307,7 +1307,7 @@ async function sfxUrl(ev) {
   if (sfxUrls.has(ev.key)) return sfxUrls.get(ev.key);
   const dbKey = 'sfx_v1_' + ev.key;
   let blob = null;
-  try { blob = await dbGet(STORE_AUDIO, dbKey); } catch (e) {}
+  try { blob = await dbGet(STORE_AUDIO, dbKey); } catch (e) { quietErr(e); }
   if (!blob) {
     if (amb.blocked) return null;
     const apiKey = apiKeyFor('companion_elevenKey');
@@ -1319,11 +1319,11 @@ async function sfxUrl(ev) {
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) amb.blocked = true;
       logEvent('msg', { role: 'system', text: 'Geräusch „' + ev.label + '": ElevenLabs-Fehler ' + res.status });
-      try { res.body && res.body.cancel(); } catch (e) {}
+      try { res.body && res.body.cancel(); } catch (e) { quietErr(e); }
       return null;
     }
     blob = await res.blob();
-    dbPut(STORE_AUDIO, dbKey, blob).catch(() => {}); audioMetaTouch(dbKey);
+    dbPut(STORE_AUDIO, dbKey, blob).catch(quietErr); audioMetaTouch(dbKey);
     logEvent('msg', { role: 'system', text: 'Geräusch erzeugt: ' + ev.label });
   }
   const url = URL.createObjectURL(blob);
@@ -1358,7 +1358,7 @@ async function playSfx(ev, generation) {
   const a = new Audio(url);
   a.volume = Math.min(1, ambVolume() * 2.2);
   routeAudio(a, 'sfx', null, '');
-  a.play().catch(() => {});
+  a.play().catch(quietErr);
 }
 
 function updateAmbienceUI() {
@@ -1406,7 +1406,7 @@ function tintStyleOf(name) {
   return top && top[1] >= 3 ? top[0] : '';
 }
 function setMotionTint(role, text) {
-  try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined && /(hülse|zwischen deinen beinen|in den mund|deinen schwanz|seinen schwanz|umschließt (dich|ihn)|reitet (dich|ihn)|zieht (dich|ihn) aus|nackt)/i.test(String(text || '')) && Date.now() - (hsp.invitedAt || 0) > 90000) hsInvite(); } catch (e) {}
+  try { if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined && /(hülse|zwischen deinen beinen|in den mund|deinen schwanz|seinen schwanz|umschließt (dich|ihn)|reitet (dich|ihn)|zieht (dich|ihn) aus|nackt)/i.test(String(text || '')) && Date.now() - (hsp.invitedAt || 0) > 90000) hsInvite(); } catch (e) { quietErr(e); }
   if (role && role !== 'narrator') { const st = tintStyleOf(role); if (st || motionTint.who !== role) { motionTint.who = role; motionTint.style = st; } }
   const t = String(text || '').toLowerCase(); let best = null;
   TINT_ACTS.forEach(([k, re]) => { const g = new RegExp(re.source, 'g'); let m, last = -1; while ((m = g.exec(t))) last = m.index; if (last >= 0 && (!best || last > best.i)) best = { k, i: last }; });
@@ -1419,7 +1419,7 @@ function setMotionTint(role, text) {
     if (role && role !== 'narrator' && (best || isHandover(t))) who = role;
     else if (role === 'narrator' && best) { const named = aiCharacters().filter(c => !c.isNarrator && t.includes(String(c.name).split(' ')[0].toLowerCase())); if (named.length === 1) who = named[0].name; }
     if (who) { deviceLead.who = who; deviceLead.at = Date.now(); }
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 const deviceLead = { who: '', at: 0 };
 function tintRange(low, high, bpm) {
@@ -1607,7 +1607,7 @@ function onHeartRate(e) {
   hr.history.push({ t: now, bpm });
   if (hr.history.length > 1200) hr.history.splice(0, hr.history.length - 1200);
   if (now - hr.lastLog > 15000) { hr.lastLog = now; logEvent('msg', { role: 'system', text: `Puls ${bpm} (${hrTrend()})` }); }
-  try { hrCheckPattern(); } catch (e) {}
+  try { hrCheckPattern(); } catch (e) { quietErr(e); }
   // Automatisches Bremsen bei hohem Puls
   const at = hrEdgeAt();
   if (at && bpm >= at && !inDanger && now - hr.lastAutoEdge > 60000 && arousalEnabled()) {
@@ -1630,7 +1630,7 @@ async function hrConnectGatt() {
 async function connectHeart() {
   if (hr.connected) {
     const d = hr.device; hr.device = null; hr.connected = false;
-    try { d.gatt.disconnect(); } catch (e) {}
+    try { d.gatt.disconnect(); } catch (e) { quietErr(e); }
     updateHrUi(); return;
   }
   if (!navigator.bluetooth) { els.hrInfo.textContent = 'Dieser Browser kann kein Bluetooth - bitte Chrome unter Android oder am Rechner nehmen.'; return; }
@@ -1679,9 +1679,9 @@ function afterOrgasmPause() {
   addMsg('system', '🌿 Schön. Noch fünf Minuten zum Nachglühen, dann macht die App Pause' + (a === 'day' ? ' bis morgen.' : '.'));
 }
 function hrRecordEvent(type) {
-  try { if (type === 'edge' || type === 'came') profOnEvent(type); } catch (e) {}   // 4.74
-  if (type === 'came') { try { onCame(); } catch (e) {} try { afterOrgasmPause(); } catch (e) {} }
-  try { hrLogEvent(type); } catch (e) {}
+  try { if (type === 'edge' || type === 'came') profOnEvent(type); } catch (e) { quietErr(e); }   // 4.74
+  if (type === 'came') { try { onCame(); } catch (e) { quietErr(e); } try { afterOrgasmPause(); } catch (e) { quietErr(e); } }
+  try { hrLogEvent(type); } catch (e) { quietErr(e); }
   if (!hr.connected || hr.history.length < 10) return;
   const now = Date.now();
   const curve = hrCurve(now);
@@ -1742,7 +1742,7 @@ function hrCheckPattern() {
 // wer spricht, welche Musik läuft, welches Spiel. Daraus rechnet die
 // Auswertung Zusammenhänge aus - auch ohne „Entdecken", aus jeder Sitzung.
 let currentSpeaker = null, currentSpeakerAt = 0;
-function noteSpeaker(role) { currentSpeaker = role === 'narrator' ? 'Erzähler' : role; currentSpeakerAt = Date.now(); try { updateStage(role); } catch (e) {} }
+function noteSpeaker(role) { currentSpeaker = role === 'narrator' ? 'Erzähler' : role; currentSpeakerAt = Date.now(); try { updateStage(role); } catch (e) { quietErr(e); } }
 const TEX_CODES = { smooth: 1, pulse: 2, tremor: 3, hold: 4, stop: 0, accel: 5, zitterhub: 6, sine: 7, wellenhub: 8 };
 const TEX_NAMES = ['steht', 'gleichmäßig', 'Pulse', 'Zittern', 'hält', 'beschleunigend', 'Zitterhub', 'weich', 'Wellenhub'];
 // Atemfrequenz aus der Herzfrequenzvariabilität (respiratorische Sinusarrhythmie):
@@ -1789,8 +1789,8 @@ function hrLogTick() {
   if (S.rows.length % 12 === 0) hrLogSave();
   livePredict();
 }
-setInterval(() => { try { hrLogTick(); } catch (e) {} }, 5000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { hrLogSave(); } catch (e) {} } });
+setInterval(() => { try { hrLogTick(); } catch (e) { quietErr(e); } }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { hrLogSave(); } catch (e) { quietErr(e); } } });
 function hrLogEvent(type) { if (hrLog.session && hr.connected) { hrLog.session.events.push({ t: Math.round((Date.now() - hrLog.session.start) / 1000), type }); hrLogSave(); } }
 
 // ---------- Analyse ----------
@@ -1898,7 +1898,7 @@ function labAnalyze() {
 // Live-Vorhersage aus dem gelernten Modell
 let predictNote = null, predictAt = 0;
 function livePredict() {
-  let P = null; try { P = JSON.parse(localStorage.getItem('companion_hrPredict') || 'null'); } catch (e) {}
+  let P = null; try { P = JSON.parse(localStorage.getItem('companion_hrPredict') || 'null'); } catch (e) { quietErr(e); }
   if (!P || !(P.prec >= 0.35) || !hrLog.session) return;
   const rows = hrLog.session.rows; if (rows.length < 8) return;
   const rest = pct(rows.map(r => r[1]), 0.1);
@@ -1960,7 +1960,7 @@ function herCallLog() { try { return JSON.parse(localStorage.getItem('companion_
 function herCallEnsure() {
   if (!herCallEnabled() || herCall.on) return;
   let lead = null;
-  try { lead = aiCharacters().filter(c => !c.isNarrator && !c.isUser)[0]; } catch (e) {}
+  try { lead = aiCharacters().filter(c => !c.isNarrator && !c.isUser)[0]; } catch (e) { quietErr(e); }
   if (!lead) return;
   const txt = Object.entries(lead).filter(([k, v]) => typeof v === 'string' && !/image|voice|key|url|lookTag/i.test(k)).map(([, v]) => v).join(' ').slice(0, 6000);
   const strict = /dominan|streng|herrisch|sadist|kontroll|gemein|kalt|domina|fies|grausam|besitzergreif|herrin|befiehlt|launisch|zicki/i.test(txt);
@@ -1972,7 +1972,7 @@ function herCallEnsure() {
   const goal = Math.min(5, 2 + Math.floor(Math.random() * 3) + (strict ? 1 : 0));
   Object.assign(herCall, { delayed: 0, tease: Math.random() < (strict ? 0.5 : 0.3), on: true, goal, verdict: Math.random() < pAllow ? 'allow' : 'deny', begs: 0, revealed: false, figId: lead.figureId || null, name: lead.name, deniedAt: 0, mercy: false, cameWithout: false, logged: false });
   logEvent('msg', { role: 'system', text: `👑 ${lead.name} hat entschieden - geheim.` });
-  try { updateArousalUI(); } catch (e) {}
+  try { updateArousalUI(); } catch (e) { quietErr(e); }
 }
 function herCallRecord(extra) {
   if (!herCall.on) return;
@@ -2000,14 +2000,14 @@ function herCallReveal() {
     herCall.verdict = 'allow'; herCall.delayed = more; herCall.revealed = false; herCall.goal = edgeCount + more - 1;
     logEvent('msg', { role: 'system', text: `👑 ${herCall.name}: „Noch nicht." - ${more} Mal mehr.` });
     updateArousalUI();
-    try { askActive(`(Til ist zum ${edgeCount}. Mal kurz davor und hofft, dass er jetzt darf. ${herCall.name} sagt NEIN - noch nicht. Sie lässt ihn zappeln, kostet aus, wie sehr er es will, und deutet an, dass er es sich erst noch verdienen muss. Wie lange noch, verrät sie nicht.)`, { silent: true, speak: true }); } catch (e) {}
+    try { askActive(`(Til ist zum ${edgeCount}. Mal kurz davor und hofft, dass er jetzt darf. ${herCall.name} sagt NEIN - noch nicht. Sie lässt ihn zappeln, kostet aus, wie sehr er es will, und deutet an, dass er es sich erst noch verdienen muss. Wie lange noch, verrät sie nicht.)`, { silent: true, speak: true }); } catch (e) { quietErr(e); }
     return;
   }
   if (herCall.verdict === 'deny') {
     herCall.deniedAt = Date.now();
     clearTimeout(edgeReleaseTimer);
     inDanger = false;
-    [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} });
+    [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
     logEvent('msg', { role: 'system', text: `👑 ${herCall.name}: verweigert. Gerät steht ${HERCALL_LOCK_MS / 60000} Minuten still.` });
     herCallRecord();
   } else {
@@ -2019,7 +2019,7 @@ function herCallReveal() {
     askActive(herCall.verdict === 'deny'
       ? `(Til ist zum ${edgeCount}. Mal kurz davor. ${herCall.name} verkündet jetzt ihre Entscheidung: Er darf heute NICHT kommen.)`
       : `(Til ist zum ${edgeCount}. Mal kurz davor. ${herCall.name} verkündet jetzt ihre Entscheidung: Er darf kommen - jetzt.)`, { silent: true, speak: true });
-  } catch (e) {}
+  } catch (e) { quietErr(e); }
 }
 function herCallBlock() {
   herCallEnsure();
@@ -2054,7 +2054,7 @@ function endEdge(reason) {
   if (arousal >= AROUSAL_SAFE) { arousal = AROUSAL_SAFE - 5; }
   logEvent('msg', { role: 'system', text: 'Kante überstanden (' + reason + ') - Bremse gelöst.' });
   updateArousalUI();
-  [device1, device2].forEach(d => { try { d.reapply(); } catch (e) {} });
+  [device1, device2].forEach(d => { try { d.reapply(); } catch (e) { quietErr(e); } });
 }
 function edgeCapActive() { return edgingEnabled() && inDanger && !releaseAllowed(); }
 // Wird in applyState jedes Geräts angewendet - also auch auf Folgen und Marker.
@@ -2064,19 +2064,19 @@ let cameAt = 0;
 const AFTER_COME_MS = 150000;
 function afterComeActive() { return cameAt && Date.now() - cameAt < AFTER_COME_MS; }
 function onCame() {
-  try { dlFinish(); } catch (e) {}
+  try { dlFinish(); } catch (e) { quietErr(e); }
   cameAt = Date.now();
-  try { if (typeof game !== 'undefined' && game.running && game.type === 'discover' && game.disc && !game.disc.saved && game.disc.results && game.disc.results.length) discFinish(); } catch (e) {}
-  try { bodyLearnRecord('came'); } catch (e) {}
+  try { if (typeof game !== 'undefined' && game.running && game.type === 'discover' && game.disc && !game.disc.saved && game.disc.results && game.disc.results.length) discFinish(); } catch (e) { quietErr(e); }
+  try { bodyLearnRecord('came'); } catch (e) { quietErr(e); }
   try {
     if (herCallActive() && !releaseAllowed()) { herCall.cameWithout = true; herCallRecord({ came: true }); }
     else if (herCallActive() && herCall.verdict === 'allow') herCallRecord();
-  } catch (e) {}
-  try { if (typeof endEdge === 'function') endEdge('gekommen'); } catch (e) {}
+  } catch (e) { quietErr(e); }
+  try { if (typeof endEdge === 'function') endEdge('gekommen'); } catch (e) { quietErr(e); }
   arousal = 0; inDanger = false;
-  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) {} });
+  [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
   logEvent('msg', { role: 'system', text: `Gekommen - Gerät hält ${Math.round(AFTER_COME_MS / 60000 * 10) / 10} Minuten still.` });
-  try { updateArousalUI(); } catch (e) {}
+  try { updateArousalUI(); } catch (e) { quietErr(e); }
 }
 function edgeCapRequest(req) {
   if (req && afterComeActive() && req.texture !== 'stop') return { texture: 'stop' };
@@ -2092,7 +2092,7 @@ function edgeCapRequest(req) {
   });
 }
 function applyEdgeCapNow() {
-  [device1, device2].forEach(d => { try { d.setMotion(d.getState()); } catch (e) {} });
+  [device1, device2].forEach(d => { try { d.setMotion(d.getState()); } catch (e) { quietErr(e); } });
 }
 function arousalTrend() {
   const now = Date.now();
@@ -2116,10 +2116,10 @@ function setArousal(v, source, quiet) {
     inDanger = true;
     edgeCount += 1;
     // Nur echte Meldungen lernen - sonst lernte die Schwelle von sich selbst und sänke immer weiter.
-    if (source !== 'Körper') { try { bodyLearnRecord('edge'); } catch (e) {} }
-    try { herCallEnsure(); if (herCallActive() && !herCall.revealed && edgeCount > herCall.goal) herCallReveal(); } catch (e) {}
+    if (source !== 'Körper') { try { bodyLearnRecord('edge'); } catch (e) { quietErr(e); } }
+    try { herCallEnsure(); if (herCallActive() && !herCall.revealed && edgeCount > herCall.goal) herCallReveal(); } catch (e) { quietErr(e); }
     if (herCallDenied()) { updateArousalUI(); return; }
-    if (source !== 'Puls') { try { hrRecordEvent('edge'); } catch (e) {} }
+    if (source !== 'Puls') { try { hrRecordEvent('edge'); } catch (e) { quietErr(e); } }
     logEvent('msg', { role: 'system', text: releaseAllowed()
       ? `Kurz davor (${edgeCount}. Mal) - jetzt erlaubt.`
       : `Kurz davor (${edgeCount}. Mal)${edgingEnabled() ? ' - Gerät gebremst.' : ''}` });
@@ -2206,7 +2206,7 @@ function applyEnvironmentWishes(text) {
   if (notes.length) {
     duckNow();
     const a = music.players[music.players.length - 1];
-    if (a) { try { a.volume = musicTargetVolume(); } catch (e) {} }
+    if (a) { try { a.volume = musicTargetVolume(); } catch (e) { quietErr(e); } }
     logEvent('msg', { role: 'system', text: 'Umgebung: ' + notes.join(', ') + '.' });
   }
   envNote = notes.length ? notes.join(', ') : '';
