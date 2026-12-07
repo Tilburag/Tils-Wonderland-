@@ -48,7 +48,10 @@ function fakeVenice(route) {
   try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
   fakeLog.push(body);
   const lastUser = String(([...(body.messages || [])].reverse().find(m => m.role === 'user') || {}).content || '').replace(/^[^:]{1,30}:\s*/, '');
-  const content = fake.reply ? fake.reply(body) : `${fake.name}: Schön, dass du da bist. Du sagst „${lastUser.slice(0, 40)}“ - erzähl mir mehr.`;
+  const sys = String(((body.messages || [])[0] || {}).content || '');
+  const content = fake.reply ? fake.reply(body)
+    : /^Du bist Lektorin/.test(sys) ? JSON.stringify({ beste: fake.judge || 'B', grund: 'Prüfung' })
+    : `${fake.name}: Schön, dass du da bist. Du sagst „${lastUser.slice(0, 40)}“ - erzähl mir mehr. (t=${body.temperature})`;
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }) });
 }
 
@@ -296,6 +299,28 @@ test('Vorausdenken: „Ja, mehr davon“ bekommt die vorbereitete Antwort ohne n
     await page.waitForFunction(() => document.querySelectorAll('.msg-row .msg.char').length >= 3, null, { timeout: 15000 });
     const third = await page.$$eval('.msg-row .msg.char', a => a[a.length - 1].textContent);
     expect(/Wohnung/.test(third), 'Frage wurde nicht frisch beantwortet: ' + third);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Antwortqualität „Beste“: drei Fassungen, Prüf-KI wählt, gewählte Fassung wird verwendet', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_bestOf: 'beste', companion_precog: 'false' } });
+  try {
+    await page.evaluate(() => { enterLive(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    fake.name = await page.evaluate(() => castNames()[0]);
+    const n0 = fakeLog.length;
+    await page.fill('#textInput', 'Was machen wir heute?');
+    await page.press('#textInput', 'Enter');
+    await page.waitForSelector('.msg-row .msg.char', { timeout: 20000 });
+    const calls = fakeLog.slice(n0);
+    const sysOf = b => String(((b.messages || [])[0] || {}).content || '');
+    const chats = calls.filter(b => /Schreibe den nächsten Ausschnitt/.test(sysOf(b)));
+    const judges = calls.filter(b => /^Du bist Lektorin/.test(sysOf(b)));
+    expect(chats.length === 3, `${chats.length} Fassungen statt 3`);
+    expect(judges.length === 1, `${judges.length} Prüfanfragen statt 1`);
+    const tB = chats.map(b => b.temperature).sort((a, b) => a - b)[2];   // B = höchste Temperatur
+    const shown = await page.$eval('.msg-row .msg.char', e => e.textContent);
+    expect(shown.includes(`t=${tB}`), `nicht Fassung B angezeigt: ${shown} (B hatte t=${tB})`);
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

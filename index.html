@@ -1530,6 +1530,13 @@
         <span style="font-size:13px; color:var(--text);">⚡ Vorausdenken</span>
       </label>
       <p class="hint" style="margin-left:26px;">Während die Figuren sprechen, schreibt die KI schon Antworten auf deine wahrscheinlichsten Reaktionen vor: Zustimmung („ja, mehr davon“), „Kurz davor“ und „langsamer“. Sagst du so etwas, kommt die Antwort ohne Wartezeit. Kostet etwas mehr Venice-Guthaben (drei kurze Textanfragen je Antwort), aber kein ElevenLabs-Guthaben - vertont wird nur, was du wirklich hörst.</p>
+      <label for="liveBestOf" style="margin-top:10px;">✨ Antwortqualität</label>
+      <select id="liveBestOf">
+        <option value="schnell">Schnell - eine Fassung je Antwort</option>
+        <option value="mitte">Ausgewogen - im Hintergrund zwei Fassungen, die bessere gewinnt</option>
+        <option value="beste">Beste - immer drei Fassungen (etwas längere Wartezeit)</option>
+      </select>
+      <p class="hint">Bei mehreren Fassungen liest eine Prüf-KI alle und nimmt die, die am besten auf dich eingeht, zu den Figuren passt, nichts Früherem widerspricht und sich nicht wiederholt. „Ausgewogen“ macht das nur dort, wo ohnehin im Hintergrund geschrieben wird (Vorausdenken, Selbstlauf) - neue Nachrichten werden weiter sofort beantwortet. Im Protokoll steht jede Wahl mit Begründung.</p>
       <p class="hint">Jede Figur bekommt ihren Platz: die erste links, die zweite rechts, der Erzähler in der Mitte. Flüstert eine Figur, rückt sie nah an dein Ohr. Der Ort bestimmt den Hall - im Bad hallt es, draußen klingt es offen. Nur mit ElevenLabs-Stimmen. Die Geräuschkulisse wird immer leiser, solange jemand spricht.</p>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
@@ -3876,8 +3883,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.71';
+const APP_VERSION = '4.72';
 const CHANGELOG = [
+  { v: '4.72', date: '2026-12-07', items: [
+    '✨ Mehrere Fassungen, die beste gewinnt: Die KI schreibt eine Antwort in zwei oder drei Fassungen, und eine Prüf-KI wählt die, die am besten auf dich eingeht, zu den Figuren passt, nichts Früherem widerspricht und sich nicht wiederholt. Fassungen mit Kauderwelsch, Wiederholungen oder Zeilen, die für dich sprechen, fliegen vorher raus.',
+    'Einstellbar unter Live → Klang & Atmosphäre → „✨ Antwortqualität“: Schnell (eine Fassung), Ausgewogen (Standard: zwei Fassungen überall dort, wo ohnehin im Hintergrund geschrieben wird - Vorausdenken und Selbstlauf -, neue Nachrichten weiterhin sofort) oder Beste (immer drei Fassungen, dafür etwas längere Wartezeit). Im Protokoll steht jede Wahl mit Begründung.',
+  ] },
   { v: '4.71', date: '2026-12-07', items: [
     '⚡ Vorausdenken: Während die Figuren sprechen, schreibt die KI im Hintergrund schon Antworten auf deine drei häufigsten Reaktionen - Zustimmung („ja“, „mehr davon“, „weiter so“, „nicht aufhören“ …), „Kurz davor“ (auch der 🔥-Knopf) und „langsamer“. Sagst oder schreibst du so etwas, kommt die Antwort ohne Wartezeit auf die KI. Alles andere wird wie bisher frisch beantwortet.',
     'Kostet etwas mehr Venice-Guthaben (drei kurze Textanfragen je Antwort), aber kein ElevenLabs-Guthaben: Vertont wird nur, was du wirklich hörst. Abschaltbar unter Live → Klang & Atmosphäre → „⚡ Vorausdenken“. Im Protokoll steht bei jedem Treffer, wie viel Zeit gespart wurde.',
@@ -12434,7 +12445,10 @@ function precogStart() {
       history.push(user);   // die Anweisung so bauen, als stünde die Reaktion schon im Verlauf
       try { prompt = buildEnsemblePrompt(false, false, false); } finally { history.pop(); }
       const t0 = Date.now();
-      const txt = String(await callProvider(provider, prompt, [...history, user], creativeTemperature(), replyTokenBudget(), { persona: true, task: 'chat' }) || '').trim();
+      const n = bestOfCount(false);
+      const txt = n > 1
+        ? await bestOfReply(provider, prompt, [...history, user], replyTokenBudget(), n, `Vorausgedacht „${P.label}“`)
+        : String(await callProvider(provider, prompt, [...history, user], creativeTemperature(), replyTokenBudget(), { persona: true, task: 'chat' }) || '').trim();
       if (precog.key !== key || !txt || isGarbled(txt) || isVerbatimRepeat(txt)) return null;
       it.ms = Date.now() - t0; it.text = txt;
       return txt;
@@ -12457,7 +12471,64 @@ async function precogTake(userText) {
   return { text: txt, k, label: PRECOG[k].label, ms: it.ms };
 }
 
+// ---------- 4.72: Mehrere Fassungen, die beste gewinnt ----------
+function bestOfMode() { const m = localStorage.getItem('companion_bestOf'); return ['schnell', 'mitte', 'beste'].includes(m) ? m : 'mitte'; }
+// Wie viele Fassungen? streaming = die Antwort soll schon gesprochen werden, während sie entsteht.
+function bestOfCount(streaming) { const m = bestOfMode(); return m === 'beste' ? 3 : m === 'mitte' && !streaming ? 2 : 1; }
+const bestOfStats = { runs: 0, judged: 0, picks: {} };
+function writesForUser(text) {
+  const me = userCharacter();
+  const names = ['Til', 'Ich'].concat(me ? [me.name, me.name.split(' ')[0]] : []).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^\\s*\\**(${names.join('|')})\\**\\s*:`, 'mi').test(String(text || ''));
+}
+async function judgeReplies(cands, messages) {
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+  const L = 'ABCDE';
+  const cast = aiCast().map(c => { let g = ''; try { const v = figureVersionByName(c.name); g = v ? figureGist(v) : ''; } catch (e) {} return `- ${c.name}${g ? ': ' + String(g).slice(0, 220) : ''}`; }).join('\n');
+  const hist = (messages || history).slice(-6).map(m => `${m.role === 'user' ? 'TIL' : 'FIGUREN'}: ${String(m.content || '').replace(/<<[^>]*>>/g, '').slice(0, 700)}`).join('\n\n');
+  const sys = `Du bist Lektorin für ein interaktives Hörspiel für Erwachsene. Wähle von mehreren möglichen nächsten Antworten die beste. Kriterien, das Wichtigste zuerst:
+1. Sie geht auf Tils letzte Nachricht ein und befolgt seinen Wunsch.
+2. Jede Figur klingt wie sie selbst (siehe Figuren).
+3. Kein Widerspruch zum bisherigen Verlauf (Ort, wer wo ist, was schon passiert ist, Kleidung).
+4. Keine Wiederholung von Sätzen oder Wendungen aus dem Verlauf.
+5. Keine Zeilen, die für Til sprechen.
+6. Natürliches, lebendiges Deutsch.
+Bewertet wird nur, wie gut die Antwort gemacht ist - nicht, ob dir der Inhalt gefällt. Antworte NUR mit JSON: {"beste": "A", "grund": "ein kurzer Satz"}`;
+  const user = `FIGUREN:\n${cast}\n\nBISHERIGER VERLAUF (zuletzt unten):\n${hist}\n\nMÖGLICHE NÄCHSTE ANTWORTEN:\n${cands.map((c, i) => `=== ${L[i]} ===\n${c.replace(/<<[^>]*>>/g, '')}`).join('\n\n')}`;
+  const raw = await callProvider(provider, sys, [{ role: 'user', content: user }], 0.2, Math.max(400, taskBudget('draft', 400)), { task: 'draft' });
+  const j = parseJsonLoose(raw) || {};
+  const i = L.indexOf(String(j.beste || j.best || '').trim().toUpperCase().charAt(0));
+  return { i: i >= 0 && i < cands.length ? i : 0, why: String(j.grund || j.reason || '').slice(0, 160) };
+}
+// Erzeugt n Fassungen gleichzeitig (leicht unterschiedliche Temperatur), siebt Unbrauchbares aus und lässt die Prüf-KI wählen.
+async function bestOfReply(provider, prompt, messages, maxTokens, n, label) {
+  const base = creativeTemperature();
+  const temps = [base, Math.min(1.25, base + 0.15), Math.max(0.4, base - 0.15)].slice(0, n);
+  const outs = await Promise.all(temps.map(t => callProvider(provider, prompt, messages, t, maxTokens, { persona: true, task: 'chat' }).then(x => String(x || '').trim()).catch(() => '')));
+  const ok = outs.filter(x => x && !isGarbled(x) && !isVerbatimRepeat(x) && !writesForUser(x));
+  const cands = ok.length ? ok : outs.filter(Boolean);
+  bestOfStats.runs++;
+  if (cands.length <= 1) {
+    if (outs.filter(Boolean).length > 1) logEvent('msg', { role: 'system', text: `✨ ${label}: ${outs.filter(Boolean).length - cands.length} von ${outs.filter(Boolean).length} Fassungen aussortiert (Wiederholung, Kauderwelsch oder Zeilen für dich).` });
+    return cands[0] || '';
+  }
+  let pick = { i: 0, why: '' };
+  try { pick = await judgeReplies(cands, messages); bestOfStats.judged++; } catch (e) { logEvent('msg', { role: 'system', text: `✨ ${label}: Prüfung fehlgeschlagen (${e.message}) - erste Fassung genommen.` }); }
+  bestOfStats.picks[pick.i] = (bestOfStats.picks[pick.i] || 0) + 1;
+  logEvent('msg', { role: 'system', text: `✨ ${label}: Fassung ${'ABCDE'[pick.i]} von ${cands.length} gewählt${pick.why ? ' - ' + pick.why : ''}.` });
+  return cands[pick.i];
+}
+
 async function generateWithoutRepeat(provider, buildPrompt, maxTokens, onDelta) {
+  // 4.72: mehrere Fassungen, wenn eingestellt (dann ohne Vorlauf, der Text muss erst ganz stehen)
+  const nBest = bestOfCount(!!onDelta);
+  if (nBest > 1) {
+    const prompt = buildPrompt(false);
+    latMark('anfrage'); if (lat.cur && !lat.cur.chars) lat.cur.chars = String(prompt || '').length;
+    const best = await bestOfReply(provider, prompt, null, maxTokens, nBest, 'Beste Antwort');
+    latMark('text');
+    if (best) return best;
+  }
   // 4.09: nur der erste Versuch wird gestreamt (Wiederholungen sind selten)
   const firstPrompt = buildPrompt(false);
   latMark('anfrage'); if (lat.cur && !lat.cur.chars) lat.cur.chars = String(firstPrompt || '').length;
@@ -27245,6 +27316,7 @@ els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
 { let n = 0; const t = setInterval(() => { if (figureArchive.length || ++n > 20) { clearInterval(t); ringMaybe('start'); } }, 1500); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ringMaybe('back'); else { clearTimeout(ring.timer); if (ring.open) ringClose(); } });
 { const g = document.getElementById('liveSecretGoals'); if (g) { g.checked = secretGoalsOn(); g.onchange = () => safeSet('companion_secretGoals', g.checked ? '1' : '0'); } }
+{ const o = document.getElementById('liveBestOf'); if (o) { o.value = bestOfMode(); o.onchange = () => safeSet('companion_bestOf', o.value); } }
 { const o = document.getElementById('livePrecog'); if (o) { o.checked = precogOn(); o.onchange = () => { safeSet('companion_precog', o.checked ? 'true' : 'false'); if (!o.checked) precogClear(); }; } }
 { const o = document.getElementById('liveOverlap'); if (o) { o.checked = localStorage.getItem('companion_overlap') !== '0'; o.onchange = () => safeSet('companion_overlap', o.checked ? '1' : '0'); } }
 { const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
