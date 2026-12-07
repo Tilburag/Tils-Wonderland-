@@ -304,7 +304,7 @@ function buildSessionExport() {
     (localStorage.getItem('companion_sceneDesc') || '(leer)').slice(0, 1500),
     '',
     '## Verlauf',
-    'Legende: TEXT = gesprochen/angezeigt, BEWEGUNG = von der KI gewählte Werte, TCODE = an das Gerät gesendete Zeile.',
+    'Legende: TEXT = gesprochen/angezeigt, BEWEGUNG = von der KI gewählte Werte, TCODE = an das Gerät gesendete Zeile, WARUM = was die App entschieden hat und weshalb (Anweisung, Modell, Stimme, Einstellungen).',
     '',
   ];
 
@@ -333,6 +333,7 @@ function buildSessionExport() {
     flushRun();
     const at = '[' + formatOffset(e.t) + ']';
     if (e.kind === 'msg') lines.push(`${at} TEXT ${e.role}: ${e.text}`);
+    else if (e.kind === 'why') lines.push(`${at} WARUM: ${e.text}`);
     else if (e.kind === 'motion') lines.push(`${at} BEWEGUNG ${e.device}: ${e.low}-${e.high} @ ${e.bpm} (${e.texture})`);
     else lines.push(`${at} ${e.kind}: ${JSON.stringify(e)}`);
   });

@@ -187,6 +187,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
   const request = () => {
     // Geflüsterte Zeilen (nicht der Erzähler) werden wirklich geflüstert.
     const prefix = accentPrefix(role, modelId) + ((ctx && ctx.whisper && isV3(modelId) && role !== 'narrator') ? '[whispers] ' : dynamicPrefix(modelId, level));
+    voiceWhy(role, modelId, prefix);
     return {
       prefix,
       text: prefix + text,

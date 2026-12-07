@@ -1554,8 +1554,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.83';
+const APP_VERSION = '4.84';
 const CHANGELOG = [
+  { v: '4.84', date: '2026-12-07', items: [
+    '🧭 Protokoll mit „WARUM"-Zeilen: Damit sich hinterher erklären lässt, warum etwas so kam, schreibt die App jetzt mit, was sie entschieden hat - ohne Gesprächsinhalte.',
+    'Je Antwort: welches Modell, welche Temperatur, wie lang die Anweisung war und welche Teile darin aktiv waren (etwa HÖRSPIEL, HANDLUNGSBOGEN, MEINE NÄHE ZUM HÖHEPUNKT, BESETZUNG ÄNDERT SICH).',
+    'Vorausdenken: was vorbereitet war, was erkannt wurde und ob die vorbereitete Antwort genommen wurde. Stimmen: mit welchem Modell und welcher Anweisung (Akzent, Flüstern, atemlos) eine Figur spricht - nur wenn es sich ändert.',
+    'Und: Wird während eines Abends eine Einstellung umgestellt, steht das mit altem und neuem Wert im Protokoll. In privaten Runden wird davon nichts notiert.',
+    '🎧 Hörspiel-Start robuster: Ist die Sitzung beim Start noch nicht ganz bereit, stößt die App die Geschichte ein paar Sekunden lang erneut an. Läuft sie trotzdem nicht an, steht der Grund im Protokoll.',
+  ] },
   { v: '4.83', date: '2026-12-07', items: [
     '🗣️ Akzente und Dialekte deutlicher: Neuer Schalter unter Einstellungen → Stimme: „Leicht" (wie bisher), „Deutlich" (neu Standard) oder „Stark".',
     'Hat eine Figur in ihrer Stimmbeschreibung einen Akzent (etwa „French accent") oder in den Notizen „russischer Akzent", bekommt ihre Stimme bei v3 und v4 die Anweisung, ihn zu sprechen - bei „Stark" kräftig. Der Erzähler bleibt neutral.',

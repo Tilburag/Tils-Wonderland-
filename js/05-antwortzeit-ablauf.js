@@ -160,6 +160,7 @@ async function precogTake(userText) {
   const valid = it && precog.key && precog.key === precogKey();
   // für die Sparbremse: Runde mit Vorbereitung? Was kam?
   try { const prep = Object.keys(precog.items); if (prep.length && precog.key === precogKey()) precogNote(prep, valid ? k : ''); } catch (e) { quietErr(e); }
+  try { if (Object.keys(precog.items).length) whyLog(`Vorausdenken: vorbereitet ${Object.keys(precog.items).map(x => PRECOG[x] ? PRECOG[x].label : x).join(', ')}; erkannt ${k ? (PRECOG[k] || {}).label || k : 'nichts Passendes'}${k && !valid ? ' (Lage hat sich inzwischen geändert)' : ''} → ${valid ? 'vorbereitete Antwort genommen' : 'neue Anfrage'}`); } catch (e) { quietErr(e); }
   if (!valid) { precogClear(); return null; }
   precog.offers++;
   // läuft die Vorbereitung noch, wird auf sie gewartet - sie hat früher angefangen als eine neue Anfrage
@@ -901,7 +902,24 @@ async function callProvider(provider, systemPrompt, messages, temperature, maxTo
   }
 }
 
+// 4.84: Fürs Protokoll - welche Teile die Anweisung an die KI diesmal hatte. Erkannt an den
+// Überschriften in GROSSBUCHSTABEN (HÖRSPIEL, HANDLUNGSBOGEN, BESETZUNG ÄNDERT SICH …).
+function promptBlocks(sp) {
+  const seen = new Set();
+  for (const m of String(sp || '').matchAll(/(?:^|\n)\s*([A-ZÄÖÜ][A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 \-–\/&]{2,44}?)\s*(?=[:(]|\s-\s)/g)) {
+    const h = m[1].trim(); if (h.length >= 4 && /[A-ZÄÖÜ]{4}/.test(h)) seen.add(h);
+  }
+  return [...seen].slice(0, 25);
+}
+function whyLog(text) { try { logEvent('why', { text }); } catch (e) { quietErr(e); } }
 async function callProviderOnce(provider, systemPrompt, messages, temperature, maxTokens, opts) {
+  try {
+    const t = (opts && opts.task) || 'chat', spend = (opts && opts.spend) || '';
+    if (t === 'chat' && !spend) {
+      const bl = promptBlocks(systemPrompt);
+      whyLog(`Anfrage Gespräch: Modell ${(opts && opts.model) || taskModelName('chat') || modelFor('companion_model_venice') || '(Standard)'}, Temperatur ${Math.round(temperature * 100) / 100}, höchstens ${maxTokens} Token, Anweisung ${Math.round(String(systemPrompt || '').length / 100) / 10}k Zeichen, ${(messages || (typeof history !== 'undefined' ? history : [])).length} Nachrichten im Verlauf${bl.length ? '; aktive Teile: ' + bl.join(' · ') : ''}`);
+    }
+  } catch (e) { quietErr(e); }
   // 3.86: Sprache Englisch - alles, was Til liest oder hört, auf Englisch; die deutschen Anweisungen bleiben intern
   if (localStorage.getItem('companion_lang') === 'en' && !(opts && opts.noLang) && typeof systemPrompt === 'string') systemPrompt += LANG_EN_SUFFIX;
   const override = (opts && opts.model) || taskModelName((opts && opts.task) || 'chat');

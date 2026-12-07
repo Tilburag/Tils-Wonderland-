@@ -1714,3 +1714,27 @@ setTimeout(function riskCheck() { if (!riskMaybeTalk(false)) { const R = (() => 
   const oLeave = leaveSession;
   leaveSession = function () { const r = oLeave.apply(this, arguments); setTimeout(() => riskMaybeTalk(false), 4000); return r; };
 }
+
+// ---------- 4.84: Geänderte Einstellungen ins Protokoll ----------
+// Wird während eines Abends etwas umgestellt, steht es im Protokoll - sonst lässt sich später nicht
+// erklären, warum sich etwas plötzlich anders anfühlte. Nur kurze Schalterwerte, keine Inhalte,
+// keine Schlüssel; in privaten Runden gar nichts.
+{
+  const SET_LOG_SKIP = /(key|token|pin|sync|latency|spend|precog|quietErr|hsState|lastLive|liveView|pitch|recent|figure|archive|gallery|memory|diary|profile|Evenings|history|session|snapshot|stats|learn|Desc|scene|note|cast|log|cache|seen|tip|draft|story|chat|text|name|prompt|style|lastSeen|_last|At$|Pos$|Count|count)/i;
+  const setLogLast = {};
+  const orig = safeSet;
+  safeSet = function (k, v) {
+    let before = null; try { before = localStorage.getItem(k); } catch (e) { quietErr(e); }
+    const r = orig.apply(this, arguments);
+    try {
+      const key = String(k || ''), val = String(v);
+      if (before !== val && key.startsWith('companion_') && !SET_LOG_SKIP.test(key.slice(10)) && val.length <= 24
+          && typeof inSession === 'function' && inSession() && !(typeof cpPrivate === 'function' && cpPrivate())) {
+        const now = Date.now(), short = key.slice(10);
+        if (!setLogLast[short] || now - setLogLast[short] > 4000) whyLog(`Einstellung geändert: ${short} = ${val}${before != null && before.length <= 24 ? ' (vorher ' + before + ')' : ''}`);
+        setLogLast[short] = now;
+      }
+    } catch (e) { quietErr(e); }
+    return r;
+  };
+}

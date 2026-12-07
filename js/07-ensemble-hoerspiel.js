@@ -587,7 +587,16 @@ function startHoerspiel(world, group) {
   try { localStorage.setItem('companion_spatial', 'true'); } catch (e) { quietErr(e); }
   try { noteRecent('hoerspiel'); } catch (e) { quietErr(e); }
   // Die Geschichte fängt von selbst an - vorher blieb es still, bis Til etwas sagte
-  hsPlan().finally(() => { try { els.liveStartBtn.click(); } catch (e) { enterLive({}); } try { hsResume(); } catch (e) { quietErr(e); } });
+  hsPlan().finally(() => {
+    try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
+    // Die Sitzung ist nicht immer im selben Augenblick bereit - ein paar Sekunden lang erneut anstoßen
+    let tries = 0;
+    (function kick() {
+      if (!hsp.active || autoPlaying || history.length || ++tries > 8) { if (tries > 8) whyLog('Hörspiel: Start nicht angelaufen (' + (inSession() ? 'Sitzung offen' : 'keine Sitzung') + ', Modus ' + currentMode + ')'); return; }
+      try { hsResume(); } catch (e) { quietErr(e); }
+      setTimeout(kick, 1500);   // länger als die 0,9 s, die hsResume selbst wartet
+    })();
+  });
 }
 async function hsNarratorVoice(btn) {
   let id = localStorage.getItem('companion_narratorFigure'); let f = id && getFigure(id);

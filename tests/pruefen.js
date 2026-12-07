@@ -682,6 +682,31 @@ test('Akzente: aus der Stimmbeschreibung erkannt, bei v4 als Regieanweisung, St�
   } finally { await ctx.close(); }
 });
 
+test('Protokoll: WARUM-Zeilen für Anfrage, Stimme und geänderte Einstellungen', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_streamReply: 'false', companion_elevenModel: 'v4' } });
+  try {
+    await page.evaluate(() => { enterLive(); els.liveStartBtn.click(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    fake.name = await page.evaluate(() => castNames()[0]);
+    await page.fill('#textInput', 'Hallo, wie geht es euch?');
+    await page.press('#textInput', 'Enter');
+    await page.waitForSelector('.msg-row .msg.char', { timeout: 20000 });
+    const out = await page.evaluate(() => {
+      safeSet('companion_bestOf', 'beste');
+      characters.push({ name: 'Testa', voiceDescription: 'Speaks German with a French accent.' });
+      voiceWhy('Testa', 'eleven_v4', '[French accent] '); voiceWhy('Testa', 'eleven_v4', '[French accent] [breathless] ');
+      characters.pop();
+      return buildSessionExport();
+    });
+    const why = out.split('\n').filter(l => /WARUM:/.test(l));
+    if (process.env.WARUM_ZEIGEN) console.log(why.join('\n'));
+    expect(why.some(l => /Anfrage Gespräch: Modell .*Temperatur .*aktive Teile: /.test(l)), 'keine Anfrage-Zeile mit aktiven Teilen');
+    expect(why.some(l => /Einstellung geändert: bestOf = beste/.test(l)), 'Einstellungsänderung fehlt');
+    expect(why.filter(l => /Stimme Testa: v4, Anweisung \[French accent\]/.test(l)).length === 1, 'Stimmzeile fehlt oder doppelt');
+    expect(!/companion_apiKey|test-attrappe/.test(out), 'Schlüssel im Protokoll');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];
@@ -781,6 +806,7 @@ test('Hörspiel: startet mit Welt und Besetzung, die Figuren sprechen', async ({
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   try {
     await page.evaluate(() => startHoerspiel());
+    fake.name = await page.evaluate(() => aiCast()[0].name);   // die Ersatz-KI spricht als jemand aus der Besetzung
     await page.waitForFunction(() => hsp.active && document.querySelector('.msg-row .msg.char'), null, { timeout: 25000 });
     const r = await page.evaluate(() => ({ world: hsp.world && hsp.world[1], cast: aiCast().length, mode: currentMode }));
     expect(r.world && r.cast >= 1 && r.mode === 'live', 'Hörspiel nicht richtig gestartet: ' + JSON.stringify(r));

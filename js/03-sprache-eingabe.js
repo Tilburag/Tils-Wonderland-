@@ -2317,6 +2317,17 @@ function accentPrefix(role, modelId) {
   let a = ''; try { a = resolveVoice(role).accent; } catch (e) { quietErr(e); }
   return a ? `[${st === 'stark' ? 'strong ' : ''}${a} accent] ` : '';
 }
+// 4.84: Fürs Protokoll - mit welchem Modell und welcher Anweisung eine Figur gerade spricht.
+// Nur bei Änderung, damit es nicht jede Zeile wiederholt.
+const voiceWhySeen = {};
+function voiceWhy(role, modelId, prefix) {
+  try {
+    const tags = String(prefix || '').trim();
+    const key = modelId + '|' + tags.replace(/\[(breathless|whispers|softly, breathy)\]\s*/g, '').trim();
+    if (voiceWhySeen[role] === key) return; voiceWhySeen[role] = key;
+    whyLog(`Stimme ${role === 'narrator' ? 'Erzähler' : role}: ${MODEL_NAMES[modelId] || modelId}${tags ? ', Anweisung ' + tags : ''}${resolveVoice(role).accent ? ' (Akzent ' + resolveVoice(role).accent + ', Stärke ' + accentStrength() + ')' : ''}`);
+  } catch (e) { quietErr(e); }
+}
 function resolveVoice(role) {
   const fallback = { voice: '', eleven: '', pitch: 1.0, rate: 1.0, emotional: false };
   const fromVersion = (v) => ({
@@ -2437,6 +2448,7 @@ function fetchElevenAudio(text, role, ctx) {
   const request = () => {
     // Geflüsterte Zeilen (nicht der Erzähler) werden wirklich geflüstert.
     const prefix = accentPrefix(role, modelId) + ((ctx && ctx.whisper && isV3(modelId) && role !== 'narrator') ? '[whispers] ' : dynamicPrefix(modelId, level));
+    voiceWhy(role, modelId, prefix);
     return {
       text: prefix + text,
       settings: dynamicVoiceSettings(baseSettings, modelId, level),
