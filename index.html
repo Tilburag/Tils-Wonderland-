@@ -1525,6 +1525,11 @@
         <span style="font-size:13px; color:var(--text);">Stimmen dürfen sich überlappen</span>
       </label>
       <p class="hint" style="margin-left:26px;">Ein kurzer Einwurf oder ein Flüstern der anderen Figur setzt schon ein, während die erste noch ausklingt - wie bei echten Menschen. Die erste wird dabei etwas leiser. Nur mit Raumklang.</p>
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
+        <input type="checkbox" id="livePrecog" style="width:auto;">
+        <span style="font-size:13px; color:var(--text);">⚡ Vorausdenken</span>
+      </label>
+      <p class="hint" style="margin-left:26px;">Während die Figuren sprechen, schreibt die KI schon Antworten auf deine wahrscheinlichsten Reaktionen vor: Zustimmung („ja, mehr davon“), „Kurz davor“ und „langsamer“. Sagst du so etwas, kommt die Antwort ohne Wartezeit. Kostet etwas mehr Venice-Guthaben (drei kurze Textanfragen je Antwort), aber kein ElevenLabs-Guthaben - vertont wird nur, was du wirklich hörst.</p>
       <p class="hint">Jede Figur bekommt ihren Platz: die erste links, die zweite rechts, der Erzähler in der Mitte. Flüstert eine Figur, rückt sie nah an dein Ohr. Der Ort bestimmt den Hall - im Bad hallt es, draußen klingt es offen. Nur mit ElevenLabs-Stimmen. Die Geräuschkulisse wird immer leiser, solange jemand spricht.</p>
 
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:10px 0 0 0;">
@@ -3871,8 +3876,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.70';
+const APP_VERSION = '4.71';
 const CHANGELOG = [
+  { v: '4.71', date: '2026-12-07', items: [
+    '⚡ Vorausdenken: Während die Figuren sprechen, schreibt die KI im Hintergrund schon Antworten auf deine drei häufigsten Reaktionen - Zustimmung („ja“, „mehr davon“, „weiter so“, „nicht aufhören“ …), „Kurz davor“ (auch der 🔥-Knopf) und „langsamer“. Sagst oder schreibst du so etwas, kommt die Antwort ohne Wartezeit auf die KI. Alles andere wird wie bisher frisch beantwortet.',
+    'Kostet etwas mehr Venice-Guthaben (drei kurze Textanfragen je Antwort), aber kein ElevenLabs-Guthaben: Vertont wird nur, was du wirklich hörst. Abschaltbar unter Live → Klang & Atmosphäre → „⚡ Vorausdenken“. Im Protokoll steht bei jedem Treffer, wie viel Zeit gespart wurde.',
+  ] },
   { v: '4.70', date: '2026-12-07', items: [
     '⏱ Antwortzeit wird gemessen: Bei jeder Antwort misst die App, wie lange es vom Ende deines Satzes bis zum ersten hörbaren Wort dauert, und in welchem Abschnitt die Zeit steckt (Sprechpause, Vorbereitung, KI, erster Satz, Stimme). Unter Auswertung → „Antwortzeit“ siehst du den typischen Wert deiner letzten 20 Antworten mit einem Tipp, wo es hakt; im Protokoll steht jede einzelne Messung.',
     '⚡ Schneller zum ersten Wort: Die Anweisung an die KI ist umsortiert - alles, was gleich bleibt, steht jetzt vorne, alles Wechselnde hinten. Venice kann den gleichbleibenden Anfang wiederverwenden statt ihn jede Runde neu zu lesen (vorher blieb die Hälfte gleich, jetzt rund 90 %).',
@@ -12378,6 +12387,76 @@ function latDashHtml() {
     ${sum > 1500 && tip ? `<p class="hint">${tip}</p>` : ''}`;
 }
 
+// ---------- 4.71: Vorausdenken ----------
+// Nach jeder Antwort schreibt die KI im Hintergrund schon die nächste - für die drei Reaktionen, die
+// im Gespräch am häufigsten kommen. Sagst oder schreibst du eine davon, liegt die Antwort bereit und
+// die Wartezeit auf die KI fällt weg. Alles andere geht wie bisher frisch an die KI.
+// Gültig ist eine vorbereitete Antwort nur, solange sich nichts geändert hat (gleicher Verlauf, gleiche
+// Besetzung); sonst wird sie verworfen. Vertont wird nur, was tatsächlich verwendet wird.
+const PRECOG = {
+  weiter: { sample: 'Ja, mehr davon.', label: 'Zustimmung',
+    re: /^(ja+( bitte| genau| mehr| weiter| so| schön| gut)?|oh ja+|genau( so)?|mehr( davon)?|(bitte|ja) mehr( davon)?|(ich will|gib mir) mehr( davon)?|weiter( so)?|mach (genau )?(so )?weiter|macht weiter|weitermachen|genau ?so weiter|nicht aufhören|hör(t)? nicht auf|bleib (genau )?(so|dabei)|mhm+|hm+|gut|sehr gut|schön|geil|bitte( bitte)?)$/ },
+  davor: { sample: 'Ich bin kurz davor!', label: 'Kurz davor',
+    re: /^(ich bin )?(so |ganz |schon )?kurz davor$|^ich bin (gleich|fast) so weit$/ },
+  sanfter: { sample: 'Langsamer, bitte.', label: 'Langsamer',
+    re: /^((etwas|ein bisschen|bitte|noch) )?(langsamer|sanfter|ruhiger|gemächlicher)( bitte| machen| werden)?$|^nicht so (schnell|hart|fest)( bitte)?$|^mach (mal )?langsam(er)?( bitte)?$/ },
+};
+const precog = { key: '', items: {}, hits: 0, offers: 0 };
+function precogOn() { return localStorage.getItem('companion_precog') !== 'false'; }
+function precogNorm(t) { return String(t || '').toLowerCase().replace(/<<[^>]*>>/g, ' ').replace(/[.!?,;:„"“”»«…()\-]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function precogIntent(t) {
+  const x = precogNorm(t);
+  if (!x || x.split(' ').length > 7) return null;
+  for (const [k, P] of Object.entries(PRECOG)) if (P.re.test(x)) return k;
+  return null;
+}
+function precogKey() {
+  return [typeof convId !== 'undefined' ? convId : 0, history.length, sceneStep,
+    characters.filter(c => !c.isUser && !c.isNarrator).map(c => c.name).join('|')].join('#');
+}
+function precogClear() { precog.key = ''; precog.items = {}; }
+function precogStart() {
+  precogClear();
+  if (!precogOn() || currentMode !== 'live' || !apiKeyFor('companion_apiKey_venice')) return;
+  if (typeof game !== 'undefined' && game.running) return;   // Spiele haben eigene Abläufe
+  if (typeof couple !== 'undefined' && (couple.active || (typeof talk !== 'undefined' && talk.active))) return;
+  const key = precogKey(); precog.key = key;
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+  const me = userCharacter();
+  Object.entries(PRECOG).forEach(([k, P], i) => {
+    const user = { role: 'user', content: me ? `${me.name}: ${P.sample}` : P.sample };
+    const it = { k, at: Date.now(), ms: 0, text: '' };
+    it.p = (async () => {
+      // gestaffelt, damit die echten Anfragen (Bewegung, Fortsetzung) nicht warten müssen
+      await new Promise(r => setTimeout(r, 600 + i * 700));
+      if (precog.key !== key) return null;
+      let prompt;
+      history.push(user);   // die Anweisung so bauen, als stünde die Reaktion schon im Verlauf
+      try { prompt = buildEnsemblePrompt(false, false, false); } finally { history.pop(); }
+      const t0 = Date.now();
+      const txt = String(await callProvider(provider, prompt, [...history, user], creativeTemperature(), replyTokenBudget(), { persona: true, task: 'chat' }) || '').trim();
+      if (precog.key !== key || !txt || isGarbled(txt) || isVerbatimRepeat(txt)) return null;
+      it.ms = Date.now() - t0; it.text = txt;
+      return txt;
+    })().catch(() => null);
+    precog.items[k] = it;
+  });
+}
+// Prüft sofort (vor dem ersten await), ob die Reaktion passt - später ändert askEnsemble den Verlauf.
+async function precogTake(userText) {
+  const k = precogIntent(userText);
+  const it = k && precog.items[k];
+  const valid = it && precog.key && precog.key === precogKey();
+  if (!valid) { precogClear(); return null; }
+  precog.offers++;
+  // läuft die Vorbereitung noch, wird auf sie gewartet - sie hat früher angefangen als eine neue Anfrage
+  const txt = await Promise.race([it.p, new Promise(r => setTimeout(() => r(null), 15000))]);
+  precogClear();
+  if (!txt) return null;
+  precog.hits++;
+  return { text: txt, k, label: PRECOG[k].label, ms: it.ms };
+}
+
 async function generateWithoutRepeat(provider, buildPrompt, maxTokens, onDelta) {
   // 4.09: nur der erste Versuch wird gestreamt (Wiederholungen sind selten)
   const firstPrompt = buildPrompt(false);
@@ -20834,6 +20913,8 @@ async function askEnsemble(userText, options) {
   // sonst steht mein Satz namenlos im Verlauf und die Figuren reden über mich
   // in der dritten Person, statt mich anzusprechen.
   const me = userCharacter();
+  // 4.71: Liegt für diese Reaktion schon eine Antwort bereit? (muss vor dem Eintrag in den Verlauf geprüft werden)
+  const preP = (userText && !silent && !(options && (options.autoStep || options.image || options.aside))) ? precogTake(userText) : (precogClear(), null);
   history.push(Object.assign(
     { role: 'user', content: me && userText ? `${me.name}: ${userText}` : userText },
     options && options.image ? { image: options.image } : {}
@@ -20888,7 +20969,9 @@ async function askEnsemble(userText, options) {
     })();
   };
   try {
-    let replyText = await generateWithoutRepeat(
+    const preHit = preP ? await preP : null;
+    if (preHit) { try { latMark('anfrage'); latMark('text'); } catch (e) {} logEvent('msg', { role: 'system', text: `⚡ Vorausgedacht („${preHit.label}“): Die Antwort lag schon bereit - etwa ${(preHit.ms / 1000).toFixed(1)} s Wartezeit gespart.` }); }
+    let replyText = preHit ? preHit.text : await generateWithoutRepeat(
       provider,
       (isRetry) => buildEnsemblePrompt(options && options.autoStep, isRetry, !!(options && options.image)),
       // Zu einem Foto wird ausführlicher geantwortet - das Budget zieht mit.
@@ -20923,6 +21006,7 @@ async function askEnsemble(userText, options) {
     history.push(Object.assign({ role: 'assistant', content: replyText }, readyHoldActive() && !introNow ? { readyAsk: true } : {}));
     memAuto.n++; try { setTimeout(() => memAutoCheck(false), 1500); } catch (e) {}
     sceneStep += 1;
+    if (!silent) { try { precogStart(); } catch (e) {} }
     try { maybeSendPromisedPhoto(replyText); } catch (e) {}
     safeSet(lastSeenKey(), String(Date.now()));
 
@@ -27161,6 +27245,7 @@ els.showStage.checked = localStorage.getItem('companion_liveStage') !== 'false';
 { let n = 0; const t = setInterval(() => { if (figureArchive.length || ++n > 20) { clearInterval(t); ringMaybe('start'); } }, 1500); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ringMaybe('back'); else { clearTimeout(ring.timer); if (ring.open) ringClose(); } });
 { const g = document.getElementById('liveSecretGoals'); if (g) { g.checked = secretGoalsOn(); g.onchange = () => safeSet('companion_secretGoals', g.checked ? '1' : '0'); } }
+{ const o = document.getElementById('livePrecog'); if (o) { o.checked = precogOn(); o.onchange = () => { safeSet('companion_precog', o.checked ? 'true' : 'false'); if (!o.checked) precogClear(); }; } }
 { const o = document.getElementById('liveOverlap'); if (o) { o.checked = localStorage.getItem('companion_overlap') !== '0'; o.onchange = () => safeSet('companion_overlap', o.checked ? '1' : '0'); } }
 { const b = document.getElementById('liveBreath'); if (b) { b.checked = breathOn(); b.onchange = () => { safeSet('companion_breath', b.checked ? '1' : '0'); if (!b.checked) breathStop(300); }; } }
 { const q = document.getElementById('quietSys'); if (q) { q.checked = quietSysOn(); q.onchange = () => safeSet('companion_quietSys', q.checked ? '1' : '0'); } }

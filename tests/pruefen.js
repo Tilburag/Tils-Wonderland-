@@ -47,7 +47,8 @@ function fakeVenice(route) {
   let body = {};
   try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
   fakeLog.push(body);
-  const content = fake.reply ? fake.reply(body) : `${fake.name}: Schön, dass du da bist. Erzähl mir von deinem Tag.`;
+  const lastUser = String(([...(body.messages || [])].reverse().find(m => m.role === 'user') || {}).content || '').replace(/^[^:]{1,30}:\s*/, '');
+  const content = fake.reply ? fake.reply(body) : `${fake.name}: Schön, dass du da bist. Du sagst „${lastUser.slice(0, 40)}“ - erzähl mir mehr.`;
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }) });
 }
 
@@ -268,6 +269,33 @@ test('Antwortzeit: Anweisung an die KI beginnt jede Runde gleich (mindestens 80 
       return { share: i / p1.length, len: p1.length, at: p1.slice(i - 60, i + 40) };
     });
     expect(r.share >= 0.8, `nur ${Math.round(r.share * 100)} % gleich, Bruch bei: …${r.at}…`);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Vorausdenken: „Ja, mehr davon“ bekommt die vorbereitete Antwort ohne neue Anfrage', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_streamReply: 'false' } });
+  try {
+    await page.evaluate(() => { enterLive(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    fake.name = await page.evaluate(() => castNames()[0]);
+    await page.fill('#textInput', 'Hallo ihr!');
+    await page.press('#textInput', 'Enter');
+    await page.waitForSelector('.msg-row .msg.char', { timeout: 20000 });
+    // warten, bis die drei Vorbereitungen fertig sind
+    await page.waitForFunction(() => Object.keys(precog.items).length === 3 && Object.values(precog.items).every(i => i.text), null, { timeout: 15000 });
+    await page.fill('#textInput', 'Ja, mehr davon!');
+    await page.press('#textInput', 'Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.msg-row .msg.char').length >= 2, null, { timeout: 15000 });
+    const last = await page.$$eval('.msg-row .msg.char', a => a[a.length - 1].textContent);
+    expect(/Ja, mehr davon/.test(last), 'Nicht die vorbereitete Antwort: ' + last);
+    expect(await page.evaluate(() => precog.hits) === 1, 'kein Treffer gezählt');
+    // Ein ganz anderer Satz darf keine vorbereitete Antwort bekommen
+    await page.waitForFunction(() => Object.values(precog.items).length === 3, null, { timeout: 15000 });
+    await page.fill('#textInput', 'Erzähl mir von deiner Wohnung');
+    await page.press('#textInput', 'Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.msg-row .msg.char').length >= 3, null, { timeout: 15000 });
+    const third = await page.$$eval('.msg-row .msg.char', a => a[a.length - 1].textContent);
+    expect(/Wohnung/.test(third), 'Frage wurde nicht frisch beantwortet: ' + third);
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
