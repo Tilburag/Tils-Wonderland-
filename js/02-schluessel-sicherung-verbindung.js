@@ -1034,6 +1034,22 @@ const MOTION_LIMITS = {
 // fraction, so "L050" means 0.50 - mid travel - rather than 5%. Without padding,
 // a low position silently turns into a middle one whenever the number happens to
 // be short, which is exactly the kind of thing that reads as "random".
+// 4.85: Antwort auf D1 auswerten. v0.3 + weiche Bewegung an = die Zusätze G0/<> würden falsch
+// gelesen -> weiche Bewegung aus. v0.4 + aus = einmal darauf hinweisen.
+let tcodeHintShown = false;
+function tcodeVersionFound(label, v) {
+  try {
+    whyLog(`${label}: Firmware spricht TCode v${v}; weiche Bewegung ist ${smoothMotionEnabled() ? 'an' : 'aus'}.`);
+    if (v === '0.3' && smoothMotionEnabled()) {
+      safeSet('companion_smoothMotion', 'false');
+      try { if (els.smoothMotion) els.smoothMotion.checked = false; } catch (e) { quietErr(e); }
+      addMsg('system', label + ' spricht TCode v0.3 - „Weiche Bewegung“ braucht v0.4 und ist deshalb ausgeschaltet. In der Firmware-Weboberfläche lässt sich „TCode version“ auf v0.4 stellen.');
+    } else if (v === '0.4' && !smoothMotionEnabled() && !tcodeHintShown) {
+      tcodeHintShown = true;
+      addMsg('system', label + ' kann TCode v0.4 - unter Einstellungen → Gerät lässt sich „Weiche Bewegung“ einschalten (runde Umkehrpunkte, fließende Übergänge).');
+    }
+  } catch (e) { quietErr(e); }
+}
 function tcodePos(pos) {
   return String(Math.max(0, Math.min(999, Math.round(pos)))).padStart(3, '0');
 }
@@ -1132,6 +1148,16 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       state.sent = null; // Lage des Geräts ist nach dem Verbinden unbekannt
       state.openAt = Date.now();
       setConnStatus(true);
+      // 4.85: Welche TCode-Version spricht die Firmware? (jcfain v0.57b lässt v0.3 oder v0.4 einstellen.)
+      // „D1“ fragt nur nach, bewegt nichts. Weiche Bewegung (G0 / <>) versteht nur v0.4.
+      try {
+        state.tcodeVersion = '';
+        const done = (v) => { state.fwHooks = (state.fwHooks || []).filter(x => x !== hook); if (v) tcodeVersionFound(label, v); };
+        const hook = (t) => { const m = String(t).match(/TCode v0\.(\d+)/i); if (m) { state.tcodeVersion = '0.' + m[1]; done(state.tcodeVersion); } };
+        state.fwHooks = (state.fwHooks || []).concat([hook]);
+        setTimeout(() => { if (ws.readyState === 1) { try { ws.send('D1\n'); } catch (e) { quietErr(e); } } }, 300);
+        setTimeout(() => { if (!state.tcodeVersion) { done(''); whyLog(label + ': TCode-Version nicht gemeldet (keine Antwort auf D1).'); } }, 4000);
+      } catch (e) { quietErr(e); }
       state.reconnectDelay = WS_RECONNECT_MIN_MS;
       if (announce) addMsg('system', label + ' verbunden (' + url + ').');
       else if (state.dropAnnounced) addMsg('system', label + ' wieder verbunden.');

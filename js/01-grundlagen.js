@@ -1554,8 +1554,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.84';
+const APP_VERSION = '4.85';
 const CHANGELOG = [
+  { v: '4.85', date: '2026-12-07', items: [
+    '🔌 Gerät meldet seine TCode-Version: Beim Verbinden fragt die App die Firmware (jcfain TCode ESP32 v0.57b) mit „D1" nach ihrer Version - das bewegt nichts. Die Antwort steht im Protokoll.',
+    'Spricht das Gerät noch TCode v0.3, schaltet die App „Weiche Bewegung" von selbst aus, weil das Gerät deren Befehle sonst falsch versteht. Kann es v0.4 und die weiche Bewegung ist aus, kommt einmal ein Hinweis, dass man sie einschalten kann.',
+  ] },
   { v: '4.84', date: '2026-12-07', items: [
     '🧭 Protokoll mit „WARUM"-Zeilen: Damit sich hinterher erklären lässt, warum etwas so kam, schreibt die App jetzt mit, was sie entschieden hat - ohne Gesprächsinhalte.',
     'Je Antwort: welches Modell, welche Temperatur, wie lang die Anweisung war und welche Teile darin aktiv waren (etwa HÖRSPIEL, HANDLUNGSBOGEN, MEINE NÄHE ZUM HÖHEPUNKT, BESETZUNG ÄNDERT SICH).',

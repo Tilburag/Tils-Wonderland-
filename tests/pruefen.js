@@ -707,6 +707,30 @@ test('Protokoll: WARUM-Zeilen für Anfrage, Stimme und geänderte Einstellungen'
   } finally { await ctx.close(); }
 });
 
+test('Gerät: fragt beim Verbinden die TCode-Version ab; v0.3 schaltet weiche Bewegung aus, v0.4 gibt einen Hinweis', async ({ browser, base }) => {
+  for (const [ver, smooth] of [['0.3', 'true'], ['0.4', 'false']]) {
+    const { ctx, errors, page } = await newPage(browser, base, { store: { companion_d1_ip: '10.9.9.9', companion_smoothMotion: smooth } });
+    try {
+      await page.route('http://10.9.9.9/**', r => r.fulfill({ status: 200, body: 'ok' }));
+      const r = await page.evaluate(async (ver) => {
+        const sent = [];
+        window.WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 50); }
+          send(x) { sent.push(String(x).trim()); if (/^D1/.test(x)) setTimeout(() => this.onmessage && this.onmessage({ data: JSON.stringify({ message: 'TCode v' + ver }) }), 30); }
+          close() { this.readyState = 3; } };
+        window.WebSocket.OPEN = 1;
+        els.connectBtn.click();
+        await new Promise(res => setTimeout(res, 2500));
+        return { sent, smooth: localStorage.getItem('companion_smoothMotion'), log: sessionLog.map(e => e.text || '').filter(t => /TCode/.test(t)) };
+      }, ver);
+      expect(r.sent.includes('D1'), 'D1 nicht gesendet: ' + JSON.stringify(r.sent));
+      expect(r.log.some(t => new RegExp('TCode v' + ver.replace('.', '\\.')).test(t)), 'Version nicht im Protokoll: ' + JSON.stringify(r.log));
+      if (ver === '0.3') expect(r.smooth === 'false', 'weiche Bewegung bei v0.3 nicht ausgeschaltet');
+      else expect(r.log.some(t => /kann TCode v0\.4/.test(t)), 'kein Hinweis bei v0.4');
+      expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];
