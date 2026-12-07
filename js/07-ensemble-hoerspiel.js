@@ -586,7 +586,8 @@ function startHoerspiel(world, group) {
   logEvent('msg', { role: 'system', text: `🎧 Hörspiel: ${hsp.world[1]} mit ${aiCast().map(c => c.name).join(' & ')}` });
   try { localStorage.setItem('companion_spatial', 'true'); } catch (e) { quietErr(e); }
   try { noteRecent('hoerspiel'); } catch (e) { quietErr(e); }
-  hsPlan().finally(() => { try { els.liveStartBtn.click(); } catch (e) { enterLive({}); } });
+  // Die Geschichte fängt von selbst an - vorher blieb es still, bis Til etwas sagte
+  hsPlan().finally(() => { try { els.liveStartBtn.click(); } catch (e) { enterLive({}); } try { hsResume(); } catch (e) { quietErr(e); } });
 }
 async function hsNarratorVoice(btn) {
   let id = localStorage.getItem('companion_narratorFigure'); let f = id && getFigure(id);

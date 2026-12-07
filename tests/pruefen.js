@@ -55,6 +55,28 @@ function fakeVenice(route) {
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: body.model || 'test', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }], usage: { prompt_tokens: 1000, completion_tokens: 200 } }) });
 }
 
+// Ein kleiner Ersatz für die GitHub-Schnittstelle (nur, was der Geräte-Abgleich braucht) - alles im Speicher.
+function fakeGitHub(store, opts = {}) {
+  return route => {
+    const req = route.request(), url = new URL(req.url());
+    const m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)(?:\/contents\/(.+))?$/);
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (!m) return json(404, { message: 'Not Found' });
+    if (!m[2]) return json(200, { full_name: m[1], private: opts.public ? false : true });
+    const path = decodeURIComponent(m[2]);
+    store.calls = (store.calls || 0) + 1;
+    if (req.method() === 'GET') { const f = store.files[path]; return f ? json(200, { sha: f.sha, encoding: 'base64', content: f.content, size: 1 }) : json(404, { message: 'Not Found' }); }
+    if (req.method() === 'PUT') {
+      const b = JSON.parse(req.postData() || '{}'), f = store.files[path];
+      if (f && b.sha !== f.sha) return json(409, { message: 'sha mismatch' });
+      const sha = 's' + (++store.seq);
+      store.files[path] = { sha, content: b.content }; store.puts = (store.puts || 0) + 1;
+      return json(200, { content: { sha } });
+    }
+    return json(405, {});
+  };
+}
+
 // ---------- Hilfen ----------
 function expect(cond, msg) { if (!cond) throw new Error(msg); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -70,6 +92,7 @@ async function newPage(browser, base, opts = {}) {
     if (url.startsWith(base)) return route.continue();
     foreign.push(url);
     if (opts.venice && url.startsWith('https://api.venice.ai/api/v1/chat/completions')) return fakeVenice(route);
+    if (opts.github && url.startsWith('https://api.github.com/')) return opts.github(route);
     return route.abort();
   });
   await page.addInitScript((o) => {
@@ -77,8 +100,10 @@ async function newPage(browser, base, opts = {}) {
     localStorage.setItem('companion_incomingCalls', '0');
     // Nur ein Platzhalter für die Attrappe - kein echter Schlüssel.
     if (o.venice) localStorage.setItem('companion_apiKey_venice', 'test-attrappe');
+    // Das Test-Chromium stürzt ab, sobald die Spracherkennung startet (auch in alten Versionen) - für Tests aus
+    if (o.noSpeech) { try { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; } catch (e) {} }
     for (const [k, v] of Object.entries(o.store || {})) localStorage.setItem(k, v);
-  }, { venice: !!opts.venice, store: opts.store || {} });
+  }, { venice: !!opts.venice, noSpeech: !!opts.noSpeech, store: opts.store || {} });
   await page.goto(base + 'index.html');
   await page.waitForFunction(() => typeof APP_VERSION === 'string' && typeof showOnly === 'function', null, { timeout: 15000 });
   await sleep(opts.settle ?? 1500);
@@ -148,12 +173,15 @@ test('Aufteilung: alle Programmteile eingebunden, in Reihenfolge, Start-Datei zu
   expect(/<script>[\s\S]*?classList\.add\('locked'\)[\s\S]*?<\/script>/.test(s) && /html\.locked body > \*:not\(#lockScreen\)/.test(s), 'PIN-Sperre steht nicht mehr direkt in index.html');
 });
 
-test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Datei zu (auch bei langsamem Netz)', async ({ browser, base }) => {
-  // Namen, die jede Datei auf oberster Ebene deklariert
+// Falle: Jeder Name, den eine Datei oben deklariert, meldet sich, wenn er gelesen wird, bevor
+// seine Datei geladen ist. Mit „alles an" laufen auch die Zweige, die nur bei
+// eingeschalteten Einstellungen starten (so fiel 4.80 „Sie entscheidet" auf).
+async function earlyAccessTrap(browser, base, settings) {
   const decl = {};
   for (const f of jsFiles()) {
     const src = fs.readFileSync(f, 'utf8');
-    decl[path.basename(f)] = [...src.matchAll(/^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1]);
+    // var-Namen sind ab Datei 01 vorab deklariert und dürfen früh „undefined" sein
+    decl[path.basename(f)] = [...src.matchAll(/^(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1]);
   }
   const ctx = await browser.newContext({ ...playwright.devices['Pixel 7'], serviceWorkers: 'block' });
   const page = await ctx.newPage(); const errors = [];
@@ -164,7 +192,8 @@ test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Da
     if (/\/js\//.test(url)) await sleep(100 + Math.random() * 400);   // langsames Netz: zwischen den Dateien laufen andere Aufgaben
     return route.continue();
   });
-  await page.addInitScript((D) => {
+  await page.addInitScript(([D, S]) => {
+    Object.entries(S).forEach(([k, v]) => localStorage.setItem(k, v));
     localStorage.setItem('companion_readyCheck', 'false'); localStorage.setItem('companion_incomingCalls', '0');
     const hits = window.__hits = [];
     Object.entries(D).forEach(([file, names]) => names.forEach(name => {
@@ -173,7 +202,7 @@ test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Da
         get() { const cs = document.currentScript; hits.push(`${name} (aus ${file}) gelesen in ${cs ? cs.src.split('/').pop() : 'zeitversetzter Aufgabe'}`); return undefined; },
         set(v) { Object.defineProperty(window, name, { value: v, writable: true, configurable: true, enumerable: true }); } });
     }));
-  }, decl);
+  }, [decl, settings || {}]);
   try {
     await page.goto(base + 'index.html');
     await page.waitForFunction(() => window.__appLoading === false, null, { timeout: 30000 });
@@ -183,6 +212,27 @@ test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Da
     expect(!hits.length, 'Zu früher Zugriff: ' + [...new Set(hits)].slice(0, 5).join(' | '));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
+}
+
+test('Aufteilung: beim Laden greift keine Datei auf Namen aus einer späteren Datei zu (auch bei langsamem Netz)', async ({ browser, base }) => {
+  await earlyAccessTrap(browser, base);
+});
+
+test('Aufteilung: dasselbe mit allen Schaltern auf „an"', async ({ browser, base }) => {
+  const S = {}, skip = /^companion_(pinHash|syncOn|sync|readyCheck|incomingCalls|experimental)/;
+  for (const m of allSource().matchAll(/getItem\('(companion_\w+)'\)\s*===\s*'(true|1)'/g)) if (!skip.test(m[1])) S[m[1]] = m[2];
+  expect(Object.keys(S).length > 20, 'zu wenige Schalter gefunden: ' + Object.keys(S).length);
+  await earlyAccessTrap(browser, base, S);
+});
+
+test('Aufteilung: jede var auf oberster Ebene späterer Dateien ist in Datei 01 vorab deklariert', async () => {
+  const files = jsFiles(), first = fs.readFileSync(files[0], 'utf8');
+  const missing = [];
+  files.slice(1).forEach(f => {
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/^var\s+([A-Za-z_$][\w$]*)/gm))
+      if (!new RegExp('^var\\s+(?:[\\w$]+\\s*,\\s*)*' + m[1].replace(/\$/g, '\\$') + '\\b', 'm').test(first)) missing.push(m[1] + ' (' + path.basename(f) + ')');
+  });
+  expect(!missing.length, 'nicht vorab deklariert: ' + missing.join(', '));
 });
 
 test('Start: App lädt ohne Fehler und spricht mit keinem fremden Server', async ({ browser, base }) => {
@@ -591,6 +641,112 @@ test('Sparbremse: Vorausdenken bereitet nur vor, was vorkommt; ohne Treffer nur 
     expect(JSON.stringify(r.some) === '["davor"]', 'nur „davor“ erwartet: ' + r.some);
     expect(r.none20.length === 0 && JSON.stringify(r.none21) === '["weiter"]', `ohne Treffer: ${r.none20} / ${r.none21}`);
     expect(r.win.length === 1 && r.win[0].h === '', 'Runde ohne Treffer nicht gemerkt: ' + JSON.stringify(r.win));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
+  const bad = [];
+  page.on('dialog', d => d.dismiss().catch(() => {}));
+  try {
+    const keys = await page.evaluate(() => Object.keys(GAME_INFO));
+    expect(keys.length >= 20, 'Spieleliste zu kurz: ' + keys.length);
+    for (const k of keys) {
+      errors.length = 0;
+      await page.reload(); await page.waitForFunction(() => window.__appLoading === false, null, { timeout: 20000 }); await sleep(400);
+      await page.evaluate(() => quietErrClear());
+      let thrown = '';
+      try { await page.evaluate(k => Promise.race([Promise.resolve(GAME_INFO[k].go()), new Promise(r => setTimeout(r, 1500))]), k); } catch (e) { thrown = e.message.split('\n')[0]; }
+      await sleep(1200);
+      const q = await page.evaluate(() => quietErrList().map(x => x.msg + ' @' + (x.thrown || x.caught)));
+      if (thrown || errors.length || q.length) bad.push(`${k}: ${[thrown, ...errors, ...q].filter(Boolean).join(' | ').slice(0, 200)}`);
+    }
+    expect(!bad.length, 'Probleme: ' + bad.join(' ;; '));
+  } finally { await ctx.close(); }
+});
+
+test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen, wiederherstellen', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base);
+  try {
+    const r = await page.evaluate(async () => {
+      safeSet('companion_testWert', 'vorher');
+      const bytes = await buildEncryptedBackup('richtiges-kennwort', { settings: true, images: false, stories: true, audio: false, models: false }, () => {});
+      const plain = new TextDecoder().decode(bytes);
+      let wrong = '';
+      try { await readEncryptedBackup(bytes.buffer || bytes, 'falsches-kennwort'); } catch (e) { wrong = e.message || 'abgelehnt'; }
+      const bundle = await readEncryptedBackup(bytes.buffer || bytes, 'richtiges-kennwort');
+      const figsBefore = localStorage.getItem('companion_figureArchive');
+      safeSet('companion_testWert', 'nachher');
+      const rep = await restoreBackup(bundle);
+      return { size: bytes.length, leak: /companion_testWert|vorher/.test(plain), wrong, hasKey: bundle.settings && bundle.settings.companion_testWert, back: localStorage.getItem('companion_testWert'), figsSame: localStorage.getItem('companion_figureArchive') === figsBefore, rep };
+    });
+    expect(r.size > 100 && !r.leak, 'Sicherung ist nicht verschlüsselt (Klartext gefunden)');
+    expect(r.wrong, 'falsches Kennwort wurde nicht abgelehnt');
+    expect(r.hasKey === 'vorher', 'Einstellung fehlt in der Sicherung');
+    expect(r.back === 'vorher' && r.figsSame, 'Wiederherstellen hat den alten Stand nicht zurückgebracht: ' + r.back);
+    expect(/Einstellungen/.test(r.rep), 'Bericht der Wiederherstellung fehlt: ' + r.rep);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('Geräte-Abgleich: zwei Geräte gleichen verschlüsselt ab; öffentliches Repository und falsches Kennwort werden abgelehnt', async ({ browser, base }) => {
+  const store = { files: {}, seq: 0 };
+  const cfg = (pass, extra) => Object.assign({ companion_syncRepo: 'test/abgleich', companion_syncToken: 'test-attrappe', companion_syncPass: pass, companion_syncOn: '1', companion_syncImages: '0' }, extra || {});
+  const waitSync = page => page.waitForFunction(() => typeof sync !== 'undefined' && !sync.busy && (sync.lastAt > 0 || /ging nicht|ÖFFENTLICH|passt nicht/.test(sync.status || '')), null, { timeout: 30000 });
+  // Gerät A legt einen Wert an und lädt hoch
+  const A = await newPage(browser, base, { github: fakeGitHub(store), store: cfg('gemeinsam-123', { companion_testWert: 'von-A' }) });
+  try {
+    await A.page.evaluate(() => syncNow('test')); await waitSync(A.page);
+    expect(store.files['core.bin'] && store.files['check.bin'], 'A hat nichts hochgeladen: ' + (await A.page.evaluate(() => sync.status)));
+    const raw = Buffer.from(store.files['core.bin'].content, 'base64').toString('latin1');
+    expect(!/von-A|companion_/.test(raw), 'Abgleich-Datei auf GitHub ist nicht verschlüsselt');
+    expect(!A.errors.length, 'Fehler A: ' + A.errors.join(' | '));
+  } finally { await A.ctx.close(); }
+  // Gerät B holt ihn sich
+  const B = await newPage(browser, base, { github: fakeGitHub(store), store: cfg('gemeinsam-123') });
+  try {
+    await B.page.evaluate(() => syncNow('test')).catch(() => {});
+    await sleep(3500);   // nach dem Übernehmen lädt die App neu
+    await B.page.waitForFunction(() => typeof APP_VERSION === 'string', null, { timeout: 20000 });
+    expect(await B.page.evaluate(() => localStorage.getItem('companion_testWert')) === 'von-A', 'B hat den Wert von A nicht übernommen');
+  } finally { await B.ctx.close(); }
+  // Öffentliches Repository: nichts schreiben
+  const puts = store.puts;
+  const C = await newPage(browser, base, { github: fakeGitHub(store, { public: true }), store: cfg('gemeinsam-123') });
+  try {
+    await C.page.evaluate(() => { sync.privOk = ''; return syncNow('test'); }); await waitSync(C.page);
+    expect(/ÖFFENTLICH/.test(await C.page.evaluate(() => sync.status)) && store.puts === puts, 'Abgleich in ein öffentliches Repository wurde nicht verhindert');
+  } finally { await C.ctx.close(); }
+  // Falsches Kennwort: ablehnen, nichts überschreiben
+  const D = await newPage(browser, base, { github: fakeGitHub(store), store: cfg('anderes-456') });
+  try {
+    await D.page.evaluate(() => syncNow('test')); await waitSync(D.page);
+    expect(/passt nicht/.test(await D.page.evaluate(() => sync.status)) && store.puts === puts, 'falsches Abgleich-Kennwort wurde nicht erkannt');
+  } finally { await D.ctx.close(); }
+});
+
+test('Geschichte: aus der Besetzung eine kurze Geschichte schreiben und anzeigen', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, store: { companion_muted: 'true', companion_storyImages: 'false' } });
+  try {
+    fake.reply = () => 'Erzähler: Es war spät, und der Regen klopfte leise ans Fenster.\n' + fake.name + ': Bleib noch ein bisschen, ja?\nErzähler: Sie lächelte und rückte näher.';
+    await page.evaluate(() => { enterStory(); document.querySelectorAll('.sheet-wrap').forEach(s => s.style.display = 'none'); });
+    fake.name = await page.evaluate(() => castNames()[0]);
+    await page.evaluate(() => { els.storyIdea.value = 'Ein ruhiger Abend zu zweit.'; els.storyLength.value = '1'; els.storyCastMode.value = 'bestehend'; if (els.storyImages) els.storyImages.checked = false; els.genStoryBtn.click(); });
+    await page.waitForFunction(() => story.chunks && story.chunks.length >= 2, null, { timeout: 20000 });
+    const r = await page.evaluate(() => ({ n: story.chunks.length, roles: [...new Set(story.chunks.map(c => c.role))], shown: els.storyText.textContent.length }));
+    expect(r.n >= 2 && r.shown > 40, 'Geschichte nicht entstanden/angezeigt: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { fake.reply = null; await ctx.close(); }
+});
+
+test('Hörspiel: startet mit Welt und Besetzung, die Figuren sprechen', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
+  try {
+    await page.evaluate(() => startHoerspiel());
+    await page.waitForFunction(() => hsp.active && document.querySelector('.msg-row .msg.char'), null, { timeout: 25000 });
+    const r = await page.evaluate(() => ({ world: hsp.world && hsp.world[1], cast: aiCast().length, mode: currentMode }));
+    expect(r.world && r.cast >= 1 && r.mode === 'live', 'Hörspiel nicht richtig gestartet: ' + JSON.stringify(r));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

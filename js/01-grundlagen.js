@@ -59,6 +59,10 @@ window.addEventListener('error', ev => { if (ev && ev.error) quietErr(ev.error);
 window.addEventListener('unhandledrejection', ev => quietErr(ev && ev.reason));
 
 // ---------- Früh gebraucht: Abfragen, die schon beim Start laufen ----------
+// „var“ aus späteren Dateien vorab anmelden: früher (ein Skript) war so eine Variable vor ihrer
+// Zeile schon da (leer) - ohne diese Zeile gäbe es beim Start einen Fehler (z. B. mit „Sie entscheidet“ an).
+// tests/pruefen.js prüft, dass hier alle stehen.
+var herCall;
 // (stand vorher in 04-geraet-ki-musik-puls.js)
 function herCallHardNo() { return localStorage.getItem('companion_herCallHardNo') === 'true'; }
 // (stand vorher in 13-spiele.js)
@@ -1550,8 +1554,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.80';
+const APP_VERSION = '4.81';
 const CHANGELOG = [
+  { v: '4.81', date: '2026-12-07', items: [
+    '🎧 Hörspiel fängt von selbst an: Nach dem Start blieb es bisher still, bis du etwas gesagt hast. Jetzt beginnen die Figuren nach dem Planen der Folge sofort zu erzählen.',
+    '🛠️ Fehler behoben: War „Sie entscheidet" eingeschaltet, brach seit der Aufteilung (4.78) ein Programmteil beim Start ab - danach fehlten Stummschalten und Hinweise. Behoben.',
+    '🧪 Mehr feste Prüfungen: Spiele, Sicherung und Wiederherstellen, Geräte-Abgleich (auch: öffentliches Repository und falsches Kennwort werden abgelehnt), Geschichte und Hörspiel werden jetzt automatisch durchgespielt. Dazu ein Start mit allen Schaltern auf „an" - genau so wäre der Fehler oben früher aufgefallen.',
+  ] },
   { v: '4.80', date: '2026-12-07', items: [
     '💶 Kosten je Abend: Unter Ich → Verbrauch steht jetzt, was der letzte Abend gekostet hat - aufgeteilt nach Gespräch, Vorausdenken, Zusatzfassungen, Bewegung und Bildern, dazu die Zeichen für die Stimmen. Frühere Abende lassen sich aufklappen. Ein Abend endet nach 2 Stunden Pause.',
     '⚡ Sparbremse fürs Vorausdenken: Die App merkt sich, wie oft eine vorbereitete Antwort wirklich gebraucht wurde (letzte 30 Runden). Ab 15 Runden bereitet sie nur noch vor, was du tatsächlich sagst - kommt nichts davon vor, gibt es nur noch jede dritte Runde eine einzelne Probe. Ändert sich das, schaltet es von selbst wieder hoch. Im Protokoll steht, wenn es umschaltet.',
