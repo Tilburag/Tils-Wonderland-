@@ -1322,6 +1322,9 @@ function prepareSpeech(text, role, timed, ctx) {
   const mk = (id, glyph, title, sub, fn) => { const it = document.createElement('button'); it.className = 'drawer-item'; it.id = id; it.innerHTML = `<span class="glyph">${glyph}</span><span>${title}<span class="sub">${sub}</span></span>`; it.onclick = () => { setDrawer(false); fn(); }; return it; };
   const ref = document.getElementById('navWb') || els.navSetup;
   ref.parentNode.insertBefore(mk('navBk', '💾', 'Sicherung', 'jetzt sichern, Kennwort merken', () => bkOpen('')), ref.nextSibling);
+  // 4.93: Geräte-Abgleich direkt im Menü (Handy ↔ Tablet, Berichte für Claude)
+  const bk = document.getElementById('navBk');
+  bk.parentNode.insertBefore(mk('navSync', '🔄', 'Geräte-Abgleich', 'Handy ↔ Tablet, Berichte für Claude', () => showSettings('sync')), bk.nextSibling);
 }
 
 // 3.97: Felder im Live-Start mit den Einstellungen von „Auf die Minute" verbinden
