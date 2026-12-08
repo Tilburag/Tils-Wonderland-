@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.92';
+const APP_VERSION = '4.93';
 const CHANGELOG = [
+  { v: '4.93', date: '2026-12-08', items: [
+    '📤 Berichte für Claude: Der Fehler „GitHub 422 … sha wasn\'t supplied“ beim Hochladen ist behoben - GitHub sah eine gerade angelegte Datei noch nicht; die App wartet jetzt kurz und versucht es noch einmal.',
+  ] },
   { v: '4.92', date: '2026-12-08', items: [
     '📞 Anruf: Ein zweiter Tipp direkt nach dem Anrufen legt nicht mehr sofort wieder auf (im Protokoll endete der zweite Anruf zweimal nach 0,5 s, bevor das Mikrofon verbunden war).',
   ] },

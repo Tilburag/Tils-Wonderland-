@@ -692,9 +692,22 @@ async function rpFetch(path, opts) {
   return res.json();
 }
 function rpB64(str) { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+// 4.93: GitHub meldete „sha wasn't supplied“ (422): die Datei war gerade erst angelegt, die Abfrage sah sie aber noch nicht.
+// Darum die sha nach jedem Hochladen merken und bei 422/409 kurz warten, neu nachsehen und noch einmal versuchen.
+const rpShas = {};
 async function rpPut(path, text, msg) {
-  const cur = await rpFetch('/contents/' + path);
-  return rpFetch('/contents/' + path, { method: 'PUT', must: true, body: Object.assign({ message: msg, content: rpB64(text) }, cur && cur.sha ? { sha: cur.sha } : {}) });
+  for (let i = 0; ; i++) {
+    let sha = rpShas[path];
+    if (!sha) { const cur = await rpFetch('/contents/' + path); sha = cur && cur.sha; }
+    try {
+      const j = await rpFetch('/contents/' + path, { method: 'PUT', must: true, body: Object.assign({ message: msg, content: rpB64(text) }, sha ? { sha } : {}) });
+      rpShas[path] = j && j.content && j.content.sha; return j;
+    } catch (e) {
+      delete rpShas[path];
+      if (i >= 3 || !/GitHub (409|422)/.test(e.message)) throw e;
+      await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
 }
 async function rpCheckPrivate() {
   const c = rpCfg(); if (rp.privOk === c.repo) return;
