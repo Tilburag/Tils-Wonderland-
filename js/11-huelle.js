@@ -766,7 +766,20 @@ async function foyerHear(text) {
   let j = null;
   try {
     const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-    const raw = await callProvider(provider, foyerSystem(), foyer.msgs.slice(-12), 0.7, taskBudget('chat', 700), { task: 'chat' });
+    // 4.91: Antwortet das Gesprächsmodell nicht binnen 5 s, fragt die App zusätzlich das schnelle Bewegungsmodell - die erste Antwort gewinnt
+    const sys = foyerSystem(), msgs = foyer.msgs.slice(-12);
+    const main = callProvider(provider, sys, msgs, 0.7, taskBudget('chat', 700), { task: 'chat' });
+    const fast = (typeof taskModelName === 'function' && taskModelName('motion')) || '';
+    const raw = !fast || fast === taskModelName('chat') ? await main : await new Promise((resolve, reject) => {
+      let done = false, fails = 0, started = 1, timer = null;
+      const fail = e => { if (!done && ++fails >= started) { if (started === 1) { clearTimeout(timer); startFast(); } else { done = true; reject(e || new Error('leer')); } } };
+      const win = x => { if (done) return; if (String(x || '').trim()) { done = true; clearTimeout(timer); resolve(x); } else fail(); };
+      const startFast = () => { if (done || started > 1) return; started = 2;
+        whyLog('Empfang: Antwort dauert zu lange - frage zusätzlich das schnelle Modell ' + fast);
+        callProvider(provider, sys, msgs, 0.7, 900, { task: 'chat', model: fast }).then(win, fail); };
+      main.then(win, fail);
+      timer = setTimeout(startFast, 5000);
+    });
     j = parseJsonLoose(raw);
     if (!j || !j.sagt) j = { sagt: String(raw || '').replace(/[{}"]/g, '').slice(0, 220), fertig: false };
   } catch (e) { j = { sagt: 'Verzeih, da ist mir etwas dazwischengekommen. Sag es mir bitte noch einmal?', fertig: false }; }

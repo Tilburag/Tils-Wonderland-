@@ -214,7 +214,8 @@ async function bestOfReply(provider, prompt, messages, maxTokens, n, label, spen
     return cands[0] || '';
   }
   let pick = { i: 0, why: '' };
-  try { pick = await judgeReplies(cands, messages, spend); bestOfStats.judged++; } catch (e) { logEvent('msg', { role: 'system', text: `✨ ${label}: Prüfung fehlgeschlagen (${e.message}) - erste Fassung genommen.` }); }
+  // 4.91: Die Prüfung darf höchstens 4 s dauern - sonst die erste Fassung (im Protokoll brauchte sie einmal 10,7 s)
+  try { pick = await Promise.race([judgeReplies(cands, messages, spend), new Promise(r => setTimeout(() => r({ i: 0, why: 'Prüfung dauerte über 4 s - erste Fassung genommen, damit es schneller geht' }), 4000))]); bestOfStats.judged++; } catch (e) { logEvent('msg', { role: 'system', text: `✨ ${label}: Prüfung fehlgeschlagen (${e.message}) - erste Fassung genommen.` }); }
   bestOfStats.picks[pick.i] = (bestOfStats.picks[pick.i] || 0) + 1;
   logEvent('msg', { role: 'system', text: `✨ ${label}: Fassung ${'ABCDE'[pick.i]} von ${cands.length} gewählt${pick.why ? ' - ' + pick.why : ''}.` });
   return cands[pick.i];
