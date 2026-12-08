@@ -578,7 +578,23 @@ function overlapFor(cur, next) {
   if (nt.length < 45) return 800;
   return Math.random() < 0.3 ? 450 : 0;                // sonst manchmal ein natürliches Ins-Wort-Fallen
 }
+// 4.90: Hast du ihr ins Wort gefallen (Stimme leiser), fängt sie keinen neuen Satz mehr an. Sie wartet, bis
+// deine neue Antwort kommt (dann entfällt der Rest) oder klar ist, dass es nur ein Geräusch war (dann geht es weiter).
 function playElevenUrl(objectUrl, onStart, text, role, starts, whisper, popts) {
+  if (typeof voiceDuck === 'undefined' || !voiceDuck.on) return playElevenUrlNow(objectUrl, onStart, text, role, starts, whisper, popts);
+  const gen = playbackGeneration, t0 = Date.now();
+  try { whyLog('Dazwischenreden: sie wartet mit dem nächsten Satz, bis klar ist, ob du etwas gesagt hast'); } catch (e) { quietErr(e); }
+  return new Promise(resolve => {
+    const tick = () => {
+      if (playbackGeneration !== gen) { try { URL.revokeObjectURL(objectUrl); } catch (e) { quietErr(e); } resolve(); return; }   // neue Antwort ist da
+      if (!voiceDuck.on) { playElevenUrlNow(objectUrl, onStart, text, role, starts, whisper, popts).then(resolve); return; }
+      if (Date.now() - t0 > 8000) { voiceDuck(false); playElevenUrlNow(objectUrl, onStart, text, role, starts, whisper, popts).then(resolve); return; }   // Sicherheitsnetz
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
+}
+function playElevenUrlNow(objectUrl, onStart, text, role, starts, whisper, popts) {
   const audio = new Audio(objectUrl);
   routeAudio(audio, 'voice', role, whisper ? '[whispers]' : text);
   // 4.62: „sprich langsamer/schneller", „lauter/leiser" per Stimme

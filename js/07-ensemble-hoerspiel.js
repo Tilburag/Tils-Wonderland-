@@ -138,7 +138,17 @@ function expandPattern(name, tempo) {
     tief_ueberraschung: () => [osc(60, 360, pick(16, 24, 34), 'sine', 4000), move(30, 600), hold(pick(1600, 1200, 800)), osc(30, 330, pick(110, 150, 190), 'pulse', 1800), osc(40, 140, pick(120, 170, 220), 'tremor', 1500), osc(60, 360, pick(16, 24, 34), 'sine')],
   };
   const key = String(name || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z_]/g, '');
-  return patterns[key] ? patterns[key]() : null;
+  if (patterns[key]) return patterns[key]();
+  // 4.90: Kleiner Tippfehler der KI („halbeweg_anhalten") - der nächste bekannte Name mit höchstens einem Zeichen Unterschied
+  const near = key.length >= 8 ? Object.keys(patterns).find(k => Math.abs(k.length - key.length) <= 1 && editDist1(k, key)) : null;
+  return near ? patterns[near]() : null;
+}
+// Unterscheiden sich a und b um höchstens ein Zeichen (eingefügt, gelöscht oder ersetzt)?
+function editDist1(a, b) {
+  if (a === b) return true;
+  if (a.length < b.length) [a, b] = [b, a];
+  let i = 0; while (i < b.length && a[i] === b[i]) i++;
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
 }
 
 function vocabBlock(format) {

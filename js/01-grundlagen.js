@@ -1555,8 +1555,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.89';
+const APP_VERSION = '4.90';
 const CHANGELOG = [
+  { v: '4.90', date: '2026-12-08', items: [
+    '📞 Empfang: Odette hat jetzt einen Anrufknopf. Tippe 📞 Anrufen - dann hört sie wie im Live-Gespräch über das Handy-Mikrofon (ElevenLabs Scribe) dauernd zu. Du kannst ihr ins Wort fallen; ✕ Auflegen beendet das.',
+    '🗣 Dazwischenreden im freien Gespräch: Sie wird schon beim ersten echten Wort deutlich leiser (und schneller). Kommt nichts Sinnvolles (Füllwort, Geräusch), wird sie gleich wieder laut; sagst du etwas, wartet sie mit dem nächsten Satz und antwortet neu.',
+    '🎬 Hörspiel: Kleine Tippfehler in Musternamen (z. B. „halbeweg“) werden jetzt erkannt statt übersprungen.',
+  ] },
   { v: '4.89', date: '2026-12-08', items: [
     '🎙 Mikrofon-Zähler: Beim Auflegen zählt das Ende jetzt mit - im Protokoll stand sonst „Starts 1, Enden 0“, obwohl alles in Ordnung war.',
     '⏹ Mehrere Stopps kurz hintereinander werden weiter alle ans Gerät geschickt (Sicherheit), stehen aber nur noch einmal im Protokoll.',

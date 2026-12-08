@@ -166,6 +166,7 @@ function scribeOnMessage(raw) {
     mic.results++; mic.errRun = 0;
     try { bodyForgetSpeech(tx); } catch (e) { quietErr(e); }
     if (callActive) collectSpoken(tx, 0);
+    else if (foyerCallOn()) foyerScribeText(tx);   // 4.90: Anruf am Empfang
     return;
   }
   if (/^(edited_|redacted_)|_entities$/.test(t)) return;   // Zusatz-Ereignisse, nicht eingeschaltet
@@ -179,7 +180,7 @@ function scribeOnMessage(raw) {
   }
 }
 async function scribeStart() {
-  if (scribe.open || scribe.connecting || !callActive) return;
+  if (scribe.open || scribe.connecting || !scribeWanted()) return;
   scribe.connecting = true;
   try {
     if (!scribe.stream || !scribe.stream.getAudioTracks().some(tr => tr.readyState === 'live')) {
@@ -209,7 +210,7 @@ async function scribeStart() {
     }
     if (scribe.ctx.state === 'suspended') { try { await scribe.ctx.resume(); } catch (e) { quietErr(e); } }
     const token = await scribeToken();
-    if (!callActive) { scribe.connecting = false; return; }
+    if (!scribeWanted()) { scribe.connecting = false; return; }
     const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.6, Math.min(2, speechGapMs() / 1000 * 0.8))) });
     if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
     // 3.94: Namen der Figuren und meiner als Stichwörter - Scribe hörte „Hoi"/„Nein" statt „Hi Katja"
@@ -261,9 +262,12 @@ function scribeStop() {
   if (scribe.sentSec > 1) micLog(`Scribe: ${Math.round(scribe.sentSec / 60 * 10) / 10} min Ton geschickt`);
   Object.assign(scribe, { stream: null, ctx: null, node: null, src: null, sentSec: 0, fails: 0, nextTryAt: 0, lastPartial: '' });
 }
+// 4.90: Scribe hört zu im Live-Anruf - oder im Anruf mit Odette am Empfang
+function foyerCallOn() { return typeof foyer !== 'undefined' && !!foyer.call && !!foyer.open; }
+function scribeWanted() { return callActive || foyerCallOn(); }
 function scribeTick() {
   // 4.25: auch bei ausgeschaltetem Bildschirm neu verbinden - vorher blieb die Erkennung nach einer Trennung bis zum Einschalten stumm
-  if (!callActive || scribe.open || scribe.connecting) return;
+  if (!scribeWanted() || scribe.open || scribe.connecting) return;
   if (Date.now() < scribe.nextTryAt) return;
   scribeStart();
 }
@@ -972,14 +976,15 @@ function looksLikeEcho(text) {
 // wenn dein Satz fertig ist (wie in einem Telefonat). Dein ganzer Satz wird danach wie immer geschickt.
 let interimBargeAt = 0;
 function interimBarge(text) {
+  if (!callActive && foyerCallOn()) { try { foyerInterim(text); } catch (e) { quietErr(e); } return; }
   if (!callActive || !bargeAllowed() || !callVoiceBusy()) return;
   const t = String(text || '').trim(); if (!t) return;
   if (looksLikeEcho(t)) return;
   const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
-  if (words.length < 2 && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
+  if (!words.length && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
   // 4.36: Sobald du wirklich sprichst (zwei echte Wörter), wird sie leiser und redet weiter. War es nur eine Kleinigkeit
   // („geil", „ja genau"), wird sie danach wieder lauter; sonst bleibt sie leise, bis die neue Antwort bereit ist.
-  if (!hardBargeWords(t) && words.length < 2) return;
+  // 4.90: schon ab dem ersten echten Wort leiser (vorher erst ab zwei - sie redete zu lange laut weiter)
   if (Date.now() - interimBargeAt < 1500) return;
   interimBargeAt = Date.now();
   // 4.02: Sie verstummt nicht mehr sofort - sonst entstanden bis zur neuen Antwort 5-6 s Stille. Sie wird leiser und
@@ -991,10 +996,11 @@ function interimBarge(text) {
     return;
   }
   if (voiceDuck.on) return;
-  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird etwas leiser und redet weiter, bis die Antwort bereit ist: ' + t });
+  logEvent('msg', { role: 'system', text: 'Dazwischengeredet - sie wird leiser, spricht den Satz zu Ende und wartet auf dich: ' + t });
   voiceDuck(true);
   const at = interimBargeAt;
-  setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && voiceDuck.on) voiceDuck(false); }, 5000);   // doch nichts gesagt: wieder lauter
+  // 4.90: doch nichts gesagt (kein fertiger Satz nach 2,5 s): wieder lauter und weiter (vorher erst nach 5 s)
+  setTimeout(() => { if (interimBargeAt === at && (window.__softBargeTurnAt || 0) < at && !speechBuffer.length && voiceDuck.on) { voiceDuck(false); whyLog('Dazwischenreden: kein Satz von dir - sie wird wieder lauter und redet weiter'); } }, 2500);
 }
 // 4.62: Freihändige Sprachsteuerung - kurze Befehle, die sofort wirken, ohne auf die KI zu warten.
 // Erkannt wird nur, wenn der Satz (fast) nur aus dem Befehl besteht - „ich will, dass du langsamer sprichst und …" bleibt ein normaler Satz.
@@ -1227,18 +1233,22 @@ function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|mom
 // Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
 function voiceDuck(on) {
   const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null; if (!a) return;
-  const f = on ? 0.55 : 1;   // 4.36: deutlich leiser, aber nicht stumm (4.02: 0.3, 4.29: 0.7)
-  if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * f, ctx.currentTime, 0.12); } catch (e) { quietErr(e); } }); }
+  const f = on ? 0.3 : 1;   // 4.90: deutlich leiser und schneller (4.36: 0.55 in 0,12 s - wirkte zu zögerlich)
+  if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * f, ctx.currentTime, on ? 0.04 : 0.12); } catch (e) { quietErr(e); } }); }
   else { try { a.volume = f; } catch (e) { quietErr(e); } }
   a.__ducked = !!on;
   voiceDuck.on = !!on;
 }
+// 4.90: War sie wegen eines Zwischenstands leiser und es kam doch nichts Sinnvolles (Füllwort, Echo, Geräusch): gleich wieder laut
+function bargeUnduck() {
+  try { if (voiceDuck.on && !speechBuffer.length && (window.__softBargeTurnAt || 0) < interimBargeAt) { voiceDuck(false); whyLog('Dazwischenreden: nur Füllwort/Geräusch - sie wird wieder lauter und redet weiter'); } } catch (e) { quietErr(e); }
+}
 function collectSpoken(text, conf) {
   try { if (inSession()) warmConnections(); } catch (e) { quietErr(e); }
   if (!speechBuffer.length) collectSpoken.firstAt = mic.speechAt && Date.now() - mic.speechAt < 20000 ? mic.speechAt : Date.now();
-  if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); return; }
+  if (looksLikeEcho(text)) { mic.ignored.echo++; logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (ihre eigene Stimme - ${lastEchoWhy}): ` + text }); bargeUnduck(); return; }
   if (!hasRealWord(text)) {
-    mic.ignored.filler++;
+    mic.ignored.filler++; bargeUnduck();
     logEvent('msg', { role: 'system', text: 'Erkannt, aber ignoriert (nur Füllwort): ' + text });
     return;
   }
@@ -1246,7 +1256,7 @@ function collectSpoken(text, conf) {
   // 3.87: Während sie spricht, zählen unsichere Erkennungen nicht - das sind meist Geräusche oder ihr eigenes Echo.
   // (Manche Handys liefern gar keinen Sicherheitswert, dann 0 - das wird nicht als unsicher gewertet.)
   if (conf > 0 && conf < 0.55 && callVoiceBusy() && !/\b(stopp?|warte|halt|moment)\b/i.test(text)) {
-    mic.ignored.unsure++;
+    mic.ignored.unsure++; bargeUnduck();
     logEvent('msg', { role: 'system', text: `Erkannt, aber ignoriert (unsicher ${Math.round(conf * 100)} %, während sie sprach): ` + text });
     return;
   }
@@ -1268,7 +1278,7 @@ function collectSpoken(text, conf) {
   // bei „…" oder ohne Satzende die volle Sprechpause - sonst würde ein Satz mittendrin abgeschickt.
   const done = /[.!?]["“”»«)]*\s*$/.test(text) && !/(\.\.\.|…)\s*$/.test(text);
   // 4.60: Sprichst du, während sie redet, wartet die App kürzer auf dein Satzende - die Antwort kommt schneller
-  const busyCut = callVoiceBusy() && bargeAllowed() ? 300 : 0;
+  const busyCut = callVoiceBusy() && bargeAllowed() ? 500 : 0;   // 4.90: 500 statt 300 ms
   speechTimer = setTimeout(flushSpoken, Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut));
 }
 function flushSpoken() {

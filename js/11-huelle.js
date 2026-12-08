@@ -609,7 +609,7 @@ els.homeStoryBtn.onclick = () => enterStory();
 // die Figuren kennen das Ziel und arbeiten darauf hin. Sie selbst spielt nicht mit und hat eine eigene Stimme.
 const FOYER_ROLE = '__empfang';
 const FOYER_NAME = 'Odette';   // 4.56: vorher Liora - die gibt es schon als Figur
-const foyer = { open: false, msgs: [], plan: null, rec: null, listening: false, busy: false, token: 0, wantMic: true };
+const foyer = { open: false, msgs: [], plan: null, rec: null, listening: false, busy: false, token: 0, wantMic: true, call: false, buf: [], bufTimer: null, pending: '', tick: null, speaking: false };
 // Stimme: eigene Wahl, sonst automatisch eine, die keine Figur benutzt - am liebsten reif, ruhig, klar
 function foyerVoiceId() {
   const own = localStorage.getItem('companion_foyerVoice'); if (own) return own;
@@ -659,20 +659,27 @@ function foyerUi() {
     <div class="fy-plan" style="display:none; padding:10px; border:1px solid var(--gold); border-radius:12px; margin-bottom:10px; font-size:14px;"></div>
     <div class="fy-status hint" style="margin-bottom:6px;"></div>
     <div style="display:flex; gap:8px;"><input type="text" class="fy-in" placeholder="…oder hier schreiben" style="flex:1;"><button type="button" class="btn-secondary fy-send" style="width:auto; padding:0 14px;">➤</button></div>
-    <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary fy-mic" style="flex:1; height:50px;">🎤</button><button type="button" class="btn-primary fy-go" style="flex:2; height:50px; display:none;">✓ So machen wir's</button></div>
+    <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary fy-mic" style="flex:1; height:50px;">📞</button><button type="button" class="btn-primary fy-go" style="flex:2; height:50px; display:none;">✓ So machen wir's</button></div>
     <details style="margin-top:10px;"><summary class="hint" style="cursor:pointer;">Ihre Stimme</summary><select class="fy-voice" style="width:100%; margin-top:6px;"></select><p class="hint">Automatisch: eine Stimme, die keine deiner Figuren benutzt.</p></details>
   </div>`;
   document.body.appendChild(w);
   w.querySelector('.fy-close').onclick = closeFoyer;
   w.querySelector('.fy-send').onclick = () => { const i = w.querySelector('.fy-in'); const t = i.value.trim(); if (t) { i.value = ''; foyerHear(t); } };
   w.querySelector('.fy-in').onkeydown = (e) => { if (e.key === 'Enter') w.querySelector('.fy-send').click(); };
-  w.querySelector('.fy-mic').onclick = () => { foyer.wantMic = !foyer.wantMic; if (foyer.wantMic) foyerListen(); else foyerStopListen(); foyerStatus(); };
+  w.querySelector('.fy-mic').onclick = () => {
+    if (foyerScribeOk()) { if (foyer.call) foyerHangUp(); else foyerCall(); return; }
+    foyer.wantMic = !foyer.wantMic; if (foyer.wantMic) foyerListen(); else foyerStopListen(); foyerStatus();
+  };
   w.querySelector('.fy-go').onclick = () => foyerLaunch();
   w.querySelector('.fy-voice').onchange = (e) => { if (e.target.value) safeSet('companion_foyerVoice', e.target.value); else localStorage.removeItem('companion_foyerVoice'); };
   return w;
 }
 function foyerStatus(t) {
   const w = document.getElementById('foyerSheet'); if (!w) return;
+  if (foyerScribeOk()) {
+    w.querySelector('.fy-status').textContent = t != null ? t : foyer.busy ? `${FOYER_NAME} überlegt …` : foyer.call ? (foyer.speaking ? '📞 Im Gespräch - du kannst ihr jederzeit ins Wort fallen' : '📞 Im Gespräch - sprich einfach') : 'Tippe 📞, um mit ihr zu sprechen - oder schreib';
+    const b = w.querySelector('.fy-mic'); b.textContent = foyer.call ? '✕ Auflegen' : '📞 Anrufen'; b.style.background = foyer.call ? '#c0394b' : ''; return;
+  }
   w.querySelector('.fy-status').textContent = t != null ? t : foyer.busy ? `${FOYER_NAME} überlegt …` : foyer.listening ? '🎤 Ich höre zu …' : foyer.wantMic ? '' : 'Mikrofon aus - tippe 🎤 oder schreib';
   w.querySelector('.fy-mic').textContent = foyer.wantMic ? '🎤 an' : '🎤 aus';
 }
@@ -687,11 +694,58 @@ async function foyerSay(text) {
   foyerAdd('her', text);
   foyerStopListen();
   const tk = foyer.token;
+  try { noteSpokenText(text); } catch (e) { quietErr(e); }   // Echo-Schutz im Anruf
+  foyer.speaking = true; foyerStatus();
   try { await prepareSpeech(text, FOYER_ROLE, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
-  if (foyer.open && tk === foyer.token && foyer.wantMic && !foyer.plan) foyerListen();
+  foyer.speaking = false; foyerStatus();
+  if (!foyer.open || tk !== foyer.token) return;
+  if (foyer.call) { if (foyer.pending) { const p = foyer.pending; foyer.pending = ''; foyerHear(p); } return; }
+  if (foyer.wantMic && !foyer.plan) foyerListen();
+}
+// 4.90: Anruf am Empfang - wie im Live-Gespräch hört ElevenLabs Scribe über das Handy-Mikrofon zu, immer offen.
+// Fällst du ihr ins Wort, hört sie auf; was du sagst, geht nach der Sprechpause an sie.
+function foyerScribeOk() { return speechMicMode() === 'scribe' && !!apiKeyFor('companion_elevenKey'); }
+function foyerCall() {
+  if (!foyer.open) return;
+  foyer.call = true; foyer.wantMic = false; foyerStopListen();
+  logEvent('msg', { role: 'system', text: '🛎️ Anruf am Empfang begonnen (ElevenLabs Scribe, Handy-Mikrofon)' });
+  clearInterval(foyer.tick); foyer.tick = setInterval(() => { if (foyerCallOn()) scribeTick(); else clearInterval(foyer.tick); }, 1000);
+  scribe.nextTryAt = 0; scribeTick(); foyerStatus();
+}
+function foyerHangUp() {
+  if (!foyer.call) return;
+  foyer.call = false; clearInterval(foyer.tick); clearTimeout(foyer.bufTimer); foyer.buf = []; foyer.pending = '';
+  if (!callActive) { try { scribeStop(); } catch (e) { quietErr(e); } }
+  logEvent('msg', { role: 'system', text: '🛎️ Anruf am Empfang beendet' });
+  foyerStatus();
+}
+// Zwischenstand: Sprichst du (zwei echte Wörter oder „stopp/warte"), während sie redet, hört sie auf
+function foyerInterim(text) {
+  if (!foyer.call || !foyer.speaking) return;
+  const t = String(text || '').trim(); if (!t || looksLikeEcho(t)) return;
+  const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
+  if (words.length < 2 && !hardBargeWords(t)) return;
+  logEvent('msg', { role: 'system', text: `🛎️ Dazwischengeredet - ${FOYER_NAME} hört auf: ` + t });
+  try { interruptPlayback(); } catch (e) { quietErr(e); }
+}
+// Fertige Sätze sammeln bis zur Sprechpause, dann an sie
+function foyerScribeText(tx) {
+  if (!foyer.call) return;
+  if (looksLikeEcho(tx)) { logEvent('msg', { role: 'system', text: '🛎️ Erkannt, aber ignoriert (ihre eigene Stimme): ' + tx }); return; }
+  if (!hasRealWord(tx)) return;
+  foyer.buf.push(tx);
+  clearTimeout(foyer.bufTimer);
+  const done = /[.!?]["“”»«)]*\s*$/.test(tx) && !/(\.\.\.|…)\s*$/.test(tx);
+  foyer.bufTimer = setTimeout(() => {
+    const all = foyer.buf.join(' ').replace(/\s+/g, ' ').trim(); foyer.buf = [];
+    if (!all || !foyer.call) return;
+    if (foyer.busy || foyer.speaking) { foyer.pending = (foyer.pending ? foyer.pending + ' ' : '') + all; if (foyer.speaking && !foyer.busy) { try { interruptPlayback(); } catch (e) { quietErr(e); } } return; }
+    foyerHear(all);
+  }, Math.max(500, done ? speechGapMs() - 600 : speechGapMs() - 200));
 }
 function foyerListen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (foyer.call || foyerScribeOk()) { foyerStatus(); return; }   // 4.90: mit Scribe nur über den Anrufknopf
   if (!SR || !foyer.open || foyer.busy) { foyerStatus(); return; }
   if (!foyer.rec) {
     const r = new SR(); r.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE'; r.continuous = false; r.interimResults = false;
@@ -767,7 +821,7 @@ function foyerLaunch() {
 function openFoyer() {
   try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const w = foyerUi();
-  foyer.token++; foyer.open = true; foyer.msgs = []; foyer.plan = null; foyer.busy = false;
+  foyer.token++; foyer.open = true; foyer.msgs = []; foyer.plan = null; foyer.busy = false; foyer.pending = ''; foyer.buf = [];
   w.querySelector('.fy-log').innerHTML = ''; w.querySelector('.fy-plan').style.display = 'none'; w.querySelector('.fy-go').style.display = 'none';
   const sel = w.querySelector('.fy-voice');
   sel.innerHTML = '<option value="">automatisch</option>' + ((typeof elevenVoiceCache !== 'undefined' && elevenVoiceCache) || []).map(v => `<option value="${esc(v.voice_id)}">${esc(v.name)}</option>`).join('');
@@ -779,6 +833,7 @@ function openFoyer() {
   foyerSay(`${hi}, Til. Schön, dass du da bist. Worauf hast du heute Lust - und wie viel Zeit hast du?`);
 }
 function closeFoyer() {
+  try { foyerHangUp(); } catch (e) { quietErr(e); }
   foyer.open = false; foyer.token++; foyerStopListen();
   try { interruptPlayback(); } catch (e) { quietErr(e); }
   const w = document.getElementById('foyerSheet'); if (w) w.style.display = 'none';
