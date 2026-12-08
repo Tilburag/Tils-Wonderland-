@@ -285,14 +285,7 @@ window.addEventListener('popstate', () => {
 showHome();
 
 
-// Protokoll auch im Seitenmenü
-{
-  const it = document.createElement('button');
-  it.className = 'drawer-item'; it.id = 'navCopyLog';
-  it.innerHTML = '<span class="glyph">⧉</span><span>Protokoll kopieren<span class="sub">zum Einfügen im Chat</span></span>';
-  els.navSetup.parentNode.insertBefore(it, els.navSetup);
-  it.onclick = () => { els.copyLogBtn.click(); it.querySelector('.sub').textContent = '✓ kopiert'; setTimeout(() => { it.querySelector('.sub').textContent = 'zum Einfügen im Chat'; }, 2500); };
-}
+// 4.93: „Protokoll kopieren“ aus dem Menü genommen - beim Kopieren wurde zu viel abgeschnitten; dafür gibt es „Protokoll als Datei“ und die Berichte für Claude
 // 🛠 Profile für den Bewegungsgenerator der Firmware aus der App schreiben (wie die Weboberfläche des Geräts: GET/POST /motionProfiles, JSON)
 const FW_PROFILES = [
   { name: 'NZ Welle langsam', ch: { period: 4000, amp: 80, offset: 5000, update: 100 } },

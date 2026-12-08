@@ -167,9 +167,7 @@ function openStatusSheet() {
     const btns = document.createElement('div'); btns.className = 'btn-row'; btns.style.marginTop = '6px';
     const mute = document.createElement('button'); mute.type = 'button'; mute.className = 'btn-secondary'; mute.textContent = els.muteBtn.textContent;
     mute.onclick = () => { els.muteBtn.click(); mute.textContent = els.muteBtn.textContent; };
-    const log = document.createElement('button'); log.type = 'button'; log.className = 'btn-secondary'; log.textContent = '⧉ Protokoll kopieren';
-    log.onclick = () => { els.copyLogBtn.click(); log.textContent = '✓ kopiert'; };
-    btns.append(mute, log); body.appendChild(btns);
+    btns.append(mute); body.appendChild(btns);
   };
   fill();
   openSheet('statusSheet');

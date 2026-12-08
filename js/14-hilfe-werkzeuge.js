@@ -41,7 +41,7 @@ const HELP_HANDBOOK = `EINRICHTEN (Erste Schritte, ☰ → „Erste Schritte" od
 VERSUCHSFUNKTIONEN (ganz unten in den Einstellungen „Versuchsfunktionen …", [[open:experimental]]): Bewegungsgenerator der Firmware („Gerät rechnet selbst", fünf fest im Gerät angelegte Profile, Übergänge noch nicht weich, im Standard aus) und Testlabor; 3D-Figuren sind ebenfalls noch Test.
 
 APP-AUFBAU
-- Tabs unten: Start, Spielen, Figuren, Ich. Oben: ☰ Menü (Neues Gespräch, gespeicherte Geschichten, Was ist neu, Klangbibliothek, Protokoll kopieren, Hilfe), die Statuszeile mit Punkten für Gerät, Pulsgurt, Kopfhörer (antippen = Verbindungen), „?" = Hilfe (du), ⚙ = Einstellungen.
+- Tabs unten: Start, Spielen, Figuren, Ich. Oben: ☰ Menü (Neues Gespräch, gespeicherte Geschichten, Was ist neu, Klangbibliothek, Protokoll als Datei, Geräte-Abgleich, Hilfe), die Statuszeile mit Punkten für Gerät, Pulsgurt, Kopfhörer (antippen = Verbindungen), „?" = Hilfe (du), ⚙ = Einstellungen.
 - Einstellungen in Gruppen mit Suche: Verbindungen (Gerät 1/2, Pulsgurt), Stimme & Klang (inkl. Körpergeräusche, Dazwischenreden), KI & Bilder (Anbieter, Modelle, Bild über Vorlage), Schutz & Sicherung (PIN, Sicherung), Anzeige.
 - Start: Weitermachen, Heute dabei (Besetzung), Szene, Live beginnen, Überrasch mich (würfelt Besetzung und Szene), Geschichte, zuletzt gespielt.
 - Live und Geschichte laufen im Vollbild. Vor dem Start das Blatt „Bevor es losgeht": Szene, Besetzung, Erzähler, Spiel und Regeln (Kurz davor/Gekommen, Hinhalten, Sie entscheidet, Echtes Nein, Bereit-Check). Knöpfe: Kurz davor (bremst), Gekommen (Gerät hält danach 2,5 Min still - gewollt), Stopp (endgültig), Anruf (sprechen), 🔥 👍 👎 (Reaktionen, werden gelernt). ✕ verlässt die Sitzung, der Verlauf bleibt für „Weitermachen".
@@ -261,7 +261,7 @@ function helpAnalyze() {
 const HELP_TOUR = [
   { go: () => showHome(), sel: '.tab[data-tab="home"]', text: 'Das ist <b>Start</b>: Hier geht es weiter, wo du aufgehört hast, und du siehst, wer heute dabei ist.' },
   { sel: '#homeContinue', text: '<b>Weitermachen</b> bringt dich direkt zurück in die letzte Sitzung oder das letzte Spiel.' },
-  { sel: '#statusChip', text: 'Die <b>Statuszeile</b>: Punkte für Gerät, Pulsgurt und Kopfhörer. Antippen öffnet alle Verbindungen - und „Protokoll kopieren".' },
+  { sel: '#statusChip', text: 'Die <b>Statuszeile</b>: Punkte für Gerät, Pulsgurt und Kopfhörer. Antippen öffnet alle Verbindungen.' },
   { sel: '#helpBtn', text: 'Und hier findest du <b>mich</b>, wenn etwas hakt oder du etwas wissen willst.' },
   { go: () => showGames(), sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Versuchung/.test(b.textContent)), text: '<b>Spielen</b>: oben die Arcade-Spiele wie Versuchung, darunter alles mit Gerät, Erzähltes und das Messen.' },
   { sel: () => [...document.querySelectorAll('#playGroups .play-tile')].find(b => /Auf die Minute/.test(b.textContent)), text: '<b>Auf die Minute</b>: Zeit und Kanten einstellen - genau dann sollst du kommen. Die Figuren planen mit.' },

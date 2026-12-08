@@ -1559,6 +1559,7 @@ const APP_VERSION = '4.93';
 const CHANGELOG = [
   { v: '4.93', date: '2026-12-08', items: [
     '🔄 Geräte-Abgleich steht jetzt direkt im Menü links (☰) unter „Sicherung“.',
+    '🧹 „Protokoll kopieren“ ist raus (Menü und Verbindungen) - beim Kopieren wurde zu viel abgeschnitten. Nimm „Protokoll als Datei“; die Berichte gehen ohnehin von selbst an Claude.',
     '📤 Berichte für Claude: Der Fehler „GitHub 422 … sha wasn\'t supplied“ beim Hochladen ist behoben - GitHub sah eine gerade angelegte Datei noch nicht; die App wartet jetzt kurz und versucht es noch einmal.',
   ] },
   { v: '4.92', date: '2026-12-08', items: [
