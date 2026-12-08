@@ -1356,9 +1356,12 @@ async function handleSpokenTurn(text) {
 els.talkBtn.onclick = () => {
   if (!recognizer) { addMsg('system', 'Dieser Browser unterstützt keine Spracherkennung.'); return; }
   if (callActive) {
+    // 4.91: Ein zweiter Tipp direkt nach dem Start (Doppeltipp, oder weil Scribe noch 1-2 s verbindet) legt nicht mehr auf
+    if (Date.now() - (window.__callTapAt || 0) < 2500) { addMsg('system', '🎙 Das Mikrofon verbindet noch (1-2 s) - sprich einfach los. Zum Auflegen gleich noch einmal tippen.'); return; }
     endCall('Anruf beendet.');
     return;
   }
+  window.__callTapAt = Date.now();
   autoPlaying = false; setAutoStatus(false); window.__softStopAt = Date.now(); // a call always interrupts auto-continue
   if (speechMicMode() === 'scribe') {
     if (!apiKeyFor('companion_elevenKey')) { addMsg('system', 'Für die eigene Spracherkennung fehlt der ElevenLabs-Schlüssel - oben bei 🎧 auf „Android/Google" stellen oder den Schlüssel eintragen.'); return; }

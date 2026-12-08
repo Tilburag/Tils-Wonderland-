@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.91';
+const APP_VERSION = '4.92';
 const CHANGELOG = [
+  { v: '4.92', date: '2026-12-08', items: [
+    '📞 Anruf: Ein zweiter Tipp direkt nach dem Anrufen legt nicht mehr sofort wieder auf (im Protokoll endete der zweite Anruf zweimal nach 0,5 s, bevor das Mikrofon verbunden war).',
+  ] },
   { v: '4.91', date: '2026-12-08', items: [
     '⚡ Empfang: Braucht Odettes Antwort länger als 5 s, fragt die App zusätzlich das schnelle Modell - die erste Antwort gewinnt (im Protokoll waren es 15 s).',
     '⚡ „Beste Antwort“: Die Auswahl zwischen zwei Fassungen darf höchstens 4 s dauern, sonst nimmt die App gleich die erste (bei der Zufallsbegegnung waren es 11 s).',
