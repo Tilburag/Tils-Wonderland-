@@ -807,6 +807,23 @@ test('Testlabor ohne Versuchsfunktionen erreichbar, Bildmodell ohne Bildeingabe 
   } finally { await ctx.close(); }
 });
 
+test('Protokoll ruhiger: doppelte Stopps einmal, Scribe-Ende gezählt, erfundenes Steuerwort still', async ({ browser, base }) => {
+  const { ctx, errors, page } = await newPage(browser, base, {});
+  try {
+    const r = await page.evaluate(() => {
+      const n0 = sessionLog.filter(e => e.kind === 'motion').length;
+      for (let i = 0; i < 3; i++) device1.setMotion({ texture: 'stop' });
+      const stops = sessionLog.filter(e => e.kind === 'motion').length - n0;
+      const e0 = mic.ends; scribe.open = true; scribeStop();
+      return { stops, ends: mic.ends - e0, nova: GIFT_FIGURES.includes('Stimme (ElevenLabs): Aria') };
+    });
+    expect(r.stops === 1, 'Stopps im Protokoll: ' + r.stops);
+    expect(r.ends === 1, 'Scribe-Ende nicht gezählt');
+    expect(!r.nova, 'Nova hat noch fest Aria');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('Spiele: alle Spiele öffnen sich ohne Fehler (auch ohne leise Fehler)', async ({ browser, base }) => {
   const { ctx, errors, page } = await newPage(browser, base, { venice: true, noSpeech: true, store: { companion_muted: 'true' } });
   const bad = [];

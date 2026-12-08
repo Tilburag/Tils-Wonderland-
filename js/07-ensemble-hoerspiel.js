@@ -971,7 +971,9 @@ function parseEnsembleText(text) {
         }
         const cue = parseMotionCue(inner);
         if (!cue) {
-          logEvent('msg', { role: 'system', text: 'Bewegungsmarker nicht verstanden: ' + all.slice(0, 120) });
+          // 4.89: Ein erfundenes Steuerwort in Großbuchstaben (<<CITADEL_INVITE>>) ist keine Bewegung - nur erklären, nicht melden
+          if (/^\s*[A-Z][A-Z0-9_]{3,}\s*$/.test(inner)) whyLog('Steuerwort der KI ohne Bedeutung entfernt: ' + all.slice(0, 60));
+          else logEvent('msg', { role: 'system', text: 'Bewegungsmarker nicht verstanden: ' + all.slice(0, 120) });
           // Steht darin offensichtlich Sprache statt Bewegung ("<< für einen
           // Moment fallen lasse >>"), bleibt der Text erhalten.
           // Nur echte Sprache bleibt stehen ("für einen Moment fallen lasse").

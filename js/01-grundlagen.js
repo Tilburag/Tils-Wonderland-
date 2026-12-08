@@ -1555,8 +1555,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.88';
+const APP_VERSION = '4.89';
 const CHANGELOG = [
+  { v: '4.89', date: '2026-12-08', items: [
+    '🎙 Mikrofon-Zähler: Beim Auflegen zählt das Ende jetzt mit - im Protokoll stand sonst „Starts 1, Enden 0“, obwohl alles in Ordnung war.',
+    '⏹ Mehrere Stopps kurz hintereinander werden weiter alle ans Gerät geschickt (Sicherheit), stehen aber nur noch einmal im Protokoll.',
+    '🎙 Nova Reyes: die Meldung „Stimme Aria nicht gefunden“ entfällt - die App sucht die Stimme selbst aus (Aria, sonst Laura oder Jessica).',
+    '🧹 Erfundene Steuerwörter der KI in Großbuchstaben (z. B. <<CITADEL_INVITE>>) werden still entfernt statt als Fehler gemeldet.',
+  ] },
   { v: '4.88', date: '2026-12-07', items: [
     '📤 Berichte für Claude gehen jetzt von selbst nach GitHub: nach jedem Abend das vollständige Protokoll mit Gesprächstext (private Runden bleiben „(privat)“), deine „Für Claude speichern“-Stellen und Milas Einschätzung - in dein eigenes privates Repository notizen-berichte, getrennt vom verschlüsselten Abgleich. Kein Kopieren mehr; Claude holt sie sich dort.',
     'Einrichten unter Einstellungen → Geräte-Abgleich → „Berichte für Claude“: im Abgleich-Token zusätzlich notizen-berichte freigeben und „Berichte hochladen“ anhaken. Vor jedem Hochladen prüft die App, dass das Repository privat ist.',

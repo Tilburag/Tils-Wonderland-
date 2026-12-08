@@ -1586,7 +1586,10 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     if (texture === 'wellenhub') { m.requested.vib = req && req.vib; m.requested.amp = req && req.amp; m.requested.side = req && req.side; }
     m.target = { low, high, bpm, texture, tremorBpm: Math.round((req && (req.vib != null ? req.vib : req.bpm)) || 0), amp: req && Number(req.amp) > 0 ? Number(req.amp) : 0, side: req && (req.side === 'up' || req.side === 'down') ? req.side : null };
     m.texture = texture;
-    logEvent('motion', { device: label, low: m.requested.low, high: m.requested.high, bpm: m.requested.bpm, texture });
+    // 4.89: Ein Stopp direkt nach einem Stopp wird weiter ausgeführt (Sicherheit), aber nur einmal ins Protokoll geschrieben
+    const isStop = texture === 'stop' || (bpm === 0 && texture !== 'hold');
+    if (!(isStop && m.lastLogStop && Date.now() - m.lastLogStop < 5000)) logEvent('motion', { device: label, low: m.requested.low, high: m.requested.high, bpm: m.requested.bpm, texture });
+    m.lastLogStop = isStop ? Date.now() : 0;
 
     if (texture === 'stop' || (bpm === 0 && texture !== 'hold')) {
       stopMotion();

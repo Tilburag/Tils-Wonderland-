@@ -251,6 +251,8 @@ async function scribeStart() {
   }
 }
 function scribeStop() {
+  // 4.89: Beim gewollten Beenden zählt das Ende mit - onclose ignoriert die Verbindung danach (W-24: „Starts 1, Enden 0“)
+  if (scribe.open) { mic.ends++; mic.running = false; try { setMicStatus(false); } catch (e) { quietErr(e); } }
   const ws = scribe.ws; scribe.ws = null; scribe.open = false; scribe.connecting = false;
   if (ws) { try { ws.close(1000); } catch (e) { quietErr(e); } }
   try { if (scribe.src) scribe.src.disconnect(); } catch (e) { quietErr(e); }
