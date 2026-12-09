@@ -1555,8 +1555,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.98';
+const APP_VERSION = '4.99';
 const CHANGELOG = [
+  { v: '4.99', date: '2026-12-09', items: [
+    '🗣 Figuren reden natürlicher: Sagst du „Nennt mich nicht …“ (oder „keine Kosenamen“), merkt sich die App das dauerhaft für alle Figuren und nimmt den Namen auch aus ihrem Gedächtnis heraus - vorher kam „Surfbube“ beim nächsten Mal wieder.',
+    '🗣 Strengere Sprachregel: richtige Artikel, keine Fantasiewörter, keine Wörter aus den Anweisungen („explizit“, „Marker“), dieselbe Erinnerung und derselbe Spruch nicht jedes Mal.',
+    '👥 „Nova : …“ (mit Leerzeichen vor dem Doppelpunkt) wurde nicht als Nova erkannt und von Sommer mitgesprochen - jetzt erkannt und, wenn Nova nicht dabei ist, weggelassen.',
+    '🔥 Lagerfeuer: keine Handlungen in Klammern mehr ([rührt im Feuer] wurde sonst mitgesprochen) und keine genauen Messwerte („sieben Minuten und zweiundvierzig Sekunden“, „Puls 74“).',
+  ] },
   { v: '4.98', date: '2026-12-09', items: [
     '🎙 Der Umschalter v4 / v4 Turbo (mit „▶ Vergleich“) steht jetzt auch in den Schnelleinstellungen - oben auf die Statuszeile (Gerät · Gurt · 🎧) tippen, also auch mitten im Gespräch.',
   ] },

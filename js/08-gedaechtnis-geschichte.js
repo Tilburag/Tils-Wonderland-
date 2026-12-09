@@ -104,9 +104,9 @@ function userStyleBlock() {
 function memoryBlock() {
   const parts = [];
   const profile = sharedProfile();
-  if (profile) parts.push(`Was ihr alle über mich wisst:\n${profile}`);
+  if (profile) parts.push(`Was ihr alle über mich wisst:\n${dropBanned(profile)}`);
   characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => {
-    const mem = figureMemory(c.figureId);
+    const mem = dropBanned(figureMemory(c.figureId));
     if (mem) parts.push(`Woran sich ${c.name} erinnert - das weiß nur ${c.name}, die anderen nur, wenn sie dabei waren:\n${mem}`);
   });
   if (!parts.length) return '';
@@ -647,13 +647,39 @@ function userPriorityBlock(autoStep) {
   try { if (releaseForced && releaseAllowed()) t += ' Ich will kommen, und das ist ausdrücklich erlaubt: kein Hinhalten mehr, kein „erst wenn ich es erlaube" - bringt mich jetzt dorthin.'; } catch (e) { quietErr(e); }
   return t;
 }
+// 4.99: „Nennt mich nicht Surfbube" gilt dauerhaft - vorher kam der Name im nächsten Gespräch wieder (stand im Gedächtnis)
+function bannedNames() { try { return JSON.parse(localStorage.getItem('companion_bannedNames') || '[]'); } catch (e) { return []; } }
+function noteBannedNames() {
+  const list = bannedNames(); let changed = false;
+  history.filter(m => m.role === 'user' && typeof m.content === 'string').slice(-6).forEach(m => {
+    const said = m.content.replace(/^[^:\n]{1,24}:\s*/, '');
+    const r = said.match(/nenn\w*\s+mich\s+(?:bitte\s+)?(?:nicht|nie|kein\w*)(?:\s+mehr)?\s*(?:so\b)?\s*[„"']?([\p{L}][\p{L} -]{1,30})?/iu);
+    const r2 = /\bkein\w*\s+kosenam/i.test(said);
+    if (!r && !r2) return;
+    let w = r && r[1] ? r[1].trim().replace(/\s+(mehr|bitte|okay|ok)$/i, '').toLowerCase() : '';
+    if (!w || /^(so|das|mehr|bitte)$/.test(w)) w = '*';   // ohne Namen: keine Kosenamen mehr
+    if (!list.includes(w)) { list.push(w); changed = true; }
+  });
+  if (changed) { safeSet('companion_bannedNames', JSON.stringify(list.slice(-20))); try { logEvent('msg', { role: 'system', text: '🚫 Gemerkt: ' + list.map(x => x === '*' ? 'keine Kosenamen' : '„' + x + '“').join(', ') + ' - gilt ab jetzt für alle Figuren' }); } catch (e) { quietErr(e); } }
+  return list;
+}
+function bannedNamesRule() {
+  const l = noteBannedNames(); if (!l.length) return '';
+  const words = l.filter(x => x !== '*');
+  return (words.length ? ` Nenn mich NIE ${words.map(w => '„' + w + '“').join(', ')} - das habe ich mir ausdrücklich verbeten, auch nicht abgewandelt.` : '')
+    + (l.includes('*') ? ' Keine Kosenamen für mich - sprich mich mit meinem Namen an oder gar nicht.' : '');
+}
+function dropBanned(text) {
+  const words = bannedNames().filter(x => x !== '*'); if (!words.length) return text;
+  return String(text || '').split('\n').filter(l => !words.some(w => l.toLowerCase().includes(w))).join('\n');
+}
 function addressRule() {
   const text = m => typeof m.content === 'string' ? m.content : '';
   const offered = history.some(m => m.role === 'user' && /\b(duz\w*|du sagen|per du|das du)\b/i.test(text(m)));
   const formalFigure = aiCharacters().some(c => /\bsiez\w*/i.test(String(c.notes || '') + ' ' + String(c.styleExamples || '')));
-  if (!offered && formalFigure) return '';
+  if (!offered && formalFigure) return bannedNamesRule() ? '\n\nANREDE:' + bannedNamesRule() : '';
   return '\n\nANREDE: Du duzt mich - "du", "dich", "dir", "dein". Sprich mich nie mit "Sie" an.'
-    + (offered ? ' Ich habe dir das Du ausdrücklich angeboten.' : '');
+    + (offered ? ' Ich habe dir das Du ausdrücklich angeboten.' : '') + bannedNamesRule();
 }
 // Initiative: Nach dem Kennenlernen (bzw. bei zügig/direkt von Anfang an)
 // führt die Figur. Vorher endete fast jede Antwort mit einer Rückfrage, und
@@ -810,7 +836,7 @@ ${ensembleFormatBlock()}${inlineMotionBlock()}${styleBlock()}
 
 ${placeRule()}
 
-Bleib bei klarem, einfachem Deutsch. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen Wörter.
+Bleib bei klarem, einfachem Deutsch: grammatisch richtig (der/die/das, Endungen), ganze verständliche Sätze. Keine anderen Sprachen, keine Fremdwörter, keine erfundenen oder zusammengesetzten Fantasiewörter. Keine Wörter aus diesen Anweisungen im Gesagten (z. B. „explizit“, „Szene“, „Marker“, „Gerät“, „Wendung“) - so redet niemand. Erinnerungen höchstens beiläufig und nicht jedes Mal dieselbe; gleiche Spitznamen oder Sprüche nicht in jeder Antwort.
 
 ${deviceBlock}${micSenseHint()}${learnedBlock()}
 
@@ -2824,7 +2850,7 @@ ${known ? '\nWas sie schon wissen:\n' + known : ''}
 
 ${so_far ? 'Bisher gesagt:\n' + so_far : 'Das Gespräch beginnt gerade.'}
 
-Schreibe die nächsten 3 bis 5 Beiträge, jeder 1 bis 3 Sätze, im Format „Name: Text" - abwechselnd verschiedene Figuren, nicht immer dieselbe Reihenfolge. Keine Erzählzeilen. Kurze Klangmarken wie [lacht] sind erlaubt.
+Schreibe die nächsten 3 bis 5 Beiträge, jeder 1 bis 3 Sätze, im Format „Name: Text" - abwechselnd verschiedene Figuren, nicht immer dieselbe Reihenfolge. Keine Erzählzeilen. Nur hörbare Klangmarken wie [lacht], [flüstert], [seufzt] - keine Handlungen in Klammern (nicht [rührt im Feuer], [sieht in die Runde]), die würden mitgesprochen. Zahlen und Messwerte (Minuten, Sekunden, Puls) nie genau nennen, sondern so, wie man erzählt: „ewig lange“, „kaum eine Minute“, „sein Herz raste“.
 Es muss ein echtes, verständliches Gespräch sein: Jeder Beitrag geht auf den vorigen ein (Antwort, Widerspruch, Nachfrage, Lacher), jede Aussage ergibt Sinn und bleibt beim Thema, bis jemand es bewusst wechselt. Klares, natürliches Deutsch, ganze Sätze - keine Wortsammlungen, keine erfundenen Wörter, keine zusammenhanglosen Sprünge, nichts wiederholen, was schon gesagt wurde.`;
 }
 async function campfireLoop() {
@@ -2840,6 +2866,9 @@ async function campfireLoop() {
     if (!got.length) continue;
     for (const ln of got) {
       if (!cf.running) break;
+      // 4.99: Handlungen in Klammern (mehr als zwei Wörter) nicht mitsprechen
+      ln.text = ln.text.replace(/\[([^\]]+)\]\s*/g, (all, x) => x.trim().split(/\s+/).length > 2 ? '' : all).trim();
+      if (!ln.text) continue;
       cf.lines.push(ln);
       cfAddLine(ln.role, ln.text);
       els.cfStatus.textContent = '';

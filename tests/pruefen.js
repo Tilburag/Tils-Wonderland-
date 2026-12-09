@@ -869,6 +869,22 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('Anrede: „Nennt mich nicht Surfbube" wird dauerhaft gemerkt und aus dem Gedächtnis gefiltert', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
+  const r = await page.evaluate(() => {
+    history.push({ role: 'user', content: 'Til: Nennt mich nicht surfbube' });
+    const rule = addressRule();
+    const mem = dropBanned('Nennt ihn goldblonder Surfbube.\nMag es langsam.');
+    history.push({ role: 'user', content: 'Til: keine Kosenamen bitte' }); addressRule();
+    return { rule, mem, list: bannedNames() };
+  });
+  expect(/NIE „surfbube“/.test(r.rule), 'Regel: ' + r.rule);
+  expect(r.mem === 'Mag es langsam.', 'Gedächtnis: ' + r.mem);
+  expect(r.list.includes('*'), 'Liste: ' + r.list.join(','));
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('Aufräumen: alte, ausgewertete Gesprächsprotokolle werden nach 14 Tagen gelöscht, neue und unausgewertete bleiben', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
   const r = await page.evaluate(async () => {

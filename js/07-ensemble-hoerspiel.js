@@ -1039,7 +1039,9 @@ function parseEnsembleText(text) {
     // die Zeile raus - sonst las sie die erste Figur mit ihrer Stimme vor.
     if (m && !matchedName) {
       const archiveNames = figureArchive.map(f => (latestVersion(f) || {}).name).filter(Boolean);
-      const absent = matchSpeakerName(m[1], archiveNames);
+      // 4.99: Gibt es „Nova" mehrfach im Archiv (Nova, Nova Reyes), ist sie trotzdem abwesend - vorher las Sommer „Nova : …" mit vor
+      const want = String(m[1] || '').trim().toLowerCase();
+      const absent = matchSpeakerName(m[1], archiveNames) || (want.length >= 3 && !/\s/.test(want) ? archiveNames.find(n => n.toLowerCase().split(/\s+/)[0] === want) : null) || null;
       // 4.27: Hat Til sie gerade selbst gerufen („Felurian rein"), kommt sie jetzt dazu und spricht - statt dass
       // alle ihre Zeilen verworfen werden und er nichts von ihr hört
       if (absent && absentWanted(absent)) {
