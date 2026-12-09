@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.95';
+const APP_VERSION = '4.96';
 const CHANGELOG = [
+  { v: '4.96', date: '2026-12-09', items: [
+    '🧹 Alte Gesprächsprotokolle werden nach 14 Tagen gelöscht - erst wenn Mila sie ausgewertet hat und (falls an) sie an Claude geschickt sind. Die Figuren behalten ihre Erinnerungen, Bilder und Galerien bleiben, ebenso Beziehungen und Werkstattbuch.',
+  ] },
   { v: '4.95', date: '2026-12-09', items: [
     '⚡ Schnellerer Start: Die App startet sofort aus dem Speicher und fragt erst danach bei GitHub, ob es Neues gibt (vorher wartete jeder der 20 Programmteile - etwa 5 s). Gibt es eine neue Version, lädt sie auf der Startseite einmal kurz neu.',
     '🧯 Die Meldung „Seite nicht vollständig geladen“ kommt erst nach 12 s statt 6 s - sie erschien bei langsamem Netz, obwohl alles in Ordnung war.',

@@ -869,6 +869,22 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('Aufräumen: alte, ausgewertete Gesprächsprotokolle werden nach 14 Tagen gelöscht, neue und unausgewertete bleiben', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
+  const r = await page.evaluate(async () => {
+    const d = 86400000, now = Date.now();
+    await wbPutSession({ id: now - 20 * d, start: now - 20 * d, end: now - 20 * d, protocol: 'alt', analyzedAt: now - 19 * d });
+    await wbPutSession({ id: now - 18 * d, start: now - 18 * d, end: now - 18 * d, protocol: 'alt, nicht ausgewertet' });
+    await wbPutSession({ id: now - 3 * d, start: now - 3 * d, end: now - 3 * d, protocol: 'neu', analyzedAt: now - 3 * d });
+    const n = await wbPruneSessions();
+    return { n, left: (await wbAllSessions()).map(s => s.protocol) };
+  });
+  expect(r.n === 1, 'gelöscht: ' + r.n);
+  expect(r.left.includes('neu') && r.left.includes('alt, nicht ausgewertet') && !r.left.includes('alt'), 'übrig: ' + r.left.join(', '));
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('Berichte für Claude: Sitzung mit Gesprächstext ins private Repo, öffentliches abgelehnt, erledigt.json hakt ab', async ({ browser, base }) => {
   const store = { files: {}, seq: 0 };
   const done = Buffer.from(JSON.stringify([{ v: '9.99', ids: ['W-1'], text: 'Testpunkt behoben' }])).toString('base64');

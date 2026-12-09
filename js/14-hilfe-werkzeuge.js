@@ -440,10 +440,26 @@ async function wbSaveNow(force) {
     cast: characters.filter(c => !c.isUser).map(c => c.name.split(' ')[0]).slice(0, 4),
   });
   await wbPutSession(rec);
-  // Nur die letzten 40 Sitzungen aufheben
-  const all = await wbAllSessions();
-  for (const s of all.slice(40)) await wbDelSession(s.id);
+  await wbPruneSessions();
 }
+// 4.96: Vollständige Gesprächsprotokolle nicht ewig aufheben. Nach 14 Tagen fallen sie weg - aber erst, wenn Mila sie
+// ausgewertet hat (die Figuren haben ihr Gedächtnis da längst) und, falls „Berichte für Claude“ an ist, sie hochgeladen sind.
+// Bilder, Galerie, Gedächtnis, Beziehungen und das Werkstattbuch bleiben. Höchstens 40 Sitzungen wie bisher.
+const WB_KEEP_DAYS = 14;
+async function wbPruneSessions() {
+  const all = await wbAllSessions(), cut = Date.now() - WB_KEEP_DAYS * 86400000;
+  const rpNeed = typeof rpOn === 'function' && rpOn();
+  let n = 0;
+  for (const [i, s] of all.entries()) {
+    if (s.id === sessionStart) continue;
+    const when = s.end || s.start || s.id;
+    const done = ((s.analyzedAt || 0) > 0 || when < Date.now() - 30 * 86400000) && (!rpNeed || (s.protocol && s.uploadedLen === s.protocol.length));
+    if (i >= 40 || (when < cut && done)) { await wbDelSession(s.id); n++; }
+  }
+  if (n) logEvent('msg', { role: 'system', text: `🧹 ${n} alte Gesprächsprotokolle (älter als ${WB_KEEP_DAYS} Tage, schon ausgewertet${rpNeed ? ' und an Claude geschickt' : ''}) gelöscht - Bilder und Erinnerungen der Figuren bleiben.` });
+  return n;
+}
+setTimeout(() => { wbPruneSessions().catch(quietErr); }, 20000);
 setInterval(() => { wbSaveNow(false); }, 45000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') wbSaveNow(true); });
 window.addEventListener('pagehide', () => { wbSaveNow(true); });
