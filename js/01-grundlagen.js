@@ -1555,8 +1555,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.93';
+const APP_VERSION = '4.94';
 const CHANGELOG = [
+  { v: '4.94', date: '2026-12-09', items: [
+    '📤 Berichte für Claude und „Protokoll als Datei“ sind jetzt vollständig - vorher fehlte bei längeren Abenden der Anfang (gekürzt fürs Einfügen in den Chat).',
+    '👋 Wer vorher im Gespräch war und nicht mehr in der Besetzung ist, redet nicht mehr mit - am 9.12. schrieb das Modell 7× Zeilen für Nova, die dann verworfen wurden (kostete Zeit).',
+  ] },
   { v: '4.93', date: '2026-12-08', items: [
     '🔄 Geräte-Abgleich steht jetzt direkt im Menü links (☰) unter „Sicherung“.',
     '🧹 „Protokoll kopieren“ ist raus (Menü und Verbindungen) - beim Kopieren wurde zu viel abgeschnitten. Nimm „Protokoll als Datei“; die Berichte gehen ohnehin von selbst an Claude.',

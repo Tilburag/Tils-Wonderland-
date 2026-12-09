@@ -372,9 +372,18 @@ function absentBlock() {
   // 4.23: Wer die Szene verlassen hat, spricht nicht mehr - das Modell schrieb sonst weiter ihre Zeilen (sie flogen dann raus)
   const left = (typeof conductor !== 'undefined' && conductor.conv === convId ? conductor.gone : []).filter(n => !characters.some(c => c.name === n));
   const leftTxt = left.length ? `\n\nGEGANGEN: ${left.join(', ')} ${left.length === 1 ? 'hat' : 'haben'} die Szene verlassen und ${left.length === 1 ? 'ist' : 'sind'} NICHT mehr da - keine Zeilen, keine Handlungen mehr für ${left.length === 1 ? 'sie' : 'sie'}, auch nicht „von hinten" oder aus dem Dunkeln. Höchstens erwähnen, dass ${left.length === 1 ? 'sie' : 'sie'} gegangen ${left.length === 1 ? 'ist' : 'sind'}.` : '';
+  // 4.94: Wer früher in diesem Gespräch gesprochen hat, jetzt aber nicht mehr in der Besetzung ist, gilt ebenfalls als gegangen
+  // (im Protokoll vom 9.12. schrieb das Modell 7× Zeilen für Nova, die vorher dabei war)
+  try {
+    const arch = figureArchive.map(f => (latestVersion(f) || {}).name).filter(Boolean);
+    const spoke = new Set();
+    (typeof history !== 'undefined' ? history : []).slice(-30).forEach(h => { if (h.role !== 'assistant') return; String(h.content || '').split('\n').forEach(l => { const m = l.match(/^\s*([^:\[\]]{2,40}):/); if (m) { const n = matchSpeakerName(m[1].trim(), arch); if (n) spoke.add(n); } }); });
+    spoke.forEach(n => { if (!characters.some(c => c.name === n) && !left.includes(n)) left.push(n); });
+  } catch (e) { quietErr(e); }
+  const leftTxt2 = left.length ? `\n\nGEGANGEN: ${left.join(', ')} ${left.length === 1 ? 'ist' : 'sind'} NICHT mehr in der Szene - keine Zeilen, keine Handlungen, kein Flüstern mehr für ${left.length === 1 ? 'sie' : 'sie'}. Schreib ausschließlich für die Anwesenden: ${characters.filter(c => !c.isUser && !c.isNarrator).map(c => c.name).join(', ')}.` : '';
   const a = absentFigureNames().filter(n => !left.includes(n));
-  if (!a.length) return leftTxt;
-  return `\n\nNICHT ANWESEND: ${a.join(', ')} ${a.length === 1 ? 'kommt' : 'kommen'} in den Beschreibungen vor, ${a.length === 1 ? 'ist' : 'sind'} aber heute NICHT dabei. ${a.length === 1 ? 'Sie spricht' : 'Sie sprechen'} nicht, ${a.length === 1 ? 'handelt' : 'handeln'} nicht und ${a.length === 1 ? 'taucht' : 'tauchen'} nicht auf - höchstens als Erinnerung oder Gedanke erwähnt.` + leftTxt;
+  if (!a.length) return leftTxt2 || leftTxt;
+  return `\n\nNICHT ANWESEND: ${a.join(', ')} ${a.length === 1 ? 'kommt' : 'kommen'} in den Beschreibungen vor, ${a.length === 1 ? 'ist' : 'sind'} aber heute NICHT dabei. ${a.length === 1 ? 'Sie spricht' : 'Sie sprechen'} nicht, ${a.length === 1 ? 'handelt' : 'handeln'} nicht und ${a.length === 1 ? 'taucht' : 'tauchen'} nicht auf - höchstens als Erinnerung oder Gedanke erwähnt.` + (leftTxt2 || leftTxt);
 }
 
 function buildCastBlock() {

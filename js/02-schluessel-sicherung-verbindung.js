@@ -249,7 +249,7 @@ async function refreshStorageDiag() {
   } catch (e) { storageDiag = 'Datenbank nicht lesbar: ' + (e && e.message); }
 }
 setTimeout(refreshStorageDiag, 4000); setInterval(refreshStorageDiag, 60000);
-function buildSessionExport() {
+function buildSessionExport(full) {   // 4.94: full = ungekürzt (Datei, Berichte für Claude)
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   // Same fallback as everywhere else: a model typed but not yet saved is still
   // the one in use, and the protocol has to name it or it misleads diagnosis.
@@ -342,7 +342,7 @@ function buildSessionExport() {
   // neueste ist fast immer der, um den es gerade geht.
   const EXPORT_MAX_CHARS = 45000;
   let total = lines.reduce((n, l) => n + l.length + 1, 0), dropped = 0;
-  while (total > EXPORT_MAX_CHARS && lines.length > 50) { total -= lines.shift().length + 1; dropped++; }
+  while (!full && total > EXPORT_MAX_CHARS && lines.length > 50) { total -= lines.shift().length + 1; dropped++; }
   if (dropped) lines.unshift(`(… ${dropped} ältere Zeilen ausgelassen, damit das Protokoll beim Einfügen nicht abgeschnitten wird)`);
 
   const counts = sessionLog.reduce((acc, e) => { acc[e.kind] = (acc[e.kind] || 0) + 1; return acc; }, {});

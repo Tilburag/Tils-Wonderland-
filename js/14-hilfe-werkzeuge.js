@@ -425,7 +425,7 @@ function wbPutSession(rec) { return wbTx('readwrite', st => { st.put(rec); }).ca
 function wbDelSession(id) { return wbTx('readwrite', st => { st.delete(id); }).catch(quietErr); }
 function wbMeaningful() { return sessionLog.filter(e => e.kind === 'msg' || e.kind === 'motion').length >= 4; }
 function wbProtocolNow() {
-  let txt = ''; try { txt = buildSessionExport(); } catch (e) { return ''; }
+  let txt = ''; try { txt = buildSessionExport(true); } catch (e) { return ''; }
   return txt.split('\n').filter(l => !/^\[[^\]]+\] TCODE /.test(l)).join('\n');
 }
 async function wbSaveNow(force) {

@@ -599,7 +599,7 @@ setTimeout(() => { try { if (!navigator.webdriver && localStorage.getItem('compa
   it.innerHTML = '<span class="glyph">⬇</span><span>Protokoll als Datei<span class="sub">vollständig, zum Anhängen</span></span>';
   els.navSetup.parentNode.insertBefore(it, els.navSetup);
   it.onclick = () => {
-    const text = buildSessionExport(), d = new Date(), pad = n => String(n).padStart(2, '0');
+    const text = buildSessionExport(true), d = new Date(), pad = n => String(n).padStart(2, '0');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
     a.download = `notizen-protokoll-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
