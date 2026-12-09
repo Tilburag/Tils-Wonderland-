@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.97';
+const APP_VERSION = '4.98';
 const CHANGELOG = [
+  { v: '4.98', date: '2026-12-09', items: [
+    '🎙 Der Umschalter v4 / v4 Turbo (mit „▶ Vergleich“) steht jetzt auch in den Schnelleinstellungen - oben auf die Statuszeile (Gerät · Gurt · 🎧) tippen, also auch mitten im Gespräch.',
+  ] },
   { v: '4.97', date: '2026-12-09', items: [
     '🎙 Oben in den Einstellungen: Stimme v4 / v4 Turbo mit einem Tipp umschalten. „▶ Vergleich“ spricht denselben Satz mit einer deiner Figuren erst in v4, dann in v4 Turbo (kostet je etwa 70 Zeichen).',
     '🎙 „v4 Turbo“ gilt jetzt für alle Figuren - vorher bekamen Figuren mit „spricht emotional“ trotzdem das volle v4.',
