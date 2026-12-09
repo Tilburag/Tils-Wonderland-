@@ -2867,8 +2867,20 @@ Halte fest, was hängen bleibt:
 1. Für jede Figur höchstens DREI kurze Gedächtnissätze (je höchstens 15 Wörter), aus ihrer Sicht in der dritten Person: was sie über sich verraten hat, über eine andere erfahren hat, was sie über Til gelernt hat oder was sie sich für das nächste Mal mit ihm vorgenommen hat (z. B. „Will Til beim nächsten Mal länger an der Kante halten - wie Margot."). Nur, was im Gespräch wirklich vorkam und zur Beschreibung passt.
 2. Für Paare, zwischen denen sich etwas getan hat, ein Satz, wie sie jetzt zueinander stehen - Rivalität, Bündnis, Eifersucht, Flirt, Schwärmerei, Affäre, Plan (z. B. „Verbündet: wollen Til beim nächsten Mal gemeinsam überraschen." oder „Haben nach dem Feuer zusammen die Nacht verbracht - Mara tut so, als wäre nichts."). Dazu "art", wenn eine davon passt: ${REL_KINDS.join(', ')}.
 Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a": "Name", "b": "Name", "art": "...", "text": "..."}]}`;
+  // 4.95: Das Ausgehen-Lassen hing (Entwurfsmodell darf sonst bis zu 5 Minuten brauchen, ohne Meldung). Jetzt höchstens 40 s,
+  // danach ein zweiter Versuch mit dem schnellen Modell - und alles steht im Protokoll.
+  logEvent('msg', { role: 'system', text: `🔥 Feuer ausgehen lassen: ${cf.lines.length} Zeilen, die Figuren merken sich den Abend …` });
+  const t0 = Date.now();
+  const ask = (opts, ms) => Promise.race([
+    callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.4, taskBudget('draft', 900), opts).then(x => parseJsonLoose(x)),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('keine Antwort nach ' + Math.round(ms / 1000) + ' s')), ms))]);
   let j = null;
-  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.4, taskBudget('draft', 900), { task: 'draft' })); } catch (e) { quietErr(e); }
+  try { j = await ask({ task: 'draft' }, 40000); } catch (e) { logEvent('msg', { role: 'system', text: '🔥 Merken: erster Versuch ohne Ergebnis (' + e.message + ') - versuche es mit dem schnellen Modell' }); }
+  if (!j || !j.memories) {
+    const fast = (typeof taskModelName === 'function' && taskModelName('motion')) || '';
+    els.cfStatus.textContent = 'Das Feuer glimmt aus - noch ein Versuch …';
+    try { j = await ask(Object.assign({ task: 'draft' }, fast ? { model: fast } : {}), 30000); } catch (e) { logEvent('msg', { role: 'system', text: '🔥 Merken: auch der zweite Versuch ging nicht (' + e.message + ')' }); quietErr(e); }
+  }
   const date = new Date().toLocaleDateString('de-DE');
   const summary = [];
   if (j && j.memories) Object.entries(j.memories).forEach(([name, list]) => {
@@ -2888,6 +2900,7 @@ Antworte NUR als JSON: {"memories": {"Name": ["...", "..."]}, "relations": [{"a"
     safeSet('companion_relations', JSON.stringify(R));
   }
   try { const L = JSON.parse(localStorage.getItem('companion_fireLog') || '[]'); L.push({ t: Date.now(), cast: cf.cast.map(c => c.name), topic: cf.topic, n: cf.lines.length, rels: cfRelNew, summary: summary.map(x => x.replace(/<[^>]+>/g, '')) }); safeSet('companion_fireLog', JSON.stringify(L.slice(-30))); } catch (e) { quietErr(e); }
+  logEvent('msg', { role: 'system', text: `🔥 Feuer ist aus (${Math.round((Date.now() - t0) / 100) / 10} s): ${summary.length ? summary.map(x => x.replace(/<[^>]+>/g, '')).join(' | ') : 'nichts gemerkt'}${cfRelNew.length ? ' · Beziehungen: ' + cfRelNew.join(' | ') : ''}` });
   els.cfStatus.textContent = 'Das Feuer ist aus.';
   els.cfSummary.innerHTML = summary.length ? summary.map(x => `<div style="margin:6px 0;">${x}</div>`).join('') : '<p class="hint">Diesmal ist nichts Besonderes hängen geblieben.</p>';
   restoreCampfireCast();

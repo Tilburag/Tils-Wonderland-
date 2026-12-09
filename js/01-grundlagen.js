@@ -1555,8 +1555,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.94';
+const APP_VERSION = '4.95';
 const CHANGELOG = [
+  { v: '4.95', date: '2026-12-09', items: [
+    '⚡ Schnellerer Start: Die App startet sofort aus dem Speicher und fragt erst danach bei GitHub, ob es Neues gibt (vorher wartete jeder der 20 Programmteile - etwa 5 s). Gibt es eine neue Version, lädt sie auf der Startseite einmal kurz neu.',
+    '🧯 Die Meldung „Seite nicht vollständig geladen“ kommt erst nach 12 s statt 6 s - sie erschien bei langsamem Netz, obwohl alles in Ordnung war.',
+    '🔥 Lagerfeuer „Feuer ausgehen lassen & merken“: wartet höchstens 40 s, dann ein zweiter Versuch mit dem schnellen Modell (vorher bis zu 5 Minuten ohne Meldung). Alles steht jetzt im Protokoll.',
+  ] },
   { v: '4.94', date: '2026-12-09', items: [
     '📤 Berichte für Claude und „Protokoll als Datei“ sind jetzt vollständig - vorher fehlte bei längeren Abenden der Anfang (gekürzt fürs Einfügen in den Chat).',
     '👋 Wer vorher im Gespräch war und nicht mehr in der Besetzung ist, redet nicht mehr mit - am 9.12. schrieb das Modell 7× Zeilen für Nova, die dann verworfen wurden (kostete Zeit).',
