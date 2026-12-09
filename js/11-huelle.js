@@ -1177,6 +1177,32 @@ function markAdvancedSettings() {
   });
 }
 try { markAdvancedSettings(); } catch (e) { quietErr(e); }
+// 4.97: Oben in den Einstellungen: Stimmmodell v4 / v4 Turbo umschalten und direkt vergleichen
+{
+  const row = document.createElement('div'); row.id = 'voiceModelQuick';
+  row.style.cssText = 'display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 12px;';
+  row.innerHTML = `<span style="font-size:14px;">🎙 Stimme:</span><div class="set-view" style="flex:1; margin:0;"><button type="button" data-m="v4">v4</button><button type="button" data-m="v4turbo">v4 Turbo</button></div><button type="button" class="btn-secondary" id="voiceModelCompare" style="width:auto; padding:8px 12px;">▶ Vergleich</button>`;
+  const head = document.getElementById('settingsView'); head.parentNode.insertBefore(row, head.nextSibling);
+  const paint = () => row.querySelectorAll('button[data-m]').forEach(b => b.classList.toggle('on', elevenModelChoice() === b.dataset.m));
+  row.querySelectorAll('button[data-m]').forEach(b => b.onclick = () => {
+    safeSet('companion_elevenModel', b.dataset.m); try { els.elevenModel.value = b.dataset.m; if (els.elevenModel.onchange) els.elevenModel.onchange(); } catch (e) { quietErr(e); }
+    paint(); showToast(b.dataset.m === 'v4' ? 'Stimme: v4 (beste Qualität, 1 Credit je Zeichen)' : 'Stimme: v4 Turbo (schneller, 0,5 Credits je Zeichen)');
+    logEvent('msg', { role: 'system', text: 'Stimmmodell umgeschaltet: ' + (b.dataset.m === 'v4' ? 'v4' : 'v4 Turbo') });
+  });
+  document.getElementById('voiceModelCompare').onclick = async (ev) => {
+    const btn = ev.currentTarget; if (btn.disabled) return;
+    const pool = [...characters.filter(c => !c.isUser && !c.isNarrator), ...figureArchive.map(f => latestVersion(f)).filter(Boolean)];
+    const fig = pool.find(c => c && c.elevenVoice);
+    if (!fig) { showToast('Keine Figur mit ElevenLabs-Stimme gefunden', true); return; }
+    const name = String(fig.name || '').split(' ')[0];
+    btn.disabled = true;
+    try {
+      btn.textContent = '▶ v4 …'; await previewVoice(fig.elevenVoice, `[leise] Hey… ich bin ${name}. Hör genau hin: Das ist v4 - ganz nah an deinem Ohr.`, 'eleven_v4');
+      btn.textContent = '▶ Turbo …'; await previewVoice(fig.elevenVoice, `[leise] Hey… ich bin ${name}. Hör genau hin: Das ist v4 Turbo - ganz nah an deinem Ohr.`, 'eleven_v4_turbo');
+    } finally { btn.disabled = false; btn.textContent = '▶ Vergleich'; }
+  };
+  paint();
+}
 document.getElementById('settingsView').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; safeSet('companion_settingsView', b.dataset.v); renderSettingsView(); };
 function renderSettingsView() {
   const menu = document.getElementById('settingsMenu'), back = document.getElementById('settingsBack');

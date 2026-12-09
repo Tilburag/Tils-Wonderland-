@@ -1844,7 +1844,8 @@ function elevenModelChain(emotional) {
   const base = emotional ? 'eleven_v3' : 'eleven_multilingual_v2';
   switch (elevenModelChoice()) {
     // 3.92: Figuren mit „spricht emotional" bekommen das volle v4 (ausdrucksstärker, mehrere Gefühls-Tags nacheinander)
-    case 'v4turbo': return emotional ? [ELEVEN_V4, ELEVEN_V4T, ELEVEN_CONV, base] : [ELEVEN_V4T, ELEVEN_CONV, base];
+    // 4.97: v4 Turbo heißt jetzt wirklich Turbo für alle (vorher bekamen emotionale Figuren trotzdem v4 - der Vergleich war so nicht hörbar)
+    case 'v4turbo': return [ELEVEN_V4T, ELEVEN_CONV, base];
     case 'v4': return [ELEVEN_V4, ELEVEN_CONV, base];
     case 'convAll': return [ELEVEN_CONV, base];
     case 'convEmotional': return emotional ? [ELEVEN_CONV, base] : [base];
@@ -2625,7 +2626,7 @@ async function previewVoiceEmotional(voiceId) {
   return previewVoice(voiceId, sample);
 }
 
-async function previewVoice(voiceId, customText) {
+async function previewVoice(voiceId, customText, modelOverride) {   // 4.97: modelOverride für den Vergleich v4 / v4 Turbo
   const key = apiKeyFor('companion_elevenKey');
   if (!key) { addMsg('system', 'Bitte zuerst einen ElevenLabs-Schlüssel eintragen.'); return; }
   if (!voiceId) { addMsg('system', 'Für diese Figur ist noch keine ElevenLabs-Stimme gewählt.'); return; }
@@ -2633,7 +2634,7 @@ async function previewVoice(voiceId, customText) {
   if (previewAudio) { try { previewAudio.pause(); } catch (e) { quietErr(e); } previewAudio = null; }
 
   const emotional = true; // a preview is there to show the range
-  const modelId = 'eleven_v3';
+  const modelId = modelOverride || 'eleven_v3';
   const sample = customText
     || 'Hallo. So klinge ich, wenn ich ruhig spreche - und so, wenn es etwas lebhafter wird.';
 
@@ -2660,10 +2661,9 @@ async function previewVoice(voiceId, customText) {
     const url = URL.createObjectURL(await res.blob());
     const audio = new Audio(url);
     previewAudio = audio;
-    audio.onended = () => URL.revokeObjectURL(url);
-    audio.play();
+    await new Promise(res => { audio.onended = () => { URL.revokeObjectURL(url); res(); }; audio.onerror = res; audio.play().catch(res); });
   } catch (err) {
-    addMsg('system', 'Probe fehlgeschlagen: ' + err.message);
+    addMsg('system', 'Probe fehlgeschlagen: ' + err.message); showToast('Hörprobe fehlgeschlagen: ' + err.message, true);
   }
 }
 
