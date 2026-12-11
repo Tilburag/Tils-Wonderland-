@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '4.99';
+const APP_VERSION = '5.00';
 const CHANGELOG = [
+  { v: '5.00', date: '2026-12-11', items: [
+    '📺 FapTap-Brücke: In Intiface bei „Add New Websocket Device“ einfach Protocol Type „tcode-v03“ und Device Address „notizen-ssr1“ eintragen - die App meldet sich jetzt mit Name und Adresse gleich an (vorher „-1“ angehängt, das passte nicht zum Formular).',
+  ] },
   { v: '4.99', date: '2026-12-09', items: [
     '🗣 Figuren reden natürlicher: Sagst du „Nennt mich nicht …“ (oder „keine Kosenamen“), merkt sich die App das dauerhaft für alle Figuren und nimmt den Namen auch aus ihrem Gedächtnis heraus - vorher kam „Surfbube“ beim nächsten Mal wieder.',
     '🗣 Strengere Sprachregel: richtige Artikel, keine Fantasiewörter, keine Wörter aus den Anweisungen („explizit“, „Marker“), dieselbe Erinnerung und derselbe Spruch nicht jedes Mal.',

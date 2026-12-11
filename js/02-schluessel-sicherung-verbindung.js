@@ -1827,7 +1827,7 @@ function ftbConnect() {
   try { ws = new WebSocket(ftbUrl()); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
-    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName() + '-1', version: 0 })); } catch (e) { quietErr(e); }
+    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName(), version: 0 }));   // 5.00: Name und Adresse gleich - Intiface fragt im Formular nur „Device Address“ } catch (e) { quietErr(e); }
     ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
     logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
   };
@@ -2071,7 +2071,7 @@ function openFapTapBridge() {
       <div style="font-size:14px; line-height:1.55;"><b>Einmal einrichten:</b><br>
         1. <b>Intiface Central</b> aus dem Play Store installieren und öffnen.<br>
         2. Dort unter <b>Settings</b> den <b>Device Websocket Server</b> einschalten (Port 54817).<br>
-        3. Unter <b>Devices</b> → Websocket-Geräte ein Gerät hinzufügen: Protokoll <b>TCode v0.3</b>, Name <b class="ftb-name"></b>.<br>
+        3. Unter <b>Devices</b> → „Add New Websocket Device“: Protocol Type <b>tcode-v03</b>, Device Address <b class="ftb-name"></b> (ohne Zusatz).<br>
         4. In Intiface oben <b>Start Server</b> drücken.<br>
         <b>Jedes Mal:</b> Gerät 1 hier verbinden → oben „Brücke an" → FapTap öffnen → dort oben rechts <b>Intiface</b> verbinden → Video starten. Diese App dabei offen lassen.<br>
         <b>Pulsgurt:</b> vorher im Menü unter Pulsgurt verbinden - dann zählt ein deutlicher Pulsanstieg automatisch mit.</div>
