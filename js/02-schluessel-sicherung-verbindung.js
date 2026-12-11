@@ -1827,7 +1827,7 @@ function ftbConnect() {
   try { ws = new WebSocket(ftbUrl()); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
-    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName(), version: 0 }));   // 5.00: Name und Adresse gleich - Intiface fragt im Formular nur „Device Address“ } catch (e) { quietErr(e); }
+    try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName(), version: 0 })); /* 5.00: Name und Adresse gleich - Intiface fragt im Formular nur nach der „Device Address“ */ } catch (e) { quietErr(e); }
     ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
     logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
   };
