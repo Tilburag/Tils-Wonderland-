@@ -612,16 +612,6 @@ setTimeout(() => { try { if (!navigator.webdriver && localStorage.getItem('compa
 // öffnet ohne Adressleiste.
 let installPrompt = null;
 try { if (window.isSecureContext && location.protocol !== 'file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => logEvent('msg', { role: 'system', text: 'App-Installation: Service Worker nicht geladen (' + e.message + ') - liegt sw.js neben index.html?' })); } catch (e) { quietErr(e); }
-// 4.95: Der Service Worker meldet eine neue Version (die App startete aus dem Speicher). Auf der Startseite gleich neu laden,
-// mitten in einer Sitzung erst beim nächsten Öffnen.
-try {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => {
-    if (!ev.data || ev.data.type !== 'notizen-updated') return;
-    const busy = (typeof inSession === 'function' && inSession()) || (typeof callActive !== 'undefined' && callActive);
-    if (!busy && !sessionStorage.getItem('notizen-swReloaded')) { sessionStorage.setItem('notizen-swReloaded', '1'); showToast('🆕 Neue Version - die App lädt kurz neu'); setTimeout(() => location.reload(), 1200); }
-    else logEvent('msg', { role: 'system', text: '🆕 Neue App-Version geladen - gilt ab dem nächsten Öffnen' });
-  });
-} catch (e) { quietErr(e); }
 const installItem = document.createElement('button');
 installItem.className = 'drawer-item'; installItem.id = 'navInstall'; installItem.style.display = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'none' : '';
 installItem.innerHTML = '<span class="glyph">📲</span><span>Als App installieren<span class="sub">Eigenes Symbol, öffnet ohne Browser</span></span>';

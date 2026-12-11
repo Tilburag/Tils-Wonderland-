@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.00';
+const APP_VERSION = '5.01';
 const CHANGELOG = [
+  { v: '5.01', date: '2026-12-11', items: [
+    '🔐 Kein doppeltes Laden mehr: Der Schnellstart aus 4.95 lud bei einer neuen Version ein zweites Mal - dann wollte die PIN zweimal eingegeben werden. Die App lädt jetzt wieder alles direkt frisch, das dauert beim Öffnen etwas länger, passiert aber nur einmal.',
+  ] },
   { v: '5.00', date: '2026-12-11', items: [
     '📺 FapTap-Brücke: In Intiface bei „Add New Websocket Device“ einfach Protocol Type „tcode-v03“ und Device Address „notizen-ssr1“ eintragen - die App meldet sich jetzt mit Name und Adresse gleich an (vorher „-1“ angehängt, das passte nicht zum Formular).',
   ] },
