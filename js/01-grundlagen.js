@@ -1557,8 +1557,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.07';
+const APP_VERSION = '5.08';
 const CHANGELOG = [
+  { v: '5.08', date: '2026-12-12', items: [
+    '🎲 Neues Bewegungsmuster „unberechenbar": Tiefe, Tempo und Pausen wechseln ständig - mal ein Zucken oben, ein tiefer Zug, kurz Stillstand, ein Zittern, dann wieder schnell. Jedes Mal neu ausgewürfelt. Die Figuren nehmen es, wenn du „unberechenbar", „chaotisch" oder „überrasch mich" sagst (im Test vom 12.12. sprach Luna davon, das Gerät lief aber gleichmäßig).',
+  ] },
   { v: '5.07', date: '2026-12-12', items: [
     '🎯 Abgleich messen: Unter Gerät 1 → „Zeitlicher Abgleich" gibt es den Knopf „Abgleich messen". Du hörst drei Klicks im Kopfhörer, das Gerät ruckt bei jedem - schieb den Regler, bis beides genau zusammenfällt, und übernimm den Wert. Die Bewegungen der Figuren laufen dann um genau so viel versetzt.',
     '⚡ Endet dein Satz klar (Punkt, Fragezeichen), geht die Antwort jetzt praktisch sofort los. Sprichst du doch weiter, wird nichts verworfen - dein Nachsatz kommt direkt danach dran. Kostet kein zusätzliches Guthaben.',

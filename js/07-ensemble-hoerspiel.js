@@ -40,6 +40,7 @@ const PATTERN_INFO = {
   hochfahren: 'einmal langsam beschleunigend ganz nach oben, dann oben weiter',
   zitterhub: 'Hub über die ganze Länge, dabei zittert es die ganze Zeit (wie Zunge und Hand zugleich)',
   wellenhub: 'ÜBERNATÜRLICH: weicher langer Hub, auf dem kleine schnelle Wellen mitrollen - jedes Mal an einer anderen Stelle',
+  unberechenbar: 'ÜBERNATÜRLICH: völlig unvorhersehbar - Tiefe, Tempo und Pausen wechseln ständig: mal ein Zucken oben, ein tiefer harter Zug, kurz Stillstand, ein Zittern, dann wieder schnell. Nimm das, wenn Til „unberechenbar", „chaotisch" oder „überrasch mich" will',
   huebchen: 'ÜBERNATÜRLICH: langer Hub, mitten auf dem Weg kleine Gegenhübe - wie mehrere Bewegungen in einer',
   wellen_hoch: 'ÜBERNATÜRLICH: nur auf dem Weg nach oben rollen kleine Wellen mit, runter glatt',
   wellen_runter: 'ÜBERNATÜRLICH: nur auf dem Weg nach unten rollen kleine Wellen mit, hoch glatt',
@@ -123,6 +124,21 @@ function expandPattern(name, tempo) {
     tauchen: () => [move(30, 1600), hold(1800), osc(30, 260, pick(30, 45, 65), 'sine', 4000), move(950, pick(3500, 2500, 1800), true), hold(900), move(30, 1600), hold(1500), osc(30, 260, pick(30, 45, 65))],
     verweigern: () => [osc(150, 900, pick(60, 90, 120), 'accel', 2500), osc(300, 950, pick(110, 150, 190), 'smooth', 3000), move(500, 400), hold(pick(4500, 3500, 2500)), osc(500, 950, pick(10, 14, 20))],
     schaukeln: () => [osc(400, 600, pick(36, 55, 85), 'sine')],
+    // 5.08: Unberechenbar - jedes Mal neu ausgewürfelt (im Test sprach die Figur von Zucken und harten Zügen, das Gerät lief aber gleichmäßig)
+    unberechenbar: () => {
+      const r = (a, b) => Math.round(a + Math.random() * (b - a)), steps = [];
+      const sp = pick(1.4, 1, 0.65);   // langsam = längere Fahrten
+      for (let k = 0; k < 16; k++) {
+        const x = Math.random();
+        if (x < 0.45) steps.push(move(r(30, 970), r(140 * sp, 900 * sp), Math.random() < 0.4 ? 'sine' : false));
+        else if (x < 0.6) steps.push(hold(r(250, 1100)));
+        else if (x < 0.75) { const lo = r(30, 700); steps.push(osc(lo, Math.min(970, lo + r(120, 300)), r(90, 200), 'pulse', r(900, 1800))); }
+        else if (x < 0.85) { const lo = Math.random() < 0.5 ? r(30, 120) : r(820, 900); steps.push(osc(lo, lo + 70, r(120, 220), 'tremor', r(700, 1400))); }   // Zittern als Akzent
+        else steps.push(osc(r(30, 300), r(700, 970), r(30, 90) / sp, 'smooth', r(1200, 2600)));
+      }
+      steps.push(osc(r(80, 300), r(700, 940), pick(22, 34, 50), 'sine'));
+      return steps;
+    },
     wirbel: () => { const r = []; for (let k = 0; k < 4; k++) r.push(osc(150, 900, pick(90, 120, 160), 'pulse', 1500), osc(860, 960, pick(160, 200, 240), 'tremor', 1200)); r.push(osc(150, 900, pick(90, 120, 160), 'pulse')); return r; },
     treppe: () => [osc(650, 950, b, 'smooth', 2500), hold(500), osc(450, 950, b, 'smooth', 2500), hold(500), osc(250, 950, b, 'smooth', 2500), hold(500), osc(50, 950, b)],
     locken: () => [osc(820, 960, pick(70, 110, 150), 'smooth', 3000), osc(60, 960, pick(30, 45, 70), 'smooth', 1500), osc(820, 960, pick(70, 110, 150), 'smooth', 3000), osc(60, 960, pick(30, 45, 70))],
