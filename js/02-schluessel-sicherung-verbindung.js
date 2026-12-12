@@ -1816,7 +1816,8 @@ function tempoFloorActive() { return tempoFloor.until > Date.now() && tempoFloor
 const ftb = { ws: null, on: false, status: 'aus', lastAt: 0, n: 0, timer: null, shownAt: 0, warnAt: 0, rec: [] };
 // 4.45: Intiface darf auch auf einem anderen Gerät laufen (z. B. FapTap + Intiface auf dem Tablet, diese App auf dem Handy)
 function ftbHost() { const h = (localStorage.getItem('companion_ftbHost') || '').trim().replace(/^wss?:\/\//, '').replace(/\/.*$/, ''); return h || '127.0.0.1'; }
-function ftbUrl() { const h = ftbHost(); return 'ws://' + (/:\d+$/.test(h) ? h : h + ':54817'); }
+// 5.02: Läuft Intiface auf demselben Gerät, abwechselnd 127.0.0.1 und localhost probieren (Chrome behandelt beide manchmal verschieden)
+function ftbUrl() { let h = ftbHost(); if (h === '127.0.0.1' && (ftb.tries || 0) % 2 === 1) h = 'localhost'; return 'ws://' + (/:\d+$/.test(h) ? h : h + ':54817'); }
 function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
 function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
 function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
@@ -1824,18 +1825,22 @@ function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeo
 function ftbConnect() {
   if (!ftb.on) return; clearTimeout(ftb.timer);
   let ws;
-  try { ws = new WebSocket(ftbUrl()); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
+  ftb.tries = (ftb.tries || 0) + 1; const url = ftbUrl(), t0 = Date.now(); let opened = false;
+  try { ws = new WebSocket(url); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
+    opened = true;
     try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName(), version: 0 })); /* 5.00: Name und Adresse gleich - Intiface fragt im Formular nur nach der „Device Address“ */ } catch (e) { quietErr(e); }
     ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
     logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
   };
   ws.onmessage = (ev) => { try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) { quietErr(e); } };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
     if (ftb.ws === ws) ftb.ws = null;
     if (!ftb.on) return;
-    ftbSetStatus(`Intiface nicht erreichbar (${ftbUrl().slice(5)}) - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver${ftbHost() !== '127.0.0.1' ? ' und „auf allen Netzwerk-Schnittstellen lauschen"' : ''}? Neuer Versuch …`);
+    const why = opened ? `Verbindung stand, dann von Intiface getrennt (Code ${ev.code}${ev.reason ? ', ' + ev.reason : ''})` : `keine Verbindung nach ${Math.round((Date.now() - t0) / 100) / 10} s (Code ${ev.code})`;
+    if (ftb.tries % 5 === 1) logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: ${url} - ${why}` });
+    ftbSetStatus(`Intiface nicht erreichbar (${url.slice(5)}, ${why}) - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver${ftbHost() !== '127.0.0.1' ? ' und „auf allen Netzwerk-Schnittstellen lauschen"' : ''}? Neuer Versuch …`);
     ftb.timer = setTimeout(ftbConnect, 4000);
   };
   ws.onerror = () => {};

@@ -1555,8 +1555,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.01';
+const APP_VERSION = '5.02';
 const CHANGELOG = [
+  { v: '5.02', date: '2026-12-12', items: [
+    '📺 FapTap-Brücke: Läuft Intiface auf demselben Gerät, probiert die App abwechselnd 127.0.0.1 und localhost. Die Meldung zeigt jetzt genauer, was passiert (keine Verbindung / von Intiface getrennt, mit Code) - das steht auch im Protokoll.',
+  ] },
   { v: '5.01', date: '2026-12-11', items: [
     '🔐 Kein doppeltes Laden mehr: Der Schnellstart aus 4.95 lud bei einer neuen Version ein zweites Mal - dann wollte die PIN zweimal eingegeben werden. Die App lädt jetzt wieder alles direkt frisch, das dauert beim Öffnen etwas länger, passiert aber nur einmal.',
   ] },
