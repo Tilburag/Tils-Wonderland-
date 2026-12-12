@@ -1557,8 +1557,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.08';
+const APP_VERSION = '5.09';
 const CHANGELOG = [
+  { v: '5.09', date: '2026-12-12', items: [
+    '❤️ FapTap-Mitschnitt mit Puls: Ist der Pulsgurt verbunden, steht zu jedem Befehl dein Puls mit in der Datei - so sieht Claude, wo es dich wirklich gepackt hat.',
+    '💬 Kommentar zum Video: Nach „⭐ Ganzes Video gut" öffnet sich eine Kommentarzeile mit 🎤 Diktieren - was war gut, was nicht. Der Mitschnitt wartet mit dem Hochladen, bis du gespeichert hast (höchstens 15 min), und der Kommentar geht mit an Claude.',
+  ] },
   { v: '5.08', date: '2026-12-12', items: [
     '🎲 Neues Bewegungsmuster „unberechenbar": Tiefe, Tempo und Pausen wechseln ständig - mal ein Zucken oben, ein tiefer Zug, kurz Stillstand, ein Zittern, dann wieder schnell. Jedes Mal neu ausgewürfelt. Die Figuren nehmen es, wenn du „unberechenbar", „chaotisch" oder „überrasch mich" sagst (im Test vom 12.12. sprach Luna davon, das Gerät lief aber gleichmäßig).',
   ] },

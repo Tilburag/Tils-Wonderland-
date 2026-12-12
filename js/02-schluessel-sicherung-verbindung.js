@@ -1882,7 +1882,10 @@ function ftbFullAdd(p, ms) {
   if (ftbFull.cur && now - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s');
   if (!ftbFull.cur) ftbFull.cur = { start: now, lastAt: now, rows: [], marks: [], good: false, dev: !!(typeof device1 !== 'undefined' && device1.isConnected()) };
   const c = ftbFull.cur; c.lastAt = now;
-  if (c.rows.length < 200000) c.rows.push([now - c.start, p, ms]);
+  // 5.09: mit Puls, wenn der Gurt verbunden ist (leer sonst)
+  const bpm = (typeof hr !== 'undefined' && hr.connected && hr.bpm) ? hr.bpm : '';
+  if (bpm) c.hr = true;
+  if (c.rows.length < 200000) c.rows.push([now - c.start, p, ms, bpm]);
 }
 function ftbFullMark(kind) { const c = ftbFull.cur || ftbFull.last; if (c) c.marks.push([Date.now() - c.start, kind]); }
 function ftbFullCsv(c) {
@@ -1892,7 +1895,9 @@ function ftbFullCsv(c) {
     `# Dauer ${Math.round(dur / 1000)} s · ${c.rows.length} Befehle · Gerät 1 ${c.dev ? 'verbunden' : 'nicht verbunden (nur Anzeige)'} · ganzes Video gut: ${c.good ? 'ja' : 'nein'}`,
     `# Markierungen (ms ab Start): ${c.marks.length ? c.marks.map(m => m[0] + ' ' + m[1]).join(' | ') : 'keine'}`,
     '# Spalten: t_ms = Zeit ab Start, pos = Ziel 0 (ganz unten) bis 999 (ganz oben), dauer_ms = so lange soll die Fahrt dauern',
-    't_ms,pos,dauer_ms', ...c.rows.map(r => r.join(','))].join('\n') + '\n';
+    `# Puls: ${c.hr ? 'ja (Spalte puls, Schläge pro Minute)' : 'kein Pulsgurt verbunden'}`,
+    `# Kommentar von Til: ${c.comment ? c.comment.replace(/\s+/g, ' ') : '-'}`,
+    't_ms,pos,dauer_ms,puls', ...c.rows.map(r => r.join(','))].join('\n') + '\n';
 }
 function ftbFullName(c) { const d = new Date(c.start), p = n => String(n).padStart(2, '0'); return `faptap/${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${c.good ? '_gut' : ''}.csv`; }
 function ftbFullFinish(why) {
@@ -1902,7 +1907,8 @@ function ftbFullFinish(why) {
   const dur = Math.round(c.rows[c.rows.length - 1][0] / 1000);
   logEvent('msg', { role: 'system', text: `📺 Mitschnitt fertig (${why}): ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')} min, ${c.rows.length} Befehle${c.marks.length ? ', ' + c.marks.length + ' Markierung(en)' : ''}${c.good ? ', ganzes Video gut' : ''}.` });
   // kurz warten, damit „⭐ Ganzes Video gut“ nach dem Ende noch mit hinein kann
-  setTimeout(() => { if (!ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } }, 60000);
+  const go = () => { if (c.commentOpen && Date.now() - Math.max(c.commentOpen, c.done || 0) < 15 * 60000) { setTimeout(go, 5000); return; } if (!ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } };
+  setTimeout(go, 60000);
 }
 async function ftbFullUpload() {
   if (!ftbFull.queue.length || ftbFull.busy) return;
@@ -1916,6 +1922,19 @@ async function ftbFullUpload() {
 }
 setInterval(() => { try { if (ftbFull.cur && Date.now() - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s'); } catch (e) { quietErr(e); } }, 5000);
 window.addEventListener('pagehide', () => { try { const c = ftbFull.cur; if (c) { ftbFullFinish('App geschlossen'); if (ftbFull.last === c && !ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } } } catch (e) { quietErr(e); } });
+
+// 5.09: Diktieren für den Video-Kommentar (Android/Chrome-Spracherkennung, hängt an das Feld an)
+const ftbDict = { rec: null };
+function ftbDictStart(m) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, st = m.querySelector('.ftb-cstat'), ta = m.querySelector('.ftb-comment'), btn = m.querySelector('.ftb-dict');
+  if (!SR) { st.textContent = 'Dieser Browser kann nicht diktieren - nimm das Mikrofon der Tastatur.'; return; }
+  const rec = new SR(); rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { const t = e.results[i][0].transcript.trim(); if (t) ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + t.charAt(0).toUpperCase() + t.slice(1) + '.'; } };
+  rec.onend = () => { if (ftbDict.rec === rec) { ftbDict.rec = null; btn.textContent = '🎤 Diktieren'; st.textContent = 'Diktat beendet.'; } };
+  rec.onerror = (e) => { st.textContent = 'Diktieren ging nicht: ' + (e.error || 'Fehler'); };
+  try { rec.start(); ftbDict.rec = rec; btn.textContent = '⏹ Diktat stoppen'; st.textContent = '🎤 Ich höre zu - sprich einfach.'; } catch (e) { st.textContent = 'Diktieren ging nicht: ' + e.message; }
+}
+function ftbDictStop() { const r = ftbDict.rec; ftbDict.rec = null; if (r) { try { r.stop(); } catch (e) { quietErr(e); } } }
 
 // ---------- 4.46: Bewegungsgefühl aus FapTap ----------
 // Aus den letzten Sekunden werden die Wendepunkte gezogen: wohin jeder Zug geht und wie lange er dauert. Abgespielt
@@ -2124,6 +2143,12 @@ function openFapTapBridge() {
       <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen oder einfach sagen - die App merkt sich die letzten Sekunden, und die Figuren setzen es später selbst ein.</div>
       <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:64px; font-size:22px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:64px; font-size:22px;">👍 Gut</button></div>
       <button type="button" class="btn-secondary ftb-good" style="width:100%; margin-top:8px;">⭐ Ganzes Video gut - vollständig für Claude</button>
+      <div class="ftb-cbox" style="display:none; margin-top:8px;">
+        <label style="margin:0 0 4px;">Dein Kommentar zum Video (was war gut, was nicht?) - geht mit dem Mitschnitt an Claude</label>
+        <textarea class="ftb-comment" rows="3" style="width:100%;" placeholder="z. B. Anfang zu schnell, ab der Mitte perfekt, die Pausen oben fand ich stark …"></textarea>
+        <div style="display:flex; gap:8px; margin-top:6px;"><button type="button" class="btn-secondary ftb-dict" style="flex:1;">🎤 Diktieren</button><button type="button" class="btn-primary ftb-csave" style="flex:1;">Speichern</button></div>
+        <p class="hint ftb-cstat" style="margin:4px 0 0;"></p>
+      </div>
       <button type="button" class="btn-secondary ftb-mic" style="width:100%; margin-top:8px; height:48px;"></button>
       <div class="hint ftb-heard" style="margin-top:4px; min-height:1em;"></div>
       <div class="hint" style="margin-top:6px;">Gesammelt: <span class="ftb-lmCount">0</span> · <a href="#" class="ftb-lmClear" style="color:inherit;">alle löschen</a></div>
@@ -2151,7 +2176,11 @@ function openFapTapBridge() {
     m.querySelector('.ftb-demo').onclick = () => ftbVizDemo();
     m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
     m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
-    m.querySelector('.ftb-good').onclick = () => { const c = ftbFull.cur || (ftbFull.last && Date.now() - ftbFull.last.done < 60000 ? ftbFull.last : null); if (!c) { showToast('Gerade läuft kein Mitschnitt - erst ein Video in FapTap starten', true); return; } c.good = true; showToast('⭐ Gemerkt: Dieses Video wird vollständig als „gut“ an Claude geschickt'); logEvent('msg', { role: 'system', text: '📺 ⭐ Ganzes Video als gut markiert.' }); };
+    m.querySelector('.ftb-good').onclick = () => { const c = ftbFull.cur || (ftbFull.last && Date.now() - ftbFull.last.done < 60000 ? ftbFull.last : null); if (!c) { showToast('Gerade läuft kein Mitschnitt - erst ein Video in FapTap starten', true); return; } c.good = true; c.commentOpen = Date.now(); ftbFull.commentFor = c; showToast('⭐ Gemerkt: Dieses Video wird vollständig als „gut“ an Claude geschickt'); logEvent('msg', { role: 'system', text: '📺 ⭐ Ganzes Video als gut markiert.' });
+      // 5.09: gleich die Kommentarzeile öffnen
+      const box = m.querySelector('.ftb-cbox'); box.style.display = ''; m.querySelector('.ftb-comment').value = c.comment || ''; m.querySelector('.ftb-cstat').textContent = 'Schreib oder diktier ein paar Sätze - der Mitschnitt wartet, bis du gespeichert hast (höchstens 15 min).'; };
+    m.querySelector('.ftb-csave').onclick = () => { const c = ftbFull.commentFor; const v = m.querySelector('.ftb-comment').value.trim(); if (c) { c.comment = v; c.commentOpen = 0; } try { ftbDictStop(); } catch (e) { quietErr(e); } m.querySelector('.ftb-cbox').style.display = 'none'; showToast(v ? 'Kommentar gespeichert - geht mit dem Mitschnitt an Claude' : 'Ohne Kommentar gespeichert'); if (v) logEvent('msg', { role: 'system', text: '📺 Kommentar zum Video: ' + v.slice(0, 300) }); };
+    m.querySelector('.ftb-dict').onclick = () => { if (ftbDict.rec) ftbDictStop(); else ftbDictStart(m); };
     m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
     m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
     m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) { quietErr(er); } } };
