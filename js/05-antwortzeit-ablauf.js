@@ -953,7 +953,10 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     const thinks = taskThinks((opts && opts.task) || 'chat');
     const veniceParams = { disable_thinking: !thinks, strip_thinking_response: true };
     if (els.veniceOwnPromptOnly.checked) veniceParams.include_venice_system_prompt = false;
-    const veniceExtra = { venice_parameters: veniceParams, __spend: (opts && opts.spend) || '' };
+    // 5.04: min_p schneidet sehr unwahrscheinliche Wörter ab (Forschungsbericht: Ursache für Fantasiewörter und
+    // englische Einsprengsel bei Temperatur 0,8 ohne Abschneiden). Wiederholungsstrafen bleiben aus - sie verstümmeln Wortteile.
+    const mp = parseFloat(localStorage.getItem('companion_minP') || '0.05');
+    const veniceExtra = { venice_parameters: veniceParams, __spend: (opts && opts.spend) || '', ...(mp > 0 ? { min_p: Math.min(0.3, mp) } : {}) };
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
       'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat', (opts && opts.onDelta) || null);
   }

@@ -211,7 +211,7 @@ async function scribeStart() {
     if (scribe.ctx.state === 'suspended') { try { await scribe.ctx.resume(); } catch (e) { quietErr(e); } }
     const token = await scribeToken();
     if (!scribeWanted()) { scribe.connecting = false; return; }
-    const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.6, Math.min(2, speechGapMs() / 1000 * 0.8))) });
+    const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.5, Math.min(1.2, speechGapMs() / 1000 * 0.55))) });
     if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
     // 3.94: Namen der Figuren und meiner als Stichwörter - Scribe hörte „Hoi"/„Nein" statt „Hi Katja"
     if (!scribe.extrasOff) {
@@ -1279,7 +1279,12 @@ function collectSpoken(text, conf) {
   const done = /[.!?]["“”»«)]*\s*$/.test(text) && !/(\.\.\.|…)\s*$/.test(text);
   // 4.60: Sprichst du, während sie redet, wartet die App kürzer auf dein Satzende - die Antwort kommt schneller
   const busyCut = callVoiceBusy() && bargeAllowed() ? 500 : 0;   // 4.90: 500 statt 300 ms
-  speechTimer = setTimeout(flushSpoken, Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut));
+  // 5.04: Mit Scribe ist schon Stille gewesen, wenn ein fertiges Stück kommt (Scribe schickt es erst nach der Pause).
+  // Vorher wartete die App danach noch einmal die volle Sprechpause - zusammen rund 2 s. Jetzt nur noch kurz:
+  // fertiger Satz 300 ms, sonst die Hälfte der Sprechpause (falls du gleich weitersprichst).
+  const sc = speechMicMode() === 'scribe';
+  const wait = sc ? (done ? 300 : Math.max(500, Math.round(speechGapMs() / 2))) : Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut);
+  speechTimer = setTimeout(flushSpoken, wait);
 }
 function flushSpoken() {
   speechTimer = null;

@@ -259,7 +259,7 @@ const APP_DEFAULTS = {
   "companion_ambVol": "54",
   "companion_spatial": "true",
   "companion_d2_pat_pulse": "true",
-  "companion_veniceOwnPromptOnly": "false",
+  "companion_veniceOwnPromptOnly": "true",
   "companion_pace_live": "zuegig",
   "companion_d1_fastGap": "45",
   "companion_pace_story": "langsam",
@@ -875,6 +875,8 @@ try { localStorage.removeItem('companion_truthdare'); if (localStorage.getItem('
 els.ttsSource.value = localStorage.getItem('companion_ttsSource') || 'browser';
 els.elevenKey.value = localStorage.getItem('companion_elevenKey') || '';
 els.audioCacheEnabled.checked = (localStorage.getItem('companion_audioCache') ?? 'true') === 'true';
+// 5.04: Einmalig den Venice-Zusatz-Prompt ausschalten (laut Recherche vermutlich englisch - fördert englische Einsprengsel); wieder einschaltbar
+if (!localStorage.getItem('companion_mig504')) { safeSet('companion_mig504', '1'); safeSet('companion_veniceOwnPromptOnly', 'true'); }
 els.veniceOwnPromptOnly.checked = localStorage.getItem('companion_veniceOwnPromptOnly') === 'true';
 els.callMode.value = localStorage.getItem('companion_callMode') || 'lautsprecher';
 els.speechGap.value = String(speechGapMs() <= 1000 ? 900 : speechGapMs() >= 1700 ? 1900 : 1300);
@@ -1555,8 +1557,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.03';
+const APP_VERSION = '5.04';
 const CHANGELOG = [
+  { v: '5.04', date: '2026-12-12', items: [
+    '⚡ Schnellere Antwort im Anruf: Nach deinem Satz wartete die App bisher zweimal auf Stille (Scribe und danach noch einmal die volle Sprechpause) - zusammen rund 2 s. Jetzt kommt die Antwort nach etwa 0,8-1 s Stille in Gang.',
+    '⚡ Die erste Zeile jeder Antwort ist kurz - so kann die Stimme früher einsetzen.',
+    '🗣 Weniger Fantasiewörter und englische Einsprengsel: Sehr unwahrscheinliche Wörter werden jetzt abgeschnitten (min_p 0,05), und der englische Venice-Zusatz-Prompt ist ausgeschaltet (unter KI-Anbieter wieder einschaltbar). Grundlage: der Forschungsbericht „Immersion in der Companion App“.',
+  ] },
   { v: '5.03', date: '2026-12-12', items: [
     '📺 FapTap: Jedes Video wird jetzt vollständig mitgeschnitten - jeder Befehl mit Zeit, Position und Dauer, dazu deine 🔥/👍-Stellen. Nach 20 s Pause oder „Brücke aus“ ist der Mitschnitt fertig und geht (mit „Berichte für Claude“) als Datei in dein privates Berichte-Repo. In der App wird daraus nichts automatisch gewichtet.',
     '⭐ Neuer Knopf „Ganzes Video gut“: markiert den laufenden (oder gerade beendeten) Mitschnitt als gutes Video.',
