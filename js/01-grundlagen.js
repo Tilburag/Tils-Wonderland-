@@ -1555,8 +1555,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.02';
+const APP_VERSION = '5.03';
 const CHANGELOG = [
+  { v: '5.03', date: '2026-12-12', items: [
+    '📺 FapTap: Jedes Video wird jetzt vollständig mitgeschnitten - jeder Befehl mit Zeit, Position und Dauer, dazu deine 🔥/👍-Stellen. Nach 20 s Pause oder „Brücke aus“ ist der Mitschnitt fertig und geht (mit „Berichte für Claude“) als Datei in dein privates Berichte-Repo. In der App wird daraus nichts automatisch gewichtet.',
+    '⭐ Neuer Knopf „Ganzes Video gut“: markiert den laufenden (oder gerade beendeten) Mitschnitt als gutes Video.',
+  ] },
   { v: '5.02', date: '2026-12-12', items: [
     '📺 FapTap-Brücke: Läuft Intiface auf demselben Gerät, probiert die App abwechselnd 127.0.0.1 und localhost. Die Meldung zeigt jetzt genauer, was passiert (keine Verbindung / von Intiface getrennt, mit Code) - das steht auch im Protokoll.',
   ] },

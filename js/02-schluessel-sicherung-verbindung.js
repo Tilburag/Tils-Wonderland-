@@ -1821,7 +1821,7 @@ function ftbUrl() { let h = ftbHost(); if (h === '127.0.0.1' && (ftb.tries || 0)
 function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
 function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
 function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
-function ftbStop() { ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) { quietErr(e); } ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
+function ftbStop() { try { ftbFullFinish('Brücke aus'); } catch (e) { quietErr(e); } ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) { quietErr(e); } ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
 function ftbConnect() {
   if (!ftb.on) return; clearTimeout(ftb.timer);
   let ws;
@@ -1856,6 +1856,7 @@ function ftbHandle(txt) {
     ftbVizMove(Math.round(frac * 999), ms);
     ftb.lastAt = Date.now(); ftb.n++; if (ftb.n === 1) safeSet('companion_ftbSeen', '1');
     ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
+    ftbFullAdd(Math.round(frac * 999), ms);   // 5.03: vollständiger Mitschnitt
     if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus(`FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); } continue; }
     if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
     const L = device1.limits();
@@ -1863,6 +1864,52 @@ function ftbHandle(txt) {
   }
   if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(device1.isConnected() ? `FapTap steuert - ${ftb.n} Befehle angekommen` : `FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); }
 }
+// ---------- 5.03: Vollständiger Mitschnitt jedes FapTap-Videos ----------
+// Jeder Befehl wird mit Zeit, Position (0-999) und Dauer aufgezeichnet. Pausiert FapTap länger als 20 s oder geht die
+// Brücke aus, ist ein Mitschnitt fertig und geht (mit „Berichte für Claude“) als CSV in dein privates Berichte-Repo
+// unter faptap/. Zum Auswerten durch Claude - in der App wird daraus nichts automatisch gewichtet.
+// Mit „⭐ Ganzes Video gut“ markierst du den laufenden (oder gerade beendeten) Mitschnitt als gutes Video.
+const ftbFull = { cur: null, last: null, queue: [] };
+function ftbFullAdd(p, ms) {
+  const now = Date.now();
+  if (ftbFull.cur && now - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s');
+  if (!ftbFull.cur) ftbFull.cur = { start: now, lastAt: now, rows: [], marks: [], good: false, dev: !!(typeof device1 !== 'undefined' && device1.isConnected()) };
+  const c = ftbFull.cur; c.lastAt = now;
+  if (c.rows.length < 200000) c.rows.push([now - c.start, p, ms]);
+}
+function ftbFullMark(kind) { const c = ftbFull.cur || ftbFull.last; if (c) c.marks.push([Date.now() - c.start, kind]); }
+function ftbFullCsv(c) {
+  const d = new Date(c.start), p = n => String(n).padStart(2, '0');
+  const dur = c.rows.length ? c.rows[c.rows.length - 1][0] : 0;
+  return [`# FapTap-Mitschnitt ${d.toLocaleString('de-DE')} · App ${APP_VERSION}`,
+    `# Dauer ${Math.round(dur / 1000)} s · ${c.rows.length} Befehle · Gerät 1 ${c.dev ? 'verbunden' : 'nicht verbunden (nur Anzeige)'} · ganzes Video gut: ${c.good ? 'ja' : 'nein'}`,
+    `# Markierungen (ms ab Start): ${c.marks.length ? c.marks.map(m => m[0] + ' ' + m[1]).join(' | ') : 'keine'}`,
+    '# Spalten: t_ms = Zeit ab Start, pos = Ziel 0 (ganz unten) bis 999 (ganz oben), dauer_ms = so lange soll die Fahrt dauern',
+    't_ms,pos,dauer_ms', ...c.rows.map(r => r.join(','))].join('\n') + '\n';
+}
+function ftbFullName(c) { const d = new Date(c.start), p = n => String(n).padStart(2, '0'); return `faptap/${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${c.good ? '_gut' : ''}.csv`; }
+function ftbFullFinish(why) {
+  const c = ftbFull.cur; ftbFull.cur = null; if (!c) return;
+  if (c.rows.length < 50) return;   // zu kurz (Testbewegung, kurzes Antippen)
+  ftbFull.last = c; c.done = Date.now();
+  const dur = Math.round(c.rows[c.rows.length - 1][0] / 1000);
+  logEvent('msg', { role: 'system', text: `📺 Mitschnitt fertig (${why}): ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')} min, ${c.rows.length} Befehle${c.marks.length ? ', ' + c.marks.length + ' Markierung(en)' : ''}${c.good ? ', ganzes Video gut' : ''}.` });
+  // kurz warten, damit „⭐ Ganzes Video gut“ nach dem Ende noch mit hinein kann
+  setTimeout(() => { if (!ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } }, 60000);
+}
+async function ftbFullUpload() {
+  if (!ftbFull.queue.length || ftbFull.busy) return;
+  if (typeof rpOn !== 'function' || !rpOn()) { if (!ftbFull.warned) { ftbFull.warned = true; showToast('Mitschnitt fertig - zum Auswerten durch Claude unter Geräte-Abgleich „Berichte für Claude“ einschalten', true); } return; }
+  ftbFull.busy = true;
+  try {
+    await rpCheckPrivate();
+    while (ftbFull.queue.length) { const c = ftbFull.queue[0]; await rpPut(ftbFullName(c), ftbFullCsv(c), 'FapTap-Mitschnitt'); ftbFull.queue.shift(); logEvent('msg', { role: 'system', text: '📤 Mitschnitt an Claude geschickt: ' + ftbFullName(c) }); }
+  } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt konnte nicht hochgeladen werden: ' + e.message }); }
+  finally { ftbFull.busy = false; }
+}
+setInterval(() => { try { if (ftbFull.cur && Date.now() - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s'); } catch (e) { quietErr(e); } }, 5000);
+window.addEventListener('pagehide', () => { try { const c = ftbFull.cur; if (c) { ftbFullFinish('App geschlossen'); if (ftbFull.last === c && !ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } } } catch (e) { quietErr(e); } });
+
 // ---------- 4.46: Bewegungsgefühl aus FapTap ----------
 // Aus den letzten Sekunden werden die Wendepunkte gezogen: wohin jeder Zug geht und wie lange er dauert. Abgespielt
 // wird jeder Zug als weiche Kurve (anfahren - Schwung - abbremsen), nicht als Zickzack. So bleiben Rhythmus,
@@ -1904,6 +1951,7 @@ const LM_KIND = { fire: '🔥', up: '👍', puls: '❤️' };
 // kind: fire / up / puls - src: tap / voice / puls
 function lmCapture(kind, src) {
   src = src || 'tap';
+  try { ftbFullMark(kind); } catch (e) { quietErr(e); }
   const L = lmLoad(); const last = L[L.length - 1];
   const rise = lmHrRise();
   // Kurz hintereinander (z. B. Puls steigt, dann „das war gut"): denselben Moment aufwerten statt doppelt speichern
@@ -2068,6 +2116,7 @@ function openFapTapBridge() {
       <div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn-secondary ftb-toggle" style="flex:1;"></button><button type="button" class="btn-secondary ftb-open" style="flex:1;">FapTap öffnen ↗</button></div>
       <div style="margin-top:14px; font-size:14px;"><b>Fühlt sich gerade richtig gut an?</b> Antippen oder einfach sagen - die App merkt sich die letzten Sekunden, und die Figuren setzen es später selbst ein.</div>
       <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn-secondary ftb-fire" style="flex:1; height:64px; font-size:22px;">🔥 Merken</button><button type="button" class="btn-secondary ftb-up" style="flex:1; height:64px; font-size:22px;">👍 Gut</button></div>
+      <button type="button" class="btn-secondary ftb-good" style="width:100%; margin-top:8px;">⭐ Ganzes Video gut - vollständig für Claude</button>
       <button type="button" class="btn-secondary ftb-mic" style="width:100%; margin-top:8px; height:48px;"></button>
       <div class="hint ftb-heard" style="margin-top:4px; min-height:1em;"></div>
       <div class="hint" style="margin-top:6px;">Gesammelt: <span class="ftb-lmCount">0</span> · <a href="#" class="ftb-lmClear" style="color:inherit;">alle löschen</a></div>
@@ -2095,6 +2144,7 @@ function openFapTapBridge() {
     m.querySelector('.ftb-demo').onclick = () => ftbVizDemo();
     m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
     m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
+    m.querySelector('.ftb-good').onclick = () => { const c = ftbFull.cur || (ftbFull.last && Date.now() - ftbFull.last.done < 60000 ? ftbFull.last : null); if (!c) { showToast('Gerade läuft kein Mitschnitt - erst ein Video in FapTap starten', true); return; } c.good = true; showToast('⭐ Gemerkt: Dieses Video wird vollständig als „gut“ an Claude geschickt'); logEvent('msg', { role: 'system', text: '📺 ⭐ Ganzes Video als gut markiert.' }); };
     m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
     m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
     m.querySelector('.ftb-hostIn').onchange = (e) => { safeSet('companion_ftbHost', e.target.value.trim()); if (ftb.on) { try { ftb.ws && ftb.ws.close(); } catch (er) { quietErr(er); } } };

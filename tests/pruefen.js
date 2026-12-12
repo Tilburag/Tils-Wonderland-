@@ -869,6 +869,22 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('FapTap: vollständiger Mitschnitt mit Markierung und ⭐, als CSV', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
+  const r = await page.evaluate(() => {
+    for (let i = 0; i < 80; i++) ftbHandle(`L0${i % 2 ? '900' : '100'}I400`);
+    ftbFullMark('fire'); ftbFull.cur.good = true;
+    const c = ftbFull.cur; ftbFullFinish('Test');
+    return { rows: c.rows.length, csv: ftbFullCsv(c), name: ftbFullName(c), last: ftbFull.last === c };
+  });
+  expect(r.rows === 80 && r.last, 'Zeilen: ' + r.rows);
+  expect(/t_ms,pos,dauer_ms\n0,100,400\n/.test(r.csv), 'CSV-Anfang: ' + r.csv.slice(0, 400));
+  expect(/fire/.test(r.csv) && /ganzes Video gut: ja/.test(r.csv), 'Markierungen fehlen');
+  expect(/^faptap\/\d{4}-\d\d-\d\d_\d{6}_gut\.csv$/.test(r.name), 'Name: ' + r.name);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('Anrede: „Nennt mich nicht Surfbube" wird dauerhaft gemerkt und aus dem Gedächtnis gefiltert', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
   const r = await page.evaluate(() => {
