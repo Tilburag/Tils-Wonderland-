@@ -869,6 +869,34 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.05: Zustimmungslaute, Satz-Prüfung, Testgespräch, schon erwähnte Erinnerungen, Regie', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
+  const r = await page.evaluate(() => {
+    const out = {};
+    out.bc = [isBackchannel('Mhm.'), isBackchannel('ja genau'), isBackchannel('Nein, komm her'), hardBargeWords('Nein!')];
+    out.fix = fixLine('Ein Moderatorin wartet meanwhile, explizit.');
+    history.length = 0;
+    history.push({ role: 'assistant', content: 'Vera: Weißt du noch, die schwarze Seidenbinde über deinen Augen?' });
+    history.push({ role: 'user', content: 'Til: Erzähl mir vom Strandausflug' });
+    out.mem = memFresh('fx-test', '1.12. Band ihm eine schwarze Seidenbinde über die Augen\n2.12. Strandausflug mit Picknick und Sonnenuntergang\n3.12. Mag langsame Musik');
+    const before = characters.slice();
+    characters.push({ name: 'Anna Test', figureId: 'a1' }, { name: 'Bea Test', figureId: 'b1' });
+    history.push({ role: 'user', content: 'Til: Anna, komm her' });
+    out.regie = regieBlock(false);
+    characters.length = 0; before.forEach(c => characters.push(c));
+    addUserMsg('Das ist ein Testgespräch');
+    out.test = testConvOn();
+    return out;
+  });
+  expect(r.bc.join() === 'true,true,false,true', 'Zustimmung/Nein: ' + r.bc.join());
+  expect(r.fix === 'Eine Moderatorin wartet derweil,.' || /^Eine Moderatorin wartet derweil/.test(r.fix), 'Satz-Prüfung: ' + r.fix);
+  expect(!/Seidenbinde/.test(r.mem) && /^2\.12\. Strandausflug/.test(r.mem), 'Erinnerungen: ' + r.mem);
+  expect(/höchstens (zwei|drei)/.test(r.regie) && /Anna angesprochen/.test(r.regie), 'Regie: ' + r.regie);
+  expect(r.test === true, 'Testgespräch nicht erkannt');
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('FapTap: vollständiger Mitschnitt mit Markierung und ⭐, als CSV', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
   const r = await page.evaluate(() => {

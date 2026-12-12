@@ -157,7 +157,7 @@ function vocabBlock(format) {
   const how = format === 'marker'
     ? 'Im Marker so: <<muster welle schnell>> - auch mitten in einer Folge: <<zu 500 in 1s | muster zittern_oben mittel>>.'
     : 'Statt low/high/bpm/texture kannst du dann schreiben: {"muster": "welle", "tempo": "schnell"}.';
-  return `\n\nBEWEGUNGSWORTSCHATZ - fertige, erprobte Abläufe, die du beim Namen abrufen kannst, mit Tempo langsam, mittel oder schnell: ${list}. ${how} Nutze ein Muster, wenn es genau zur Situation passt; sonst beschreibe die Bewegung frei.`;
+  return `\n\nBEWEGUNGSWORTSCHATZ - Wechselst du Tempo oder Tiefe, dann deutlich spürbar (mindestens ein Viertel mehr oder weniger) - kleinere Änderungen spürt man nicht. Zittern ist ein Akzent: gern kurz und gezielt eingesetzt, nicht dauernd. Dazu fertige, erprobte Abläufe, die du beim Namen abrufen kannst, mit Tempo langsam, mittel oder schnell: ${list}. ${how} Nutze ein Muster, wenn es genau zur Situation passt; sonst beschreibe die Bewegung frei.`;
 }
 
 function patternLabel(item) {
@@ -958,6 +958,21 @@ function dedupeLines(lines, current) {
   if (dropped) logEvent('msg', { role: 'system', text: `Antwort: ${dropped} doppelte Stelle(n) nicht vorgelesen.` });
   return out;
 }
+// 5.05: Satz-Prüfung vor der Stimme (Forschungsbericht: billiges Sicherheitsnetz statt teurer Nachprüfung).
+// Englische Füllwörter werden eingedeutscht, Wörter aus den Anweisungen gestrichen, „Ein Moderatorin" zu „Eine Moderatorin".
+// Verdächtige Bindestrich-Fantasiewörter werden nur gezählt und gemeldet (nicht geändert - sonst träfe es echte Wörter).
+const LINE_EN = { meanwhile: 'derweil', simply: 'einfach', actually: 'eigentlich', anyway: 'jedenfalls', however: 'aber', maybe: 'vielleicht', really: 'wirklich', directly: 'direkt', honestly: 'ehrlich', finally: 'endlich', slowly: 'langsam', softly: 'sanft', gently: 'sanft', exactly: 'genau', suddenly: 'plötzlich', almost: 'fast', always: 'immer', never: 'nie', perhaps: 'vielleicht', instead: 'stattdessen' };
+const LINE_EN_RE = new RegExp('(^|[^\\p{L}])(' + Object.keys(LINE_EN).join('|') + ')(?=$|[^\\p{L}])', 'giu');
+function fixLine(text) {
+  let s = String(text || ''), notes = [];
+  s = s.replace(LINE_EN_RE, (all, pre, w) => { const de = LINE_EN[w.toLowerCase()]; notes.push(w + '→' + de); return pre + (w[0] === w[0].toUpperCase() ? de[0].toUpperCase() + de.slice(1) : de); });
+  s = s.replace(/(^|[^\p{L}])(explizite?[nmrs]?|explicit)(?=$|[^\p{L}])\s?/giu, (all, pre, w) => { notes.push('„' + w + '" gestrichen'); return pre; });
+  s = s.replace(/(^|[^\p{L}])([Ee])in (\p{Lu}\p{Ll}+(?:erin|orin|ung|heit|keit|schaft|tät))(?=$|[^\p{L}])/gu, (all, pre, e, noun) => { notes.push(e + 'in ' + noun + '→' + e + 'ine'); return pre + e + 'ine ' + noun; });
+  const odd = s.match(/(^|[^\p{L}])(\p{Ll}{3,}-\p{Ll}{2,})(?=$|[^\p{L}])/u);
+  if (odd) notes.push('verdächtiges Wort „' + odd[2] + '"');
+  if (notes.length) { try { whyLog('Satz-Prüfung: ' + notes.join(', ')); } catch (e) { quietErr(e); } fixLine.count = (fixLine.count || 0) + notes.length; }
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
 function parseEnsembleText(text) {
   const names = characters.map(c => c.name).filter(Boolean);
   const out = [];
@@ -1071,7 +1086,7 @@ function parseEnsembleText(text) {
       const last = [...cues].reverse().map(c => cueSummary(c.cue)).find(Boolean) || null;
       out.push({
         role: seg.role === 'narrator' ? 'narrator' : speaker,
-        text: segText,
+        text: fixLine(segText),
         motion: last || lineMotion,
         cues,
       });

@@ -101,12 +101,39 @@ function userStyleBlock() {
   return t ? `\n\nSO MAG ICH ES - meine eigene Vorgabe, sie gilt für jede Figur:\n${t}` : '';
 }
 
+// 5.05: „Schon erwähnt"-Buchführung (Forschungsbericht): Die Figuren erzählten jedes Mal dieselben Erinnerungen
+// (Seidenbinde, Ein-Minuten-Challenge). Was in diesem Gespräch schon vorkam, fällt weg; was in den letzten Tagen
+// schon erzählt wurde, kommt nach hinten mit dem Hinweis „nicht wieder aufwärmen"; passend zu meinem letzten Satz kommt nach vorn.
+const MEM_STOP = new Set('aber alles als also auch dass dein deine dich dieser diese dir doch eine einem einen einer erst etwas euch habe haben hatte immer jetzt kann kein keine mehr mein meine mich mir mit nach nicht noch nur oder schon sehr sich sein seine sind soll ueber über und unter viel vom von war waren weil wenn werden wieder wird wollte zum zur heute gestern mal ganz beim'.split(' '));
+function memWords(s) { return String(s || '').toLowerCase().replace(/^\s*\d{1,2}\.\d{1,2}\.\d{2,4}\s*/, '').split(/[^\p{L}]+/u).filter(w => w.length >= 5 && !MEM_STOP.has(w)); }
+function memUsedAll() { try { return JSON.parse(localStorage.getItem('companion_memUsed') || '{}'); } catch (e) { return {}; } }
+function memFresh(figId, mem) {
+  if (!mem) return mem;
+  const lines = String(mem).split('\n').map(s => s.trim()).filter(Boolean); if (lines.length < 2) return mem;
+  const said = new Set(memWords((typeof history !== 'undefined' ? history : []).filter(m => m.role === 'assistant').map(m => typeof m.content === 'string' ? m.content : '').join(' ')));
+  const lastUser = [...(typeof history !== 'undefined' ? history : [])].reverse().find(m => m.role === 'user');
+  const want = new Set(memWords(lastUser && typeof lastUser.content === 'string' ? lastUser.content : ''));
+  const used = memUsedAll(), mine = used[figId] || {}, now = Date.now();
+  const key = l => memWords(l).slice(0, 6).join(' ');
+  const fresh = [], recent = [];
+  let changed = false;
+  lines.forEach(l => {
+    const w = memWords(l); if (!w.length) { fresh.push({ l, s: 0 }); return; }
+    const hit = w.filter(x => said.has(x)).length;
+    if (hit >= Math.min(3, Math.ceil(w.length * 0.5))) { if (mine[key(l)] !== now) { mine[key(l)] = now; changed = true; } return; }   // in diesem Gespräch schon erzählt
+    const score = w.filter(x => want.has(x)).length;
+    if (mine[key(l)] && now - mine[key(l)] < 4 * 86400000) recent.push({ l, s: score }); else fresh.push({ l, s: score });
+  });
+  if (changed && !testConvOn()) { used[figId] = Object.fromEntries(Object.entries(mine).filter(([, v]) => now - v < 30 * 86400000).slice(-120)); safeSet('companion_memUsed', JSON.stringify(used)); }
+  fresh.sort((a, b) => b.s - a.s); recent.sort((a, b) => b.s - a.s);
+  return fresh.map(x => x.l).join('\n') + (recent.length ? '\n(Neulich schon erzählt - nicht wieder aufwärmen, außer ich spreche es an:) ' + recent.map(x => x.l).join(' · ') : '');
+}
 function memoryBlock() {
   const parts = [];
   const profile = sharedProfile();
   if (profile) parts.push(`Was ihr alle über mich wisst:\n${dropBanned(profile)}`);
   characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => {
-    const mem = dropBanned(figureMemory(c.figureId));
+    const mem = memFresh(c.figureId, dropBanned(figureMemory(c.figureId)));
     if (mem) parts.push(`Woran sich ${c.name} erinnert - das weiß nur ${c.name}, die anderen nur, wenn sie dabei waren:\n${mem}`);
   });
   if (!parts.length) return '';
@@ -237,8 +264,20 @@ function memoryText(v) {
   return String(v || '').trim();
 }
 
+// 5.05: „Das ist ein Testgespräch" - dann merken sich die Figuren nichts aus diesem Gespräch (kein Gedächtnis, kein
+// Selbst-gelernt, kein Tagebuch, kein Nachtragen). Gilt bis zum nächsten neuen Gespräch. Protokoll und Werkstattbuch bleiben.
+const TEST_CONV_RE = /(test ?gespr[äa]ch|testlauf|testrunde|nur (ein|zum|als) test|(das|dies) ist (nur )?ein test|wir testen nur)/i;
+function testConvOn() { try { return window.__testConvId != null && typeof convId !== 'undefined' && window.__testConvId === convId; } catch (e) { return false; } }
+function noteTestConv(text) {
+  if (testConvOn() || !TEST_CONV_RE.test(String(text || ''))) return;
+  window.__testConvId = typeof convId !== 'undefined' ? convId : 0;
+  logEvent('msg', { role: 'system', text: '🧪 Testgespräch erkannt - die Figuren merken sich nichts aus diesem Gespräch (bis zum nächsten neuen Gespräch).' });
+  try { showToast('🧪 Testgespräch - wird nicht ins Gedächtnis übernommen'); } catch (e) { quietErr(e); }
+  try { localStorage.removeItem('companion_memPending'); } catch (e) { quietErr(e); }
+}
 async function rememberConversation(opts) {
   try { if (cpPrivate()) return; } catch (e) { quietErr(e); }
+  if (testConvOn()) return;
   opts = opts || {};
   const quiet = !!opts.quiet, src = opts.snapshot || history;
   const figures = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId);
@@ -316,11 +355,12 @@ function memPendingSave() {
     const tr = history.slice(-24).map(m => String(m.content || '').replace(/<<[^>]*>>/g, '').trim()).filter(Boolean).join('\n');
     if (!tr) return;
     const cast = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
-    if (cast.length) safeSet('companion_memPending', JSON.stringify({ t: Date.now(), cast, tr }));
+    if (cast.length && !testConvOn()) safeSet('companion_memPending', JSON.stringify({ t: Date.now(), cast, tr }));
   } catch (e) { quietErr(e); }
 }
 function memAutoCheck(force) {
   try { if (cpPrivate()) return; } catch (e) { quietErr(e); }   // privat: nichts ins Gedächtnis
+  if (testConvOn()) return;
   if (localStorage.getItem('companion_autoRemember') === 'false' || memAuto.busy) return;
   const open = memAuto.n - memAuto.done;
   memPendingSave();
@@ -328,6 +368,7 @@ function memAutoCheck(force) {
 }
 // vor jedem Wechsel des Verlaufs (Spiele, Zufallsbegegnung, neues Gespräch): Offenes sofort merken - mit der Besetzung von jetzt
 function memFlush() {
+  if (testConvOn()) return;   // 5.05: Testgespräch
   try { fmEvolveCast(); } catch (e) { quietErr(e); }   // 4.53: Markenzeichen wächst mit
   try {
     if (localStorage.getItem('companion_autoRemember') === 'false') return;
@@ -637,6 +678,18 @@ Beschreibt nur, was tatsächlich auf dem Foto ist, und erfindet nichts hinzu. Sc
 // ebenfalls das Du, außer die Figur ist ausdrücklich als siezend beschrieben.
 // 3.94: Fragen wurden abgeblockt („Ich mache, was ich will"), ein ausdrücklicher Wunsch
 // („ich will kommen") überhört, obwohl die App ihn schon als erlaubt vermerkt hatte.
+// 5.05: Regie - wer spricht in dieser Runde? Gruppen kippen ab vier Sprechern in Teilgespräche (Forschungsbericht),
+// und Modelle erkennen schlecht, wen ich angesprochen habe. Darum: höchstens 2-3 Sprecher, die Angesprochene zuerst.
+function regieBlock(autoStep) {
+  const cast = characters.filter(c => !c.isUser && !c.isNarrator); if (cast.length < 2) return '';
+  const last = [...history].reverse().find(m => m.role === 'user' || m.role === 'assistant');
+  const said = last && last.role === 'user' && !autoStep ? String(last.content || '').replace(/^[^:\n]{1,24}:\s*/, '') : '';
+  const lower = said.toLowerCase();
+  const named = said ? cast.filter(c => { const f = String(c.name || '').split(' ')[0].toLowerCase(); return f.length >= 3 && new RegExp('(^|[^\\p{L}])' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}])', 'u').test(lower); }) : [];
+  let t = `\n\nREGIE: In dieser Antwort sprechen höchstens ${cast.length >= 4 ? 'drei' : 'zwei'} von euch - die anderen sind still da oder reagieren höchstens mit einem Laut. Nicht jede muss jedes Mal etwas sagen.`;
+  if (named.length) t += ` Ich habe ${named.map(c => c.name.split(' ')[0]).join(' und ')} angesprochen - ${named.length > 1 ? 'sie antworten' : 'sie antwortet'} zuerst.`;
+  return t;
+}
 function userPriorityBlock(autoStep) {
   if (autoStep) return '';
   const last = [...history].reverse().find(m => m.role === 'user' || m.role === 'assistant');
@@ -843,13 +896,14 @@ ${deviceBlock}${micSenseHint()}${learnedBlock()}
 Wo ihr im Verlauf steht (Ausschnitt ${sceneStep + 1}): ${arcHint(sceneStep)}
 Die Szene soll sich über viele Ausschnitte hinweg aufbauen, nicht in einem. Jeder Ausschnitt bringt die Handlung einen erkennbaren Schritt weiter - wiederhole nie eine vorherige Zeile wörtlich.${retryNote}
 
-${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. Die allererste Zeile eurer Antwort ist kurz (höchstens acht Wörter) - so kann die Stimme sofort einsetzen, der Rest darf danach kommen. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${userPriorityBlock(autoStep)}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}`;
+${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. Die allererste Zeile eurer Antwort ist kurz (höchstens acht Wörter) - so kann die Stimme sofort einsetzen, der Rest darf danach kommen. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${regieBlock(autoStep)}${userPriorityBlock(autoStep)}`;   // 5.05: deine letzten Worte ganz ans Ende (Forschung: Modelle folgen dem Ende am stärksten)
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:
 // im Verlauf trägt es ihren Namen, und im Prompt erscheint es als ihre Zeile.
 // Sonst wüsste das Modell nicht, wer da gerade spricht.
 function addUserMsg(text) {
+  try { noteTestConv(text); } catch (e) { quietErr(e); }   // 5.05
   try { fmVoice(text); } catch (e) { quietErr(e); }   // 4.53
   try { bodyRx.lastUser = Date.now(); } catch (e) { quietErr(e); }
   try { if (rl.active) rl.lastUser = Date.now(); } catch (e) { quietErr(e); }   // 4.30: auch Gesprochenes im Anruf zählt in der Zufallsbegegnung
@@ -1533,7 +1587,7 @@ async function askEnsemble(userText, options) {
       // Stopp-Knopf beendet den Selbstlauf sofort. Hast du nur geschrieben oder den Anruf gestartet, spricht die Figur die schon angezeigte Antwort
       // zu Ende (vorher blieb der Rest stumm stehen - „die Figuren haben noch was geschrieben, aber nicht mehr gesprochen")
       if (!autoPlaying && silent && !(options && options.speak) && !((window.__softStopAt || 0) >= myStartAt)) break;   // Zufallsbegegnung spricht auch ohne Selbstlauf
-      playIndex = i; window.__speechTick = Date.now(); window.__lastSpokenPieces = pieces.slice(0, i + 1);
+      playIndex = i; window.__speechTick = Date.now(); window.__lastSpokenPieces = pieces.slice(0, i + 1); window.__lastReplyPieces = pieces;
       const current = prep(i);
       prep(i + 1); prep(i + 2);   // zwei Abschnitte Vorlauf
 

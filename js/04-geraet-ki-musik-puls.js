@@ -573,10 +573,15 @@ function overlapFor(cur, next) {
   const nt = stripAudioTags(String(next.text || '')).trim();
   if (!nt) return 0;
   const reaction = /^(ja|jaa+|oh+|ohh|ah+|mmh+|mhm|hihi|haha|hm+|uh+|wow|genau|oh ja|o+h gott|nein|na|hey|psst|komm)\b/i.test(nt);
-  if (next.whisper) return 1300;                       // eine flüstert dir dazwischen ins Ohr
-  if (reaction && nt.length < 70) return 1200;         // kurzer Einwurf der anderen
-  if (nt.length < 45) return 800;
-  return Math.random() < 0.3 ? 450 : 0;                // sonst manchmal ein natürliches Ins-Wort-Fallen
+  // 5.05: seltener - Til fand es zu häufig. Höchstens ein Überlappen alle 12 s, und auch dann nur mit Wahrscheinlichkeit.
+  if (Date.now() - (overlapFor.lastAt || 0) < 12000) return 0;
+  let ms = 0;
+  if (next.whisper) ms = Math.random() < 0.6 ? 1100 : 0;                 // eine flüstert dir dazwischen ins Ohr
+  else if (reaction && nt.length < 70) ms = Math.random() < 0.5 ? 900 : 0; // kurzer Einwurf der anderen
+  else if (nt.length < 45) ms = Math.random() < 0.2 ? 600 : 0;
+  else ms = Math.random() < 0.08 ? 400 : 0;                               // selten ein natürliches Ins-Wort-Fallen
+  if (ms) overlapFor.lastAt = Date.now();
+  return ms;
 }
 // 4.90: Hast du ihr ins Wort gefallen (Stimme leiser), fängt sie keinen neuen Satz mehr an. Sie wartet, bis
 // deine neue Antwort kommt (dann entfällt der Rest) oder klar ist, dass es nur ein Geräusch war (dann geht es weiter).

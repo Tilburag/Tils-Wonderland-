@@ -982,6 +982,7 @@ function interimBarge(text) {
   if (looksLikeEcho(t)) return;
   const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !FILLER_WORD.test(w));
   if (!words.length && !/\b(stopp?|warte|halt|moment)\b/i.test(t)) return;
+  if (isBackchannel(t)) return;   // 5.05: mhm/ja/genau - sie bleibt laut
   // 4.36: Sobald du wirklich sprichst (zwei echte Wörter), wird sie leiser und redet weiter. War es nur eine Kleinigkeit
   // („geil", „ja genau"), wird sie danach wieder lauter; sonst bleibt sie leise, bis die neue Antwort bereit ist.
   // 4.90: schon ab dem ersten echten Wort leiser (vorher erst ab zwei - sie redete zu lange laut weiter)
@@ -1229,7 +1230,24 @@ async function bargeAcknowledge(t) {
     logEvent('msg', { role: 'system', text: `${String(who).split(' ')[0]} hält an und hört zu („Hm?").` });
   } catch (e) { quietErr(e); }
 }
-function hardBargeWords(t) { return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(String(t || '')); }
+function hardBargeWords(t) { const s = String(t || ''); return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(s) || /^\W*nein\W*(nein\W*)?$/i.test(s.trim()); }   // 5.05: ein knappes Nein hält auch an
+// 5.05: Zustimmungslaute während sie spricht (mhm, ja, genau) heißen: mach weiter - kein neuer Gesprächszug
+// (Forschungsbericht: 89 % der rohen Unterbrechungen waren solche Laute oder Geräusche)
+const BACKCHANNEL_RE = /^(ja+|jo|jep|mhm+|mh+|m+h*m+|hm+|okay|ok|genau|richtig|stimmt|klar|gut|schön|aha|ah+|oh+|oh ja|ja genau|ja ja|mmh+|super|weiter|mach weiter)$/i;
+function isBackchannel(t) { const s = String(t || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim(); if (!s || s.split(' ').length > 3) return false; return BACKCHANNEL_RE.test(s) || s.split(' ').every(w => BACKCHANNEL_RE.test(w)); }
+// 5.05: Wurde sie unterbrochen, steht im Verlauf nur, was du wirklich gehört hast - nicht der ungesprochene Rest
+function trimUnheardReply() {
+  try {
+    const all = window.__lastReplyPieces, heard = window.__lastSpokenPieces;
+    if (!all || !heard || heard.length >= all.length) return;
+    const lastIdx = history.length - 1; const last = history[lastIdx];
+    if (!last || last.role !== 'assistant' || typeof last.content !== 'string') return;
+    const lines = heard.map(p => p.role && p.role !== 'narrator' ? `${p.role}: ${stripAudioTags(p.text)}` : stripAudioTags(p.text));
+    history[lastIdx] = Object.assign({}, last, { content: lines.join('\n') + '\n(Hier unterbrochen - den Rest hat Til nicht gehört.)' });
+    window.__lastReplyPieces = null;
+    whyLog(`Dazwischenreden: Im Verlauf steht nur das Gehörte (${heard.length} von ${all.length} Abschnitten)`);
+  } catch (e) { quietErr(e); }
+}
 // Leiser (on) bzw. wieder normal (off): die gerade laufende Stimme
 function voiceDuck(on) {
   const a = typeof currentElevenAudio !== 'undefined' ? currentElevenAudio : null; if (!a) return;
@@ -1324,7 +1342,13 @@ async function handleSpokenTurn(text) {
       return;
     }
   }
+  if (callVoiceBusy() && bargeAllowed() && isBackchannel(text)) {
+    logEvent('msg', { role: 'system', text: 'Zustimmung, während sie spricht - sie redet einfach weiter: ' + text });
+    try { if (voiceDuck.on) voiceDuck(false); } catch (e) { quietErr(e); }
+    return;
+  }
   const softBarge = headphoneMode() && bargeAllowed() && !hardBargeWords(text) && callVoiceBusy();
+  if ((callBusy && headphoneMode()) || softBarge || callVoiceBusy()) trimUnheardReply();
   const bargeIn = (callBusy && headphoneMode()) || softBarge;
   if (softBarge) { window.__softBargeTurnAt = Date.now(); if (!voiceDuck.on) voiceDuck(true); }
   else if (callBusy) interruptPlayback(); // spoken over a running reply

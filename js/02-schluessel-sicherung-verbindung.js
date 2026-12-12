@@ -1690,11 +1690,18 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       : Math.max(MOTION_LIMITS.minIntervalMs, Math.min(4000, 30000 / bpm));
     // Beim Zittern keine Unregelmäßigkeit nach unten - schneller als der
     // Takt der Verbindung geht es nicht, und genau der ist gemeint.
+    // 5.05: Statt jedes Mal neu zu würfeln (zufälliges Zittern im Takt) driften Tempo und Tiefe langsam - wie bei
+    // einer Hand, die mal etwas schneller, mal etwas tiefer wird (Forschung: menschlicher Rhythmus schwankt
+    // „rosa", nicht zufällig). Das echte Zittern (tremor, zitterhub) bleibt unverändert - es ist ein eigener Akzent.
+    m.dT = (m.dT || 0) * 0.85 + (Math.random() - 0.5) * 0.06;   // Zeit: langsam wandernd, etwa ±10 %
+    m.dD = (m.dD || 0) * 0.88 + (Math.random() - 0.5) * 0.05;   // Tiefe: langsam wandernd, etwa ±7 %
     const stepMs = m.texture === 'tremor'
       ? Math.round(halfMs * (1 + Math.random() * 0.05))
-      : Math.round(halfMs * (1 + (Math.random() - 0.5) * MOTION_LIMITS.jitter));
+      : Math.round(halfMs * (1 + Math.max(-0.15, Math.min(0.15, m.dT)) + (Math.random() - 0.5) * 0.03));
 
-    const pos = m.goingUp ? c.high : c.low;
+    const span = Math.max(0, c.high - c.low);
+    const dd = m.texture === 'tremor' || m.texture === 'pulse' ? 0 : Math.max(-0.1, Math.min(0.1, m.dD)) * span;
+    const pos = m.goingUp ? c.high - Math.max(0, dd) : c.low + Math.max(0, -dd);
     m.goingUp = !m.goingUp;
 
     // Zitterhub: der Hub läuft über den ganzen Bereich, darauf ein schnelles Zittern (z. B. Zunge während ihrer Hand).

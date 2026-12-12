@@ -1,6 +1,7 @@
 // ======================= TAGEBUCH =======================
 function diaries() { try { return JSON.parse(localStorage.getItem('companion_diary') || '{}'); } catch (e) { return {}; } }
 async function writeDiaries(snapshot, force) {
+  if (typeof testConvOn === 'function' && testConvOn()) return 0;   // 5.05: Testgespräch
   // 4.39: Tagebuch abgeschaltet - die Figuren lernen stattdessen nach jeder Begegnung selbst (siehe „lernt" beim Merken)
   if (true) return 0;
   try { if (cpPrivate()) return 0; } catch (e) { quietErr(e); }

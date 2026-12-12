@@ -1557,8 +1557,17 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.04';
+const APP_VERSION = '5.05';
 const CHANGELOG = [
+  { v: '5.05', date: '2026-12-12', items: [
+    '🧠 Weniger Wiederholungen: Die App merkt sich, welche Erinnerung eine Figur schon erzählt hat. Was heute schon kam, fällt weg; was neulich kam, kommt mit „nicht wieder aufwärmen" nach hinten; was zu deinem letzten Satz passt, kommt nach vorn.',
+    '🧪 Sagst du „Das ist ein Testgespräch" (oder „nur ein Test"), merken sich die Figuren nichts aus diesem Gespräch - kein Gedächtnis, kein Selbst-gelernt, kein Tagebuch. Gilt bis zum nächsten neuen Gespräch.',
+    '🗣 Dazwischenreden feiner: „mhm", „ja", „genau" während sie spricht heißen „mach weiter" (kein neuer Zug, sie bleibt laut). Ein knappes „Nein!" hält sofort an. Wirst du sie unterbrechen, steht im Verlauf nur, was du wirklich gehört hast.',
+    '✍️ Satz-Prüfung vor der Stimme: englische Füllwörter werden eingedeutscht (meanwhile → derweil), Wörter aus den Anweisungen („explizit") gestrichen, „Ein Moderatorin" wird „Eine Moderatorin". Verdächtige Fantasiewörter stehen im Protokoll.',
+    '🎬 Regie: Pro Antwort sprechen höchstens zwei (bei vier und mehr Figuren drei) - die Angesprochene zuerst. Dein letzter Satz steht jetzt ganz am Ende der Anweisung.',
+    '👥 Überlappende Stimmen seltener: höchstens einmal alle 12 s und auch dann nur manchmal.',
+    '〰️ Natürlichere Bewegung: Tempo und Tiefe schwanken langsam (wie eine Hand) statt bei jedem Hub zufällig. Stufenwechsel deutlich spürbar; Zittern bleibt als gezielter Akzent.',
+  ] },
   { v: '5.04', date: '2026-12-12', items: [
     '⚡ Schnellere Antwort im Anruf: Nach deinem Satz wartete die App bisher zweimal auf Stille (Scribe und danach noch einmal die volle Sprechpause) - zusammen rund 2 s. Jetzt kommt die Antwort nach etwa 0,8-1 s Stille in Gang.',
     '⚡ Die erste Zeile jeder Antwort ist kurz - so kann die Stimme früher einsetzen.',
