@@ -128,6 +128,33 @@ function memFresh(figId, mem) {
   fresh.sort((a, b) => b.s - a.s); recent.sort((a, b) => b.s - a.s);
   return fresh.map(x => x.l).join('\n') + (recent.length ? '\n(Neulich schon erzählt - nicht wieder aufwärmen, außer ich spreche es an:) ' + recent.map(x => x.l).join(' · ') : '');
 }
+// 5.06: Floskel-Zähler über mehrere Abende (Forschungsbericht: „Antislop" - eigene Lieblingswendungen erkennen
+// und gezielt vermeiden). Gezählt werden Vierwort-Wendungen aus den Antworten; was in 14 Tagen mindestens 4-mal kam,
+// steht als „bitte anders sagen" in der Anweisung. Testgespräche zählen nicht.
+const PHRASE_SEEN = new Set();
+function phraseTired(lastAsst, plainLine) {
+  let P = {}; try { P = JSON.parse(localStorage.getItem('companion_phrases') || '{}'); } catch (e) { P = {}; }
+  const now = Date.now(); let changed = false;
+  if (!(typeof testConvOn === 'function' && testConvOn())) {
+    lastAsst.forEach(c => {
+      const key = c.length + ':' + c.slice(0, 40); if (PHRASE_SEEN.has(key)) return; PHRASE_SEEN.add(key);
+      const seen = new Set();
+      c.split(/\n+/).map(plainLine).forEach(l => {
+        const w = l.toLowerCase().replace(/[^\p{L} ]/gu, ' ').split(/\s+/).filter(Boolean);
+        for (let i = 0; i + 4 <= w.length; i++) {
+          const g = w.slice(i, i + 4); if (g.filter(x => x.length >= 4).length < 2) continue;   // nur Wendungen mit Inhalt
+          const ph = g.join(' '); if (seen.has(ph)) continue; seen.add(ph);
+          const e = P[ph] || { n: 0, t: now }; e.n++; e.t = now; P[ph] = e; changed = true;
+        }
+      });
+    });
+  }
+  if (changed) {
+    const keep = Object.entries(P).filter(([, e]) => now - e.t < 14 * 86400000).sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t).slice(0, 600);
+    P = Object.fromEntries(keep); safeSet('companion_phrases', JSON.stringify(P));
+  }
+  return Object.entries(P).filter(([, e]) => e.n >= 4).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([ph]) => ph);
+}
 function memoryBlock() {
   const parts = [];
   const profile = sharedProfile();
@@ -698,6 +725,8 @@ function userPriorityBlock(autoStep) {
   if (!said || said.length > 400 || /^\(/.test(said)) return '';
   let t = `\n\nMEINE LETZTEN WORTE HABEN VORRANG: „${said.slice(0, 240)}". Eure Antwort geht gleich zu Beginn direkt darauf ein: Eine Frage wird wirklich beantwortet - in der Rolle, aber mit Inhalt, nicht abgeblockt; ein Wunsch wird erfüllt oder spürbar aufgegriffen. Eine bestimmende Figur darf entscheiden, WIE - aber sie übergeht mich nicht.`;
   try { if (releaseForced && releaseAllowed()) t += ' Ich will kommen, und das ist ausdrücklich erlaubt: kein Hinhalten mehr, kein „erst wenn ich es erlaube" - bringt mich jetzt dorthin.'; } catch (e) { quietErr(e); }
+    // 5.06: Sichtbare Anpassung (Forschungsbericht: hörbares Aufgreifen wirkt stärker als heimliches Anpassen)
+  t += ' Zeig hörbar, dass du mich verstanden hast: Nimm ein Wort oder ein Detail aus meinem Satz auf - nicht als Echo am Anfang, sondern natürlich im Satz.';
   return t;
 }
 // 4.99: „Nennt mich nicht Surfbube" gilt dauerhaft - vorher kam der Name im nächsten Gespräch wieder (stand im Gedächtnis)
@@ -867,9 +896,11 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
   const sentCount = new Map();
   lastAsst.forEach(c => { const seen = new Set(); (c.split(/\n+/).map(plainLine).join(' ').match(/[^.!?…]+[.!?…]*/g) || []).forEach(x => { const n = x.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim(); if (n.split(' ').length >= 3 && !seen.has(n)) { seen.add(n); sentCount.set(n, (sentCount.get(n) || 0) + 1); } }); });
   const worn = [...sentCount.entries()].filter(([, k]) => k >= 2).map(([x]) => x).slice(0, 8);
+  const tired = phraseTired(lastAsst, plainLine);   // 5.06: Floskeln über mehrere Abende
   const antiRepeat = (openings.length
     ? `\n\nWIEDERHOLUNGEN VERMEIDEN: So haben eure Zeilen zuletzt angefangen: ${openings.map(o => `"${o} …"`).join(' / ')}. Beginne diesmal JEDE Zeile anders - auch nicht wieder mit der Anrede oder demselben Laut.`
     : '') + (worn.length ? ` Diese Sätze sind verbraucht und kommen nicht mehr vor, auch nicht leicht umgestellt: ${worn.map(x => `"${x}"`).join(' / ')}.` : '')
+    + (tired.length ? ` Diese Wendungen benutzt ihr seit Tagen ständig - sagt es diesmal mit anderen Worten: ${tired.map(x => `"${x}"`).join(' / ')}.` : '')
     + (lastAsst.length ? ' Jede Antwort bringt etwas Neues: eine neue Handlung, ein neues Detail, eine neue Frage oder Wendung - und die Figuren klingen verschieden.' : '');
 
   const retryNote = isRetry

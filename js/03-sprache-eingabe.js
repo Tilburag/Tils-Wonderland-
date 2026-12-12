@@ -2309,11 +2309,17 @@ let lastFillerRole = null;
 async function pickFiller(level) {
   const who = aiCharacters().filter(c => !c.isNarrator);
   if (!who.length) return null;
-  const c = who[Math.floor(Math.random() * who.length)];
+  // 5.06: Der Laut kommt von der, die gleich antwortet (zuletzt gesprochen bzw. angesprochen) - nicht von einer zufälligen
+  const last = typeof window.__lastVoiceRole === 'string' ? who.find(x => x.name === window.__lastVoiceRole) : null;
+  const c = (last && Math.random() < 0.8) ? last : who[Math.floor(Math.random() * who.length)];
   lastFillerRole = c.name;
   const fv = fillerVoice(c.name);
   if (!fv) return null;
-  const list = FILLER_SETS[fillerSetFor(level)].slice().sort(() => Math.random() - 0.5);
+  // 5.06: nicht zweimal hintereinander derselbe Laut - die letzten drei werden ausgelassen, solange es Auswahl gibt
+  pickFiller.recent = pickFiller.recent || [];
+  let list = FILLER_SETS[fillerSetFor(level)].slice().sort(() => Math.random() - 0.5);
+  const fresh = list.filter(t => !pickFiller.recent.includes(t)); if (fresh.length) list = fresh.concat(list.filter(t => pickFiller.recent.includes(t)));
+  pickFiller.recent = [list[0]].concat(pickFiller.recent).slice(0, 3);
   // Zuerst Gespeichertes - das spielt sofort.
   for (const t of list) {
     const u = await fillerUrl(fv.voiceId, fv.modelId, t, false);
