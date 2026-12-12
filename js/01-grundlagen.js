@@ -1557,8 +1557,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.06';
+const APP_VERSION = '5.07';
 const CHANGELOG = [
+  { v: '5.07', date: '2026-12-12', items: [
+    '🎯 Abgleich messen: Unter Gerät 1 → „Zeitlicher Abgleich" gibt es den Knopf „Abgleich messen". Du hörst drei Klicks im Kopfhörer, das Gerät ruckt bei jedem - schieb den Regler, bis beides genau zusammenfällt, und übernimm den Wert. Die Bewegungen der Figuren laufen dann um genau so viel versetzt.',
+    '⚡ Endet dein Satz klar (Punkt, Fragezeichen), geht die Antwort jetzt praktisch sofort los. Sprichst du doch weiter, wird nichts verworfen - dein Nachsatz kommt direkt danach dran. Kostet kein zusätzliches Guthaben.',
+  ] },
   { v: '5.06', date: '2026-12-12', items: [
     '💬 Floskeln über mehrere Abende: Die App zählt, welche Wendungen die Figuren immer wieder benutzen. Was in den letzten 14 Tagen mindestens 4-mal kam, sollen sie mit anderen Worten sagen. Testgespräche zählen nicht.',
     '👂 Die Figuren greifen hörbar auf, was du gesagt hast - ein Wort oder Detail aus deinem Satz, natürlich eingebaut.',

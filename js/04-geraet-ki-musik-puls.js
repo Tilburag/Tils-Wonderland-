@@ -36,6 +36,61 @@ function addVoiceAccents(pieces) {
   return added;
 }
 // Positiv = Gerät früher, negativ = Gerät später als die berechnete Stelle.
+// 5.07: Abgleich messen - Klick im Kopfhörer und Ruck am Gerät zur selben Zeit; du schiebst den Regler, bis beides
+// zusammenfällt. Forschungsbericht: ein Versatz beim Einsetzen fällt ab etwa 50 ms auf, Ton zuerst eher als Haptik zuerst.
+function leadCalOpen() {
+  let m = document.getElementById('leadCalModal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'leadCalModal'; m.className = 'modal-backdrop';
+    m.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; padding:16px;';
+    m.innerHTML = `<div class="sheet" style="max-width:460px; width:100%; background:var(--bg-panel, #222); border-radius:18px; padding:18px;">
+      <h3 style="margin:0 0 8px;">🎯 Abgleich Gerät ↔ Stimme</h3>
+      <p class="hint" style="margin:0 0 10px;">Kopfhörer auf, Gerät verbunden. Tippe „▶ Probe": Du hörst drei Klicks, und das Gerät macht bei jedem einen kurzen Ruck. Schieb den Regler, bis Klick und Ruck <b>genau gleichzeitig</b> kommen, dann „Übernehmen".</p>
+      <div style="display:flex; justify-content:space-between; font-size:12.5px;"><span>Gerät später</span><b class="lc-val">0 ms</b><span>Gerät früher</span></div>
+      <input type="range" class="lc-range" min="-500" max="300" step="20" value="0" style="width:100%;">
+      <div class="btn-row" style="margin-top:12px; display:flex; gap:8px;"><button type="button" class="btn-secondary lc-play" style="flex:1;">▶ Probe</button><button type="button" class="btn-primary lc-save" style="flex:1;">Übernehmen</button></div>
+      <button type="button" class="btn-secondary lc-close" style="width:100%; margin-top:8px;">Schließen</button>
+      <p class="hint lc-status" style="margin:8px 0 0;"></p></div>`;
+    document.body.appendChild(m);
+    const r = m.querySelector('.lc-range'), v = m.querySelector('.lc-val'), st = m.querySelector('.lc-status');
+    const show = () => { const n = +r.value; v.textContent = n === 0 ? 'gleichzeitig' : n < 0 ? `Gerät ${-n} ms später` : `Gerät ${n} ms früher`; };
+    r.oninput = show;
+    m.querySelector('.lc-close').onclick = () => { m.style.display = 'none'; };
+    m.querySelector('.lc-save').onclick = () => {
+      const n = String(+r.value); safeSet('companion_motionLead', n);
+      const sel = document.getElementById('d1lead');
+      if (sel) { if (![...sel.options].some(o => o.value === n)) { const o = document.createElement('option'); o.value = n; o.textContent = `gemessen: ${+n === 0 ? 'gleichzeitig' : +n < 0 ? 'Gerät ' + (-n) + ' ms später' : 'Gerät ' + n + ' ms früher'}`; sel.appendChild(o); } sel.value = n; }
+      logEvent('msg', { role: 'system', text: `🎯 Abgleich Gerät ↔ Stimme gemessen: ${n} ms` });
+      showToast('Abgleich gespeichert'); m.style.display = 'none';
+    };
+    m.querySelector('.lc-play').onclick = async (ev) => {
+      const btn = ev.currentTarget; if (btn.disabled) return;
+      if (!device1.isConnected()) { st.textContent = 'Gerät 1 ist nicht verbunden - erst verbinden.'; return; }
+      btn.disabled = true; st.textContent = 'Läuft …';
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; const ac = leadCalOpen.ac || (leadCalOpen.ac = new AC());
+        if (ac.state === 'suspended') await ac.resume();
+        const L = device1.limits(), lo = Math.round(L.minPos + (L.maxPos - L.minPos) * 0.3), hi = Math.round(L.minPos + (L.maxPos - L.minPos) * 0.7);
+        device1.setMotion({ texture: 'stop' }); device1.passMove(lo, 400); await new Promise(res => setTimeout(res, 700));
+        const lead = +r.value, t0 = ac.currentTime + 0.6;
+        for (let k = 0; k < 3; k++) {
+          const at = t0 + k * 1.2;
+          const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 1500; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.6, at + 0.004); g.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+          o.connect(g).connect(ac.destination); o.start(at); o.stop(at + 0.08);
+          const ms = (at - ac.currentTime) * 1000 - lead;
+          setTimeout(() => { try { device1.passMove(hi, 90); setTimeout(() => device1.passMove(lo, 250), 160); } catch (e) { quietErr(e); } }, Math.max(0, ms));
+        }
+        await new Promise(res => setTimeout(res, 4200));
+        st.textContent = 'Fertig. Kam der Ruck zu spät, den Regler nach rechts („früher") schieben, sonst nach links.';
+      } catch (e) { st.textContent = 'Fehler: ' + e.message; quietErr(e); }
+      finally { btn.disabled = false; }
+    };
+  }
+  const cur = parseInt(localStorage.getItem('companion_motionLead') || '', 10);
+  const r = m.querySelector('.lc-range'); r.value = String(Number.isFinite(cur) ? cur : motionLeadMs()); r.oninput();
+  m.style.display = 'flex';
+}
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'leadCalBtn') leadCalOpen(); });
 function motionLeadMs() {
   const v = localStorage.getItem('companion_motionLead') || 'auto';
   if (v === 'auto') { try { return btMicPresent() ? -200 : 0; } catch (e) { return 0; } }

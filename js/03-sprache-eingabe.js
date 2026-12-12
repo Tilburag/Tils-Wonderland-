@@ -1301,7 +1301,9 @@ function collectSpoken(text, conf) {
   // Vorher wartete die App danach noch einmal die volle Sprechpause - zusammen rund 2 s. Jetzt nur noch kurz:
   // fertiger Satz 300 ms, sonst die Hälfte der Sprechpause (falls du gleich weitersprichst).
   const sc = speechMicMode() === 'scribe';
-  const wait = sc ? (done ? 300 : Math.max(500, Math.round(speechGapMs() / 2))) : Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut);
+  // 5.07: fertiger Satz geht praktisch sofort los (120 ms). Sprichst du doch weiter, während die Antwort entsteht,
+  // wird sie nicht verworfen - dein Nachsatz kommt direkt danach dran (siehe handleSpokenTurn.pending). Kostet kein Extra-Guthaben.
+  const wait = sc ? (done ? 120 : Math.max(500, Math.round(speechGapMs() / 2))) : Math.max(600, (done ? speechGapMs() - 500 : speechGapMs()) - busyCut);
   speechTimer = setTimeout(flushSpoken, wait);
 }
 function flushSpoken() {
