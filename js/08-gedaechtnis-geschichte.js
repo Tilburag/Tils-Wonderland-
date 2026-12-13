@@ -1305,7 +1305,10 @@ async function askEnsemble(userText, options) {
     const nl = t.indexOf('\n');
     const line = (nl >= 0 ? t.slice(0, nl) : t).trim();
     if (!line) { if (nl >= 0 && t.trim()) early.dead = true; return; }
-    const m = line.match(/^([^:*\n<(\[]{1,24}):\s*(.*)$/);
+    let m = line.match(/^([^:*\n<(\[]{1,24}):\s*(.*)$/);
+    // 5.10: Ist nur eine Figur da, schreibt das Modell oft ohne „Name:" - dann gehört die Zeile ihr (vorher griff
+    // der Vorlauf so nie: im Protokoll vom 12.12. mit Luna kein einziges Mal)
+    if (!m && earlyCast.length === 1 && !/^[*<(]/.test(line)) m = [line, earlyCast[0], line];
     if (!m) { if (nl >= 0 || line.length > 26 || /^[*<\[(]/.test(line)) early.dead = true; return; }
     const role = matchSpeakerName(m[1].trim(), earlyCast);
     if (!role) { early.dead = true; return; }
