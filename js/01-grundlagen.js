@@ -1557,8 +1557,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.12';
+const APP_VERSION = '5.13';
 const CHANGELOG = [
+  { v: '5.13', date: '2026-12-13', items: [
+    '🗺 Akzente und Satz-Prüfung vertragen sich: Figuren mit englischem oder amerikanischem Akzent dürfen weiter englische Wörter einstreuen („honestly", „really") - die Satz-Prüfung deutscht sie nur bei allen anderen ein. Artikel und Anweisungswörter werden weiter bei allen korrigiert.',
+  ] },
   { v: '5.12', date: '2026-12-13', items: [
     '🗣 Sprechproben erneuern (unter Figuren): Jede Figur bekommt 4 saubere deutsche Beispielsätze in ihrem eigenen Ton - der stärkste Schutz gegen Fantasiewörter und gegen Figuren, die alle gleich klingen. Du siehst vorher, was sich ändert, und hakst ab, was übernommen wird.',
     '🧹 „Gedächtnis aufräumen" prüft jetzt auch, was sich die Figuren selbst auf die Karteikarte geschrieben haben („Selbst gelernt").',
