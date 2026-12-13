@@ -869,6 +869,23 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.12: Sprechproben (4 Sätze, geprüft), Steckbrief am Ende der Anweisung', async ({ browser, base }) => {
+  fake.reply = () => '1. Na, da bist du ja endlich.\n2. Ein Moderatorin wie ich wartet meanwhile nicht gern.\n- Komm näher, ich beiße nur ein bisschen.\n„Sag mir, was du willst."';
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true });
+  const r = await page.evaluate(async () => {
+    const s = await samplesFor({ name: 'Vera Test', notes: 'frech', styleExamples: '' });
+    characters.push({ name: 'Vera Test', core: 'Frech und direkt. Liebt Kontrolle.', styleExamples: 'Na, Kleiner?\nKomm her.' });
+    const b = castReminderBlock();
+    characters.pop();
+    return { s, b };
+  });
+  fake.reply = null;
+  expect(r.s.split('\n').length === 4 && /Eine Moderatorin wie ich wartet derweil/.test(r.s) && !/^\d/.test(r.s), 'Proben: ' + r.s);
+  expect(/SO BLEIBT IHR EUCH TREU/.test(r.b) && /Vera: Frech und direkt\./.test(r.b) && /Na, Kleiner\?/.test(r.b), 'Steckbrief: ' + r.b);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('Gedächtnis aufräumen: findet Test/Technik und Doppeltes, behält verbundene Augen', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
   const r = await page.evaluate(() => {

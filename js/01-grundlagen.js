@@ -1557,8 +1557,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.11';
+const APP_VERSION = '5.12';
 const CHANGELOG = [
+  { v: '5.12', date: '2026-12-13', items: [
+    '🗣 Sprechproben erneuern (unter Figuren): Jede Figur bekommt 4 saubere deutsche Beispielsätze in ihrem eigenen Ton - der stärkste Schutz gegen Fantasiewörter und gegen Figuren, die alle gleich klingen. Du siehst vorher, was sich ändert, und hakst ab, was übernommen wird.',
+    '🧹 „Gedächtnis aufräumen" prüft jetzt auch, was sich die Figuren selbst auf die Karteikarte geschrieben haben („Selbst gelernt").',
+    '🧭 Kurzer Steckbrief jeder Figur am Ende der Anweisung (Kern + eine Beispielzeile) - damit sie auch nach vielen Runden noch nach sich selbst klingen.',
+  ] },
   { v: '5.11', date: '2026-12-13', items: [
     '🫁 Im Mitschnitt steht jetzt auch deine Atmung bzw. deine Laute (aus den Körpergeräuschen übers Mikrofon, 0-100) neben Bewegung und Puls - alles auf einer Zeitachse.',
     '🧹 Gedächtnis aufräumen: Unter Figuren gibt es den Knopf „Gedächtnis aufräumen“. Er sucht Erinnerungen aus Testgesprächen, Technik-Kram (Mikrofon, App, Einstellungen …) und doppelte Einträge, zeigt sie dir an - gelöscht wird nur, was du angehakt lässt.',

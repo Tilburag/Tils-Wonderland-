@@ -171,6 +171,8 @@ function memCleanFind() {
     });
   });
   String(globalProfile() || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(l => { if (MEM_JUNK_RE.test(l)) out.push({ kind: 'profile', name: 'Was alle über dich wissen', line: l, why: 'Test/Technik' }); });
+  // 5.12: auch „Selbst gelernt" auf den Karteikarten
+  (typeof figureArchive !== 'undefined' ? figureArchive : []).forEach(f => { const v = latestVersion(f); if (!v || !v.learned) return; String(v.learned).split(/\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean).forEach(l => { if (MEM_JUNK_RE.test(l)) out.push({ kind: 'learned', id: f.id, name: v.name + ' (selbst gelernt)', line: l, why: 'Test/Technik' }); }); });
   return out;
 }
 function memCleanOpen() {
@@ -192,6 +194,8 @@ function memCleanOpen() {
     const map = loadMemoryMap(); let n = 0;
     const byFig = {}; pick.filter(x => x.kind === 'fig').forEach(x => { (byFig[x.id] = byFig[x.id] || new Set()).add(x.line); });
     Object.entries(byFig).forEach(([fid, del]) => { const keep = String(map[fid] || '').split('\n').filter(l => { if (del.has(l.trim())) { n++; return false; } return true; }); setFigureMemory(fid, keep.join('\n')); });
+    const ldel = {}; pick.filter(x => x.kind === 'learned').forEach(x => { (ldel[x.id] = ldel[x.id] || []).push(x.line); });
+    Object.entries(ldel).forEach(([fid, del]) => { let t = figureLearned(fid); del.forEach(d => { if (t.includes(d)) { t = t.replace(d, '').replace(/\s{2,}/g, ' '); n++; } }); setFigureLearned(fid, t.trim()); });
     const pdel = new Set(pick.filter(x => x.kind === 'profile').map(x => x.line));
     if (pdel.size) { const keep = String(globalProfile() || '').split('\n').filter(l => { if (pdel.has(l.trim())) { n++; return false; } return true; }); safeSet('companion_sharedProfile', keep.join('\n')); }
     logEvent('msg', { role: 'system', text: `🧹 Gedächtnis aufgeräumt: ${n} Einträge gelöscht.` });
@@ -751,6 +755,18 @@ Beschreibt nur, was tatsächlich auf dem Foto ist, und erfindet nichts hinzu. Sc
 // („ich will kommen") überhört, obwohl die App ihn schon als erlaubt vermerkt hatte.
 // 5.05: Regie - wer spricht in dieser Runde? Gruppen kippen ab vier Sprechern in Teilgespräche (Forschungsbericht),
 // und Modelle erkennen schlecht, wen ich angesprochen habe. Darum: höchstens 2-3 Sprecher, die Angesprochene zuerst.
+// 5.12: Kurzer Steckbrief der Figuren nahe am Ende der Anweisung (Forschungsbericht: nach etwa 8 Runden verlieren
+// Figuren ihren Charakter, weil das Modell die Beschreibung am Anfang immer weniger beachtet)
+function castReminderBlock() {
+  const cast = characters.filter(c => !c.isUser && !c.isNarrator).slice(0, 4); if (!cast.length) return '';
+  const one = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const lines = cast.map(c => {
+    const core = one(c.core).split(/(?<=[.!?])\s/)[0].slice(0, 140);
+    const ex = one(String(c.styleExamples || '').split(/\n/).find(l => l.trim().length > 8) || '').slice(0, 120);
+    return `${c.name.split(' ')[0]}: ${core || one(c.notes).slice(0, 120)}${ex ? ` - klingt etwa so: „${ex}"` : ''}`;
+  });
+  return `\n\nSO BLEIBT IHR EUCH TREU (Kurzfassung):\n${lines.join('\n')}`;
+}
 function regieBlock(autoStep) {
   const cast = characters.filter(c => !c.isUser && !c.isNarrator); if (cast.length < 2) return '';
   const last = [...history].reverse().find(m => m.role === 'user' || m.role === 'assistant');
@@ -971,7 +987,7 @@ ${deviceBlock}${micSenseHint()}${learnedBlock()}
 Wo ihr im Verlauf steht (Ausschnitt ${sceneStep + 1}): ${arcHint(sceneStep)}
 Die Szene soll sich über viele Ausschnitte hinweg aufbauen, nicht in einem. Jeder Ausschnitt bringt die Handlung einen erkennbaren Schritt weiter - wiederhole nie eine vorherige Zeile wörtlich.${retryNote}
 
-${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. Die allererste Zeile eurer Antwort ist kurz (höchstens acht Wörter) - so kann die Stimme sofort einsetzen, der Rest darf danach kommen. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${regieBlock(autoStep)}${userPriorityBlock(autoStep)}`;   // 5.05: deine letzten Worte ganz ans Ende (Forschung: Modelle folgen dem Ende am stärksten)
+${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. Die allererste Zeile eurer Antwort ist kurz (höchstens acht Wörter) - so kann die Stimme sofort einsetzen, der Rest darf danach kommen. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${regieBlock(autoStep)}${castReminderBlock()}${userPriorityBlock(autoStep)}`;   // 5.05: deine letzten Worte ganz ans Ende (Forschung: Modelle folgen dem Ende am stärksten)
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:

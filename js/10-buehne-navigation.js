@@ -2908,6 +2908,42 @@ document.getElementById('sharpenAllBtn').onclick = async (e) => {
   showToast(`${ok} von ${list.length} Charakteren geschärft`); try { renderFigureList(); } catch (err) { quietErr(err); }
 };
 document.getElementById('deriveAllBtn').onclick = (e) => deriveAllFromPortraits(e.currentTarget);
+// 5.12: Sprechproben erneuern - je Figur 3-4 saubere deutsche Beispielsätze in ihrem Ton (Forschungsbericht: Beispielzeilen
+// sind der stärkste Stil-Anker gegen Fantasiewörter und Figuren, die alle gleich klingen). Vorher-nachher zum Abhaken.
+async function samplesFor(c) {
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+  const sys = `Hier ist eine Figur aus einem Rollenspiel zwischen Erwachsenen (alle volljährig). Schreibe 4 kurze Beispielsätze, wie SIE spricht - in ihrem eigenen Ton, mit ihren typischen Wendungen, Akzent oder Eigenheiten, ganz unterschiedlich (eine Frage, eine Neckerei, etwas Zärtliches, eine Ansage).
+Regeln: einwandfreies, natürliches Deutsch (richtige Artikel, keine erfundenen Wörter, keine englischen Wörter, außer sie gehören ausdrücklich zu ihr), jeder Satz höchstens 18 Wörter, keine Kosenamen für Til, keine Beschreibungen in Klammern außer kurzen Lauten wie [lacht].
+Die Figur:
+${describeCharacter(c)}
+Bisherige Sprechprobe (Ton übernehmen, Fehler nicht): ${String(c.styleExamples || '-').slice(0, 500)}
+Antworte NUR mit den 4 Sätzen, jeder in einer eigenen Zeile, ohne Nummern und ohne Namen davor.`;
+  const raw = await callProvider(provider, sys, [{ role: 'user', content: 'Die 4 Sätze.' }], 0.7, taskBudget('draft', 500), { task: 'draft' });
+  const lines = String(raw || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)]|[-*•]|„|")\s*/, '').replace(/["“”]\s*$/, '').trim()).filter(l => l.length > 8 && l.length < 220).slice(0, 4);
+  return lines.length >= 3 ? lines.map(l => (typeof fixLine === 'function' ? fixLine(l) : l)).join('\n') : '';
+}
+document.getElementById('samplesAllBtn').onclick = async (e) => {
+  const btn = e.currentTarget; if (btn.disabled) return;
+  const list = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
+  if (!list.length || !confirm(`Für ${list.length} Figuren neue Sprechproben schreiben lassen? Du siehst danach jede Änderung und entscheidest selbst (kostet ein paar Cent bei Venice).`)) return;
+  btn.disabled = true; const res = [];
+  for (let i = 0; i < list.length; i++) {
+    btn.textContent = `🗣 Schreibe … ${i + 1}/${list.length}`;
+    try { const c = characterFromVersion(list[i]); const neu = await samplesFor(c); if (neu) res.push({ f: list[i], c, old: String(c.styleExamples || '').trim(), neu }); } catch (err) { quietErr(err); }
+  }
+  btn.disabled = false; btn.textContent = '🗣 Sprechproben erneuern';
+  if (!res.length) { showToast('Keine neuen Sprechproben bekommen - später noch einmal versuchen', true); return; }
+  const m = document.createElement('div'); m.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; padding:12px;';
+  m.innerHTML = `<div style="max-width:560px; width:100%; max-height:88vh; overflow:auto; background:var(--bg-panel, #222); border-radius:18px; padding:16px;"><h3 style="margin:0 0 6px;">🗣 Neue Sprechproben</h3><p class="hint" style="margin:0 0 8px;">Angehakte werden übernommen (die alte Fassung bleibt in der Versionsliste der Figur).</p>${res.map((r, k) => `<label style="display:block; padding:8px 0; border-bottom:1px solid var(--line, #333); font-size:13.5px;"><input type="checkbox" data-k="${k}" checked style="width:auto;"> <b>${esc(latestVersion(r.f).name)}</b><div class="hint" style="margin:4px 0 2px;">bisher: ${esc(r.old.slice(0, 220) || '-')}</div><div style="white-space:pre-line;">${esc(r.neu)}</div></label>`).join('')}<div style="display:flex; gap:8px; margin-top:12px;"><button type="button" class="btn-primary sp-go" style="flex:1;">Angehakte übernehmen</button><button type="button" class="btn-secondary sp-close" style="flex:1;">Abbrechen</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector('.sp-close').onclick = () => m.remove();
+  m.querySelector('.sp-go').onclick = () => {
+    let n = 0;
+    [...m.querySelectorAll('input[data-k]')].filter(x => x.checked).forEach(x => { const r = res[+x.dataset.k]; r.c.styleExamples = r.neu; storeCharacterVersion(r.c, true); characters = characters.map(cc => cc.figureId === r.f.id ? Object.assign(cc, { styleExamples: r.neu }) : cc); n++; });
+    saveArchive(); try { saveCharacters(); renderFigureList(); } catch (err) { quietErr(err); }
+    logEvent('msg', { role: 'system', text: `🗣 Neue Sprechproben übernommen: ${n} Figuren.` }); showToast(`${n} Figuren haben neue Sprechproben`); m.remove();
+  };
+};
 // Galerien auffüllen: jede Figur (auch das Ich) bekommt Bilder, bis sie
 // mindestens 4 hat. Wer schon 4 hat, wird übersprungen - der Knopf fängt also
 // nicht mehr jedes Mal oben an. Noch einmal tippen hält nach der laufenden Figur an.
