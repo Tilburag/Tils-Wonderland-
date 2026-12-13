@@ -1178,8 +1178,9 @@ const UNCENSORED_IMAGE = /lustify|z-image|chroma|wai|anime/i;
 // Überall dasselbe Bild: oben die Empfehlungen für genau diese Aufgabe, darunter
 // alle weiteren, jeweils mit Vermerk, was das Modell kann oder nicht kann.
 const TEXT_RECOMMENDED = {
-  chat: [['glm-5-3-flash-uncensored', 'neu (Nov. 2026), unzensiert, stark, sieht Bilder - erste Wahl'], ['venice-uncensored-1-2', 'fürs Rollenspiel, unzensiert - Ausweich'], ['venice-uncensored-role-play', 'fürs Rollenspiel gebaut'], ['qwen-3-6-plus', 'ausführlicher']],
-  motion: [['deepseek-v4-1-flash-1017', 'schnell, sauberes JSON - "Denkt vor" aus lassen'], ['glm-5-3-flash-uncensored', ''], ['venice-uncensored-1-2', ''], ['qwen-3-6-plus', '']],
+  // 5.14: Die drei Kandidaten zum Ausprobieren (Forschungsbericht „Immersion in der Companion App", Dez. 2026) - je Abend eins testen
+  chat: [['glm-5-3-flash-uncensored', '① jetzige Wahl - schnell, aber nachträglich entsperrt und komprimiert (Ursache für Fantasiewörter?)'], ['venice-uncensored-role-play', '② Rollenspiel-Spezialist (Mistral 24B), gutes Deutsch erwartet - Antworten höchstens ca. 3000 Wörter'], ['deepseek-v4-1-flash-1017-uncensored', '③ unzensiert, größeres Allround-Modell, schnell'], ['z-ai-glm-5-3-flash', 'Vergleich: dasselbe Modell unverändert - zeigt, ob das Entsperren schuld ist (kann Explizites ablehnen)'], ['venice-uncensored-1-2', 'unzensiert, Ausweich'], ['qwen-3-6-plus', 'groß, gutes Deutsch - aber ca. 7× teurer']],
+  motion: [['deepseek-v4-1-flash-1017', '① jetzige Wahl - schnell, sauberes JSON, „Denkt vor" aus lassen'], ['deepseek-v4-1-flash-1017-uncensored', '② dasselbe unzensiert - lehnt nie wegen des Textes ab'], ['venice-uncensored-1-2', '③ unzensiert, schnell, eigenes Sprachgefühl'], ['glm-5-3-flash-uncensored', '']],
   draft: [['glm-5-3-flash-uncensored', 'unzensiert, schreibt auch explizite Beschreibungen'], ['qwen-3-6-plus', 'ausführlicher'], ['z-ai-glm-5-3', 'stark, aber langsamer'], ['qwen-3-8-2-4t-a95b', 'sehr stark, aber langsam - lehnte bei dir Explizites ab']],
 };
 const VIDEO_RECOMMENDED = [['wan-2-7-enhanced-image-to-video', 'von Venice selbst empfohlen, am offensten'], ['wan-2.6-image-to-video', 'offen'], ['wan-2-6-image-to-video', 'offen'], ['ovi', 'offen']];
@@ -1557,8 +1558,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.13';
+const APP_VERSION = '5.14';
 const CHANGELOG = [
+  { v: '5.14', date: '2026-12-13', items: [
+    '🧪 Modelle zum Ausprobieren: Unter Einstellungen → KI & Bilder → Modelle je Aufgabe stehen bei „Gespräch" und „Bewegung" jetzt oben je drei Kandidaten mit ①②③ und kurzer Begründung - je Abend eins testen. Der veraltete Hinweis auf gemma-4 (abgeschaltet) ist raus.',
+  ] },
   { v: '5.13', date: '2026-12-13', items: [
     '🗺 Akzente und Satz-Prüfung vertragen sich: Figuren mit englischem oder amerikanischem Akzent dürfen weiter englische Wörter einstreuen („honestly", „really") - die Satz-Prüfung deutscht sie nur bei allen anderen ein. Artikel und Anweisungswörter werden weiter bei allen korrigiert.',
   ] },

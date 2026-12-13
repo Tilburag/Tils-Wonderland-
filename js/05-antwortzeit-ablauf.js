@@ -812,10 +812,10 @@ async function readChatStream(res, onDelta) {
 const TASKS = [
   { id: 'chat', label: 'Gespräch',
     hint: 'Schreibt die Zeilen der Figuren. Braucht gutes Deutsch, Figurentreue und Formattreue - kein Nachdenken. Hier entstehen fast alle Kosten, also lohnt sich hier ein günstiges Modell am meisten.',
-    tip: 'Gut geeignet: ein Rollenspiel- oder Uncensored-Modell mittlerer Größe, etwa venice-uncensored-role-play, gemma-4-uncensored oder qwen-3-6-plus. Reasoning-Modelle wie GLM 5.x kosten hier viel und schreiben nicht besser.' },
+    tip: 'Zum Ausprobieren (je Abend eins): ① glm-5-3-flash-uncensored (jetzt), ② venice-uncensored-role-play (Rollenspiel-Spezialist), ③ deepseek-v4-1-flash-1017-uncensored. Achte auf Fantasiewörter, Tempo und ob die Figur nach sich selbst klingt.' },
   { id: 'motion', label: 'Bewegung',
     hint: 'Übersetzt den Text in Bewegungswerte. Festes JSON-Schema, kein Nachdenken nötig - aber ein sehr kleines Modell bricht das Format.',
-    tip: 'Gut geeignet: dasselbe Modell wie fürs Gespräch, oder ein schnelles Allzweckmodell wie deepseek-v4-1-flash. Wenn die Meldung „Bewegungssteuerung Gerät 1" auftaucht, hier eine Stufe größer wählen.' },
+    tip: 'Zum Ausprobieren: ① deepseek-v4-1-flash-1017 (jetzt), ② deepseek-v4-1-flash-1017-uncensored, ③ venice-uncensored-1-2. Wenn die Meldung „Bewegungssteuerung Gerät 1" auftaucht, eine Stufe größer wählen.' },
   { id: 'vision', label: 'Bilder verstehen',
     hint: 'Schaut sich Bilder an: Figur aus Zeichnung, Beschreibung aus Foto. Muss Bilder verstehen können - die meisten Gesprächsmodelle können das nicht und antworten dann mit der leeren Vorlage.',
     tip: 'Leer lassen = glm-5-3-flash-uncensored (sieht Bilder und ist unzensiert). Oben stehen die unzensierten Bildmodelle. Beim Ableiten aus dem Profilbild probiert die App bei Ablehnung von selbst die nächsten.' },
