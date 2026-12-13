@@ -869,6 +869,18 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('Gedächtnis aufräumen: findet Test/Technik und Doppeltes, behält verbundene Augen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
+  const r = await page.evaluate(() => {
+    setFigureMemory('fx1', '1.12. Til hat heute nur ein Testgespräch geführt\n2.12. Band ihm mit verbundenen Augen eine Seidenbinde um\n3.12. Band ihm die Augen mit einer Seidenbinde zu, verbundenen Augen\n4.12. Til mag langsame Musik');
+    const f = memCleanFind().filter(x => x.id === 'fx1').map(x => x.why + ':' + x.line.slice(0, 12));
+    return f;
+  });
+  expect(r.length === 2 && /Test\/Technik:1\.12/.test(r[0]) && /doppelt:3\.12/.test(r[1]), 'gefunden: ' + r.join(' | '));
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.05: Zustimmungslaute, Satz-Prüfung, Testgespräch, schon erwähnte Erinnerungen, Regie', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true });
   const r = await page.evaluate(() => {
@@ -906,7 +918,7 @@ test('FapTap: vollständiger Mitschnitt mit Markierung und ⭐, als CSV', async 
     return { rows: c.rows.length, csv: ftbFullCsv(c), name: ftbFullName(c), last: ftbFull.last === c };
   });
   expect(r.rows === 80 && r.last, 'Zeilen: ' + r.rows);
-  expect(/t_ms,pos,dauer_ms,puls\n0,100,400,\n/.test(r.csv), 'CSV-Anfang: ' + r.csv.slice(0, 400));
+  expect(/t_ms,pos,dauer_ms,puls,atmung\n0,100,400,,\n/.test(r.csv), 'CSV-Anfang: ' + r.csv.slice(0, 400));
   expect(/fire/.test(r.csv) && /ganzes Video gut: ja/.test(r.csv), 'Markierungen fehlen');
   expect(/^faptap\/\d{4}-\d\d-\d\d_\d{6}_gut\.csv$/.test(r.name), 'Name: ' + r.name);
   expect(!errors.length, errors.join(' | '));

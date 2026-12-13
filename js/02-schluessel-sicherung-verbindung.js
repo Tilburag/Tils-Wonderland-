@@ -1885,7 +1885,10 @@ function ftbFullAdd(p, ms) {
   // 5.09: mit Puls, wenn der Gurt verbunden ist (leer sonst)
   const bpm = (typeof hr !== 'undefined' && hr.connected && hr.bpm) ? hr.bpm : '';
   if (bpm) c.hr = true;
-  if (c.rows.length < 200000) c.rows.push([now - c.start, p, ms, bpm]);
+  // 5.11: dazu Atmung/Laute aus dem Mikrofon (Körpergeräusche, 0-100), wenn die Auswertung läuft
+  const ar = (typeof micSense !== 'undefined' && micSense.analyser && typeof micSense.score === 'number') ? Math.round(micSense.score) : '';
+  if (ar !== '') c.ar = true;
+  if (c.rows.length < 200000) c.rows.push([now - c.start, p, ms, bpm, ar]);
 }
 function ftbFullMark(kind) { const c = ftbFull.cur || ftbFull.last; if (c) c.marks.push([Date.now() - c.start, kind]); }
 function ftbFullCsv(c) {
@@ -1895,9 +1898,9 @@ function ftbFullCsv(c) {
     `# Dauer ${Math.round(dur / 1000)} s · ${c.rows.length} Befehle · Gerät 1 ${c.dev ? 'verbunden' : 'nicht verbunden (nur Anzeige)'} · ganzes Video gut: ${c.good ? 'ja' : 'nein'}`,
     `# Markierungen (ms ab Start): ${c.marks.length ? c.marks.map(m => m[0] + ' ' + m[1]).join(' | ') : 'keine'}`,
     '# Spalten: t_ms = Zeit ab Start, pos = Ziel 0 (ganz unten) bis 999 (ganz oben), dauer_ms = so lange soll die Fahrt dauern',
-    `# Puls: ${c.hr ? 'ja (Spalte puls, Schläge pro Minute)' : 'kein Pulsgurt verbunden'}`,
+    `# Puls: ${c.hr ? 'ja (Spalte puls, Schläge pro Minute)' : 'kein Pulsgurt verbunden'} · Atmung/Laute: ${c.ar ? 'ja (Spalte atmung, 0-100 aus den Körpergeräuschen)' : 'nicht gemessen'}`,
     `# Kommentar von Til: ${c.comment ? c.comment.replace(/\s+/g, ' ') : '-'}`,
-    't_ms,pos,dauer_ms,puls', ...c.rows.map(r => r.join(','))].join('\n') + '\n';
+    't_ms,pos,dauer_ms,puls,atmung', ...c.rows.map(r => r.join(','))].join('\n') + '\n';
 }
 function ftbFullName(c) { const d = new Date(c.start), p = n => String(n).padStart(2, '0'); return `faptap/${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${c.good ? '_gut' : ''}.csv`; }
 function ftbFullFinish(why) {
@@ -2016,6 +2019,8 @@ const LM_VOICE_NO = /(nicht gut|gefällt mir nicht|hat mir nicht|mag ich nicht|z
 function ftbVoice(text) {
   const t = String(text || '').trim(); if (!t) return;
   ftbMic.heard = t; ftbMic.heardAt = Date.now(); ftbUiTick();
+  // 5.11: Alles Gesagte steht mit Zeitstempel im Mitschnitt („das hat mir gut gefallen", „gerade langweilig") - für Claude
+  try { if (t.split(/\s+/).length >= 2 && (ftbFull.cur || (ftbFull.last && Date.now() - (ftbFull.last.done || 0) < 60000))) { ftbFullMark('sagt: ' + t.replace(/[|\n\r]+/g, ' ').slice(0, 200)); logEvent('msg', { role: 'system', text: '📺 Kommentar im Mitschnitt: ' + t }); } } catch (e) { quietErr(e); }
   if (LM_VOICE_NO.test(t)) { logEvent('msg', { role: 'system', text: `📺 Gehört: „${t}" - nicht gemerkt.` }); return; }
   if (LM_VOICE_FIRE.test(t)) lmCapture('fire', 'voice');
   else if (LM_VOICE_UP.test(t)) lmCapture('up', 'voice');
@@ -2035,7 +2040,7 @@ function ftbMicStart() {
     ftbMic.rec = r;
   }
   ftbMic.on = true; try { ftbMic.rec.start(); } catch (e) { quietErr(e); }
-  logEvent('msg', { role: 'system', text: '📺 Mikrofon wertet mit aus („das hat mir gefallen", „genau so", „merken" …)' });
+  logEvent('msg', { role: 'system', text: '📺 Mikrofon wertet mit aus („das hat mir gefallen", „genau so", „merken" …) - alles Gesagte steht mit Zeitstempel im Mitschnitt' });
   ftbUiTick();
 }
 function ftbMicStop() { ftbMic.on = false; try { ftbMic.rec && ftbMic.rec.stop(); } catch (e) { quietErr(e); } ftbUiTick(); }

@@ -155,6 +155,50 @@ function phraseTired(lastAsst, plainLine) {
   }
   return Object.entries(P).filter(([, e]) => e.n >= 4).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([ph]) => ph);
 }
+// 5.11: Gedächtnis aufräumen - findet Erinnerungen aus Testgesprächen, Technik-Kram (Mikrofon, Gerät, App, Fehler)
+// und doppelte Einträge. Zeigt alles vorher an; gelöscht wird nur, was angehakt bleibt.
+const MEM_JUNK_RE = /(\b(test|tests|testgespräch|testlauf|testrunde|getestet|ausprobiert)\b|mikrofon|scribe|spracherkennung|bluetooth|einstellung|protokoll|claude|\bapp\b|absturz|neu ?laden|\bupdate\b|\bversion\b|ki-modell|venice|elevenlabs|faptap|intiface|\bakku\b|\bwlan\b)/i;
+function memCleanFind() {
+  const map = loadMemoryMap(), out = [];
+  Object.entries(map).forEach(([fid, text]) => {
+    const f = (typeof getFigure === 'function') ? getFigure(fid) : null; const name = f && latestVersion(f) ? latestVersion(f).name : fid;
+    const lines = String(text || '').split('\n').map(s => s.trim()).filter(Boolean); const seen = [];
+    lines.forEach((l, i) => {
+      let why = '';
+      if (MEM_JUNK_RE.test(l)) why = 'Test/Technik';
+      else { const w = new Set(memWords(l)); if (w.size >= 3) { const dup = seen.find(s => { const hit = [...w].filter(x => s.has(x)).length; return hit / w.size >= 0.75; }); if (dup) why = 'doppelt'; } seen.push(w); }
+      if (why) out.push({ kind: 'fig', id: fid, name, line: l, why, idx: i });
+    });
+  });
+  String(globalProfile() || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(l => { if (MEM_JUNK_RE.test(l)) out.push({ kind: 'profile', name: 'Was alle über dich wissen', line: l, why: 'Test/Technik' }); });
+  return out;
+}
+function memCleanOpen() {
+  const found = memCleanFind();
+  let m = document.getElementById('memCleanModal'); if (m) m.remove();
+  m = document.createElement('div'); m.id = 'memCleanModal';
+  m.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; padding:12px;';
+  const rows = found.map((x, k) => `<label style="display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px solid var(--line, #333); font-size:13.5px;"><input type="checkbox" data-k="${k}" checked style="width:auto; margin-top:3px;"><span><b>${esc(x.name.split(' ')[0])}</b> · <i>${x.why}</i><br>${esc(x.line)}</span></label>`).join('');
+  m.innerHTML = `<div style="max-width:520px; width:100%; max-height:85vh; overflow:auto; background:var(--bg-panel, #222); border-radius:18px; padding:16px;">
+    <h3 style="margin:0 0 6px;">🧹 Gedächtnis aufräumen</h3>
+    <p class="hint" style="margin:0 0 8px;">${found.length ? `${found.length} Einträge sehen nach Test, Technik oder Doppelung aus. Hake ab, was bleiben soll - gelöscht wird nur, was angehakt ist.` : 'Nichts gefunden - das Gedächtnis sieht sauber aus.'}</p>
+    ${rows}
+    <div style="display:flex; gap:8px; margin-top:12px;">${found.length ? '<button type="button" class="btn-primary mc-go" style="flex:1;">Angehakte löschen</button>' : ''}<button type="button" class="btn-secondary mc-close" style="flex:1;">Schließen</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector('.mc-close').onclick = () => m.remove();
+  const go = m.querySelector('.mc-go');
+  if (go) go.onclick = () => {
+    const pick = [...m.querySelectorAll('input[data-k]')].filter(c => c.checked).map(c => found[+c.dataset.k]);
+    const map = loadMemoryMap(); let n = 0;
+    const byFig = {}; pick.filter(x => x.kind === 'fig').forEach(x => { (byFig[x.id] = byFig[x.id] || new Set()).add(x.line); });
+    Object.entries(byFig).forEach(([fid, del]) => { const keep = String(map[fid] || '').split('\n').filter(l => { if (del.has(l.trim())) { n++; return false; } return true; }); setFigureMemory(fid, keep.join('\n')); });
+    const pdel = new Set(pick.filter(x => x.kind === 'profile').map(x => x.line));
+    if (pdel.size) { const keep = String(globalProfile() || '').split('\n').filter(l => { if (pdel.has(l.trim())) { n++; return false; } return true; }); safeSet('companion_sharedProfile', keep.join('\n')); }
+    logEvent('msg', { role: 'system', text: `🧹 Gedächtnis aufgeräumt: ${n} Einträge gelöscht.` });
+    showToast(`${n} Einträge aus dem Gedächtnis gelöscht`); m.remove();
+  };
+}
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'memCleanBtn') memCleanOpen(); });
 function memoryBlock() {
   const parts = [];
   const profile = sharedProfile();

@@ -1557,8 +1557,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.10';
+const APP_VERSION = '5.11';
 const CHANGELOG = [
+  { v: '5.11', date: '2026-12-13', items: [
+    '🫁 Im Mitschnitt steht jetzt auch deine Atmung bzw. deine Laute (aus den Körpergeräuschen übers Mikrofon, 0-100) neben Bewegung und Puls - alles auf einer Zeitachse.',
+    '🧹 Gedächtnis aufräumen: Unter Figuren gibt es den Knopf „Gedächtnis aufräumen“. Er sucht Erinnerungen aus Testgesprächen, Technik-Kram (Mikrofon, App, Einstellungen …) und doppelte Einträge, zeigt sie dir an - gelöscht wird nur, was du angehakt lässt.',
+    '🎤 Live-Kommentare im Mitschnitt: Ist im FapTap-Fenster „🎤 Stimme auswerten" an, steht alles, was du während des Videos sagst („das hat mir gut gefallen", „gerade ein bisschen langweilig"), mit Zeitstempel im Mitschnitt und geht so an Claude. Merk-Wörter wie „merken" wirken wie bisher.',
+  ] },
   { v: '5.10', date: '2026-12-13', items: [
     '⚡ Vorlauf auch mit nur einer Figur: Der erste Satz wird gesprochen, während der Rest der Antwort noch entsteht. Mit nur einer Figur schreibt das Modell oft ohne „Name:" - dann griff der Vorlauf nie (im Protokoll vom 12.12. mit Luna kein einziges Mal). Jetzt schon.',
   ] },
