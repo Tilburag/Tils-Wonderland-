@@ -869,6 +869,34 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.21: Edge/Welle folgt Körperstellen im Gespräch (Eier unten, Po innen) und Muster mit Stärke', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100', companion_wordAnchors: '1' } });
+  const r = await page.evaluate(() => {
+    welle.ws = { readyState: 1, bufferedAmount: 0, send() {}, close() {} };
+    const p1 = [{ text: 'Ich krault sanft deine Eier, ganz langsam.' }]; addWordAnchors(p1);
+    const zc = (p1[0].cues || []).filter(c => c.cue.what === 'zone').map(c => c.cue);
+    if (zc[0]) applyAnchor(zc[0]);
+    const low = welleLevels4(0, 0), lowEdge = edgeFollowLevels(0.1);
+    edge.override = null;
+    const p2 = [{ text: 'Mein Finger gleitet fest in deinen Po.' }]; addWordAnchors(p2);
+    const zc2 = (p2[0].cues || []).filter(c => c.cue.what === 'zone').map(c => c.cue);
+    if (zc2[0]) applyAnchor(zc2[0]);
+    const high = welleLevels4(0, 0);
+    edgeCommand('edge brandung stark 10s'); const a1 = edge.override.amp;
+    edgeCommand('edge pulskette sanft'); const a2 = edge.override.amp;
+    edge.override = null; welle.ws = null;
+    return { zc, zc2, low, lowEdge, high, a1, a2 };
+  });
+  expect(r.zc.length && r.zc[0].zone === 'mulde' && r.zc[0].amp < 0.6, 'Eier/sanft: ' + JSON.stringify(r.zc));
+  expect(r.low[3] > r.low[0] && r.low[0] === 0, 'Welle unten: ' + JSON.stringify(r.low));
+  expect(r.lowEdge[1] > 0 && r.lowEdge[0] === 0, 'Edge Arm: ' + JSON.stringify(r.lowEdge));
+  expect(r.zc2.length && r.zc2[0].zone === 'anal' && r.zc2[0].amp === 1, 'Po/fest: ' + JSON.stringify(r.zc2));
+  expect(r.high[0] > r.high[3], 'Welle innen: ' + JSON.stringify(r.high));
+  expect(r.a1 === 1 && r.a2 === 0.45, 'Stärken: ' + r.a1 + ' / ' + r.a2);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.20: Welle-Muster wandern über 4 Motoren (hoch: erst Mulde, dann Kopf), Edge bekommt Pulskette', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100' } });
   const r = await page.evaluate(() => {

@@ -1559,8 +1559,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.20';
+const APP_VERSION = '5.21';
 const CHANGELOG = [
+  { v: '5.21', date: '2026-12-14', items: [
+    '🎯 Edge und Welle folgen dem Gespräch: Ist von den Eiern oder vom Kraulen die Rede, vibriert unten (Mulde/Arm); beim Damm der Damm; bei Po, anal oder Prostata innen (Kopf und Wölbung). „Sanft" oder „fest" im selben Satz bestimmt die Stärke - wie bei Gerät 1, das den Worten folgt.',
+    '🎚 Muster gibt es jetzt in Stärken: Figuren können „sanft", „mittel" oder „stark" anhängen (z. B. Brandung stark, Pulskette sanft).',
+  ] },
   { v: '5.20', date: '2026-12-14', items: [
     '🌊 Vibrationsmuster, die über den Körper wandern: Bei der Eigenbau-Welle laufen Wellen jetzt echt über alle 4 Motoren (Hoden → Damm → Wölbung → Kopf und zurück). Neu für die Figuren: Brandung, Pulskette (Stöße wandern nach oben, jeder stärker), Anschwellen (immer schneller und stärker), Atem. Funktioniert auch mit dem Edge 2 (zwei Motoren).',
   ] },

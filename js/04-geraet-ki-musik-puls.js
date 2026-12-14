@@ -138,10 +138,25 @@ function addWordAnchors(pieces) {
     });
     if (p.cues) p.cues.sort((a, b) => a.at - b.at);
   });
-  if (added || slowed) logEvent('msg', { role: 'system', text: `Gerät folgt den Worten: ${added} Stelle(n)${slowed ? `, ${slowed} Marker an „langsam" angepasst` : ''}.` });
+  // 5.21: Edge/Welle folgt den Körperstellen, von denen gerade gesprochen wird
+  let zoned = 0;
+  try {
+    if (typeof edgeConnected === 'function' && edgeConnected()) pieces.forEach(p => {
+      if (!p || !p.text || p.silent) return;
+      const text = String(p.text);
+      edgeZoneCues(text).forEach(z => {
+        const near = text.slice(Math.max(0, z.at - 60), z.at + 60);
+        const amp = /(?<![\p{L}])(?:sanft|zart|leicht|zärtlich|sachte|vorsichtig)(?![\p{L}])/iu.test(near) ? 0.45 : /(?<![\p{L}])(?:fest|fester|hart|härter|heftig|tief|stark|kräftig)(?![\p{L}])/iu.test(near) ? 1 : 0.75;
+        p.cues = (p.cues || []).concat([{ at: z.at, cue: { kind: 'anchor', what: 'zone', zone: z.zone, word: z.word, amp, label: 'Stelle „' + z.word + '"' } }]); zoned++;
+      });
+      if (p.cues) p.cues.sort((a, b) => a.at - b.at);
+    });
+  } catch (e) { quietErr(e); }
+  if (added || slowed || zoned) logEvent('msg', { role: 'system', text: `Gerät folgt den Worten: ${added} Stelle(n)${slowed ? `, ${slowed} Marker an „langsam" angepasst` : ''}${zoned ? `, Edge/Welle: ${zoned} Körperstelle(n)` : ''}.` });
   return added;
 }
 function applyAnchor(cue) {
+  if (cue.what === 'zone') { try { edgeZone(cue); } catch (e) { quietErr(e); } return; }
   const dev = device1;
   if (sigLocked(1, false, cue.label)) return;
   const st = dev.getState() || {};

@@ -232,7 +232,8 @@ function wellePattern(kind, p, e) {
 // 4 Kanäle für die Welle: bei einem Wellen-Muster echt über alle 4 Motoren; im Folgemodus „Welle" wandert jede Bewegung hinauf
 function welleLevels4(a, b) {
   const k = (+localStorage.getItem('companion_edgeStrength') || 70) / 100, ov = edge.override && Date.now() < edge.override.until ? edge.override : null;
-  if (ov && WELLE_KINDS[ov.kind]) { const e = (Date.now() - (ov.t0 || 0)) / 1000; return WELLE_POS.map(p => 20 * k * (wellePattern(ov.kind, p, e) || 0)); }
+  if (ov && ov.kind === 'zones') return zoneValue(ov.z, ov.zone, (Date.now() - ov.t0) / 1000).map(x => 20 * k * x);
+  if (ov && WELLE_KINDS[ov.kind]) { const e = (Date.now() - (ov.t0 || 0)) / 1000; return WELLE_POS.map(p => 20 * k * (ov.amp || 1) * (wellePattern(ov.kind, p, e) || 0)); }
   try {
     const info = !ov && device1.motionInfo ? device1.motionInfo() : null;
     if (info && info.running && info.texture !== 'stop' && (localStorage.getItem('companion_edgeFollow') || 'takt') === 'welle' && !/tremor|zitterhub|hold/.test(info.texture)) {
@@ -291,10 +292,44 @@ function edgeCommand(inner) {
   const t = String(inner || '').toLowerCase().trim(); let m; const dur = (x, d) => Math.max(1, Math.min(60, parseFloat(String(x || d).replace(',', '.')))) * 1000;
   if (/^edge\s*(aus|stopp|stop|0)$/.test(t)) { edge.override = { kind: 'fix', a: 0, b: 0, until: Date.now() + 8000 }; return true; }
   if ((m = t.match(/^edge\s*(\d{1,2})\s*[\/,]\s*(\d{1,2})(?:\s+(\d+(?:[.,]\d+)?)\s*s\w*)?$/))) { edge.override = { kind: 'fix', a: +m[1], b: +m[2], until: Date.now() + dur(m[3], 8) }; return true; }
-  if ((m = t.match(/^edge\s*(wechsel|pingpong|welle|puls|kopf|arm|beide|necken|aufwärts|aufwaerts|hoch|abwärts|abwaerts|runter|treppe|herzschlag|kitzeln|sturm|echo|brandung|pulskette|anschwellen|atem)(?:\s+(\d+(?:[.,]\d+)?)\s*s\w*)?$/))) { edge.override = { kind: m[1], until: Date.now() + dur(m[2], 10), t0: Date.now() }; return true; }
+  // 5.21: optional mit Stärke - „edge brandung stark 10s", „edge pulskette sanft"
+  if ((m = t.match(/^edge\s*(wechsel|pingpong|welle|puls|kopf|arm|beide|necken|aufwärts|aufwaerts|hoch|abwärts|abwaerts|runter|treppe|herzschlag|kitzeln|sturm|echo|brandung|pulskette|anschwellen|atem)(?:\s+(sanft|leicht|zart|mittel|stark|fest|heftig|voll))?(?:\s+(\d+(?:[.,]\d+)?)\s*s\w*)?(?:\s+(sanft|leicht|zart|mittel|stark|fest|heftig|voll))?$/))) { edge.override = { kind: m[1], until: Date.now() + dur(m[3], 10), t0: Date.now(), amp: edgeAmp(m[2] || m[4]) }; return true; }
   return false;
 }
+function edgeAmp(w) { return !w ? 1 : /sanft|leicht|zart/.test(w) ? 0.45 : /mittel/.test(w) ? 0.7 : 1; }
+// 5.21: Stellen am Körper, von denen im Gespräch die Rede ist (Eier, Damm, Po/Prostata) - die Welle/der Edge vibriert genau dort
+const EDGE_ZONE_WORDS = [
+  { zone: 'mulde', re: /(?<![\p{L}])(?:eier\p{L}*|hoden|sack|beutel|kraul\p{L}*)(?![\p{L}])/giu },
+  { zone: 'damm', re: /(?<![\p{L}])(?:damm|dammes|perineum)(?![\p{L}])/giu },
+  { zone: 'anal', re: /(?<![\p{L}])(?:anal\p{L}*|po|poloch|hintern|arsch\p{L}*|prostata|rosette|hintereingang|in (?:dich|dir) (?:rein|hinein|drin)|finger in (?:dich|dir))(?![\p{L}])/giu },
+];
+function edgeZoneCues(text) {
+  const out = [];
+  EDGE_ZONE_WORDS.forEach(w => { w.re.lastIndex = 0; let mm; while ((mm = w.re.exec(text))) out.push({ at: mm.index, zone: w.zone, word: mm[0] }); });
+  out.sort((a, b) => a.at - b.at);
+  return out.filter((z, i) => !(i > 0 && out[i - 1].zone === z.zone && z.at - out[i - 1].at < 80));
+}
+function edgeZone(cue) {
+  if (!edgeConnected()) return;
+  const ov = edge.override;
+  if (ov && Date.now() < ov.until && ov.kind !== 'zones' && Date.now() - (ov.t0 || 0) < 4000) return;   // ein frischer Befehl der Figur hat Vorrang
+  const a = cue.amp || 0.75, z = { kopf: 0, woelb: 0, damm: 0, mulde: 0 };
+  if (cue.zone === 'mulde') z.mulde = a; else if (cue.zone === 'damm') { z.damm = a; z.mulde = a * 0.3; } else { z.kopf = a; z.woelb = a * 0.75; }
+  edge.override = { kind: 'zones', z, zone: cue.zone, until: Date.now() + 6000, t0: Date.now() };
+  logEvent('msg', { role: 'system', text: `Edge/Welle folgt dem Wort „${cue.word}": ${cue.zone === 'mulde' ? 'Hoden (Mulde/Arm)' : cue.zone === 'damm' ? 'Damm' : 'innen (Kopf und Wölbung)'}${cue.amp && cue.amp !== 0.75 ? (cue.amp < 0.6 ? ', sanft' : ', fest') : ''}` });
+}
+function zoneValue(z, zone, e) {
+  // kraulen/Hoden: lebendig flatternd; innen: ruhiges Wogen; Damm: gleichmäßig mit leichtem Puls
+  const mod = zone === 'mulde' ? 0.65 + 0.35 * Math.abs(Math.sin(e * 5.3) * Math.sin(e * 2.1)) : zone === 'damm' ? 0.8 + 0.2 * Math.sin(e * 4) : 0.75 + 0.25 * Math.sin(e * 1.7);
+  return [z.kopf * mod, z.woelb * mod, z.damm * mod, z.mulde * mod];
+}
 function edgeFollowLevels(dt) {
+  const ov0 = edge.override && Date.now() < edge.override.until ? edge.override : null;
+  if (ov0 && ov0.kind === 'zones') { const k = (+localStorage.getItem('companion_edgeStrength') || 70) / 100, v = zoneValue(ov0.z, ov0.zone, (Date.now() - ov0.t0) / 1000); return [20 * k * Math.max(v[0], v[1]), 20 * k * Math.max(v[2], v[3])]; }
+  const r = edgeFollowLevelsRaw(dt), amp = ov0 && ov0.amp ? ov0.amp : 1;
+  return amp === 1 ? r : [r[0] * amp, r[1] * amp];
+}
+function edgeFollowLevelsRaw(dt) {
   const info = device1.motionInfo ? device1.motionInfo() : null; const k = (+localStorage.getItem('companion_edgeStrength') || 70) / 100;
   const ov = edge.override && Date.now() < edge.override.until ? edge.override : null;
   if (ov) { const e = (Date.now() - (ov.t0 || 0)) / 1000;
@@ -345,7 +380,7 @@ async function edgeTest() {
 }
 function edgeBlock() {
   if (!edgeConnected()) return '';
-  return `\n\nPROSTATA-VIBRATOR (${welleConnected() && !edgeBleConnected() ? 'Eigenbau „Welle“' : 'Lovense Edge 2'}) ist verbunden - zwei Motoren, getrennt steuerbar: der KOPF (innen, an der Prostata) und der ARM (außen - liegt an Damm und Eiern an und krault sie fast). Ohne Anweisung folgen sie der Bewegung (Kopf = Intensität, Arm pulsiert im Takt). Eine Figur kann ihn gezielt einsetzen - als Necken, Strafe, Belohnung, Überraschung - mit Markern: <<edge 15/5>> (Kopf 15, Arm 5 von 20, gilt 8 s), <<edge 20/20 4s>>, <<edge wechsel 8s>> (Kopf und Arm im Wechsel), <<edge welle>> (gegeneinander), <<edge aufwärts>> (Wellen von Damm und Eiern hinauf zur Prostata), <<edge abwärts>>, <<edge echo>> (erst unten, dann innen nachhallend), <<edge treppe>> (Stufe für Stufe stärker), <<edge herzschlag>>, <<edge brandung>> (Welle hinauf und wieder hinunter), <<edge pulskette>> (kurze Stöße wandern von unten nach oben, jeder stärker), <<edge anschwellen 20s>> (wird immer schneller und stärker), <<edge atem>> (langsames An- und Abschwellen), <<edge kitzeln>> (der Arm krault die Eier, der Kopf ruhig), <<edge sturm>> (wild durcheinander), <<edge puls>>, <<edge necken>> (kurze Stöße, dann nichts), <<edge kopf>>, <<edge arm>>, <<edge aus>>. Beschreiben, was der Arm an den Eiern tut, ist ausdrücklich erlaubt. Nicht dauernd - gezielt, wenn es zur Handlung passt (eine Figur „drückt den Knopf", flüstert, was sie tut).`;
+  return `\n\nPROSTATA-VIBRATOR (${welleConnected() && !edgeBleConnected() ? 'Eigenbau „Welle“' : 'Lovense Edge 2'}) ist verbunden - zwei Motoren, getrennt steuerbar: der KOPF (innen, an der Prostata) und der ARM (außen - liegt an Damm und Eiern an und krault sie fast). Ohne Anweisung folgen sie der Bewegung (Kopf = Intensität, Arm pulsiert im Takt). Eine Figur kann ihn gezielt einsetzen - als Necken, Strafe, Belohnung, Überraschung - mit Markern: <<edge 15/5>> (Kopf 15, Arm 5 von 20, gilt 8 s), <<edge 20/20 4s>>, <<edge wechsel 8s>> (Kopf und Arm im Wechsel), <<edge welle>> (gegeneinander), <<edge aufwärts>> (Wellen von Damm und Eiern hinauf zur Prostata), <<edge abwärts>>, <<edge echo>> (erst unten, dann innen nachhallend), <<edge treppe>> (Stufe für Stufe stärker), <<edge herzschlag>>, Stärke anhängen: sanft / mittel / stark (z. B. <<edge brandung stark 10s>>, <<edge pulskette sanft>>), <<edge brandung>> (Welle hinauf und wieder hinunter), <<edge pulskette>> (kurze Stöße wandern von unten nach oben, jeder stärker), <<edge anschwellen 20s>> (wird immer schneller und stärker), <<edge atem>> (langsames An- und Abschwellen), <<edge kitzeln>> (der Arm krault die Eier, der Kopf ruhig), <<edge sturm>> (wild durcheinander), <<edge puls>>, <<edge necken>> (kurze Stöße, dann nichts), <<edge kopf>>, <<edge arm>>, <<edge aus>>. Beschreiben, was der Arm an den Eiern tut, ist ausdrücklich erlaubt. Ganz von selbst vibriert die passende Stelle, wenn ihr sie im Gespräch berührt oder nennt - Eier/kraulen: unten, Damm: Damm, Po/anal/Prostata: innen; „sanft"/„fest" im selben Satz bestimmt die Stärke. Die Marker braucht ihr nur für Muster und Überraschungen. Nicht dauernd - gezielt, wenn es zur Handlung passt (eine Figur „drückt den Knopf", flüstert, was sie tut).`;
 }
 // ---------- 🌙 Geführter Abend: Ankommen → Vorspiel → Spiel → Finale → Nachglühen ----------
 const guided = { startAt: 0, readyAt: 0, came: false, afterN: -1, devKey: '', nudgeAt: 0, endShown: false, phaseLogged: '' };
