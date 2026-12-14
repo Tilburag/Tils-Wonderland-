@@ -1235,11 +1235,13 @@ const conductor = { lastChangeN: -99, pending: null, exits: [], note: '', noteN:
 function aiCast() { return characters.filter(c => !c.isUser && !c.isNarrator); }
 function replyCount() { return (typeof history !== 'undefined' ? history : []).filter(m => m.role === 'assistant').length; }
 function conductorPool() { const inIds = new Set(characters.map(c => c.figureId)); return surprisePool().filter(x => !inIds.has(x.f.id)); }
-function conductorEnter(f, why) {
+function conductorEnter(f, why, how) {
   const v = latestVersion(f); addFigureToCast(f.id); try { ensureVoiceReady(f.id); } catch (e) { quietErr(e); }
   // 4.23: bis sie wirklich gesprochen hat, wird ihr Auftritt bei jeder Antwort wiederholt (höchstens 3-mal)
   conductor.newbies = (conductor.newbies || []).filter(x => x.name !== v.name).concat([{ name: v.name, startN: replyCount(), tries: 0 }]);
-  conductor.note += `\nAUFTRITT: ${v.name} kommt JETZT dazu${why ? ' (' + why + ')' : ''} - sie tritt in dieser Antwort auf, in ihrer Art, mit ihrer eigenen Stimme; die anderen reagieren darauf (überrascht, erfreut, eifersüchtig - je nach Charakter und Beziehung).`;
+  conductor.note += `\nAUFTRITT: ${v.name} kommt JETZT dazu${why ? ' (' + why + ')' : ''} - sie tritt in dieser Antwort auf, in ihrer Art, mit ihrer eigenen Stimme; die anderen reagieren darauf (überrascht, erfreut, eifersüchtig - je nach Charakter und Beziehung).`
+    // 5.18: Niemand taucht einfach auf - der Auftritt muss für Til erkennbar sein (Til fand ein plötzliches „Til! Wo bleibst du?" ohne Einführung verwirrend)
+    + ` WIE SIE HEREINKOMMT, muss man hören oder lesen - ${how ? 'so: ' + how : 'passend zu Ort und Lage, z. B. es klingelt an der Tür, ein Schlüssel im Schloss, sie kommt aus der Küche oder dem Bad, eine der anderen hat sie angerufen oder hereingeholt'}. Läuft gerade ein Telefonat (jemand ist nur am Telefon), dann ruft sie an, Tils oder ihr Handy klingelt, oder sie steht bei Til vor der Tür - und es wird ausgesprochen. Ihr erster Satz nennt erkennbar, wer sie ist (z. B. „Ich bin's, ${v.name.split(' ')[0]} …"). Eine Figur darf sie auch selbst dazuholen („Warte, ich ruf ${v.name.split(' ')[0]} an").`;
   conductor.lastChangeN = replyCount(); logEvent('msg', { role: 'system', text: `🎼 Dirigent: ${v.name} kommt dazu${why ? ' - ' + why : ''}` }); showToast(`🎼 ${v.name.split(' ')[0]} kommt dazu`);
 }
 function conductorExit(c, why) {
@@ -1263,7 +1265,7 @@ function conductorBefore(userText) {
     conductor.gone = conductor.gone.filter(n => !characters.some(c => c.name === n));
     const spoke = (name, fromN) => { const first = name.split(' ')[0].toLowerCase(); return history.filter(m => m.role === 'assistant').slice(fromN).some(m => String(m.content || '').split('\n').some(l => { const k = l.replace(/^[\s*_]+/, '').toLowerCase(); return k.startsWith(first) && k.indexOf(':') > 0 && k.indexOf(':') <= first.length + 30; })); };
     conductor.newbies = (conductor.newbies || []).filter(x => characters.some(c => c.name === x.name) && !spoke(x.name, x.startN) && x.tries < 3);
-    conductor.newbies.forEach(x => { x.tries++; conductor.note += `\nNEU DABEI: ${x.name} ist gerade dazugekommen und hat noch NICHTS gesagt - sie spricht in dieser Antwort unbedingt (eigene Zeile mit ihrem Namen), stellt sich in ihrer Art vor, und die anderen begrüßen sie.`; });
+    conductor.newbies.forEach(x => { x.tries++; conductor.note += `\nNEU DABEI: ${x.name} ist gerade dazugekommen und hat noch NICHTS gesagt - sie spricht in dieser Antwort unbedingt (eigene Zeile mit ihrem Namen), stellt sich in ihrer Art vor, und die anderen begrüßen sie. Ihr Hereinkommen wird hörbar gemacht (Klingel, Tür, Anruf, aus einem anderen Raum) - sie taucht nicht einfach unvermittelt auf.`; });
   } catch (e) { quietErr(e); }
   if (hostActive()) { return hostBefore(userText).catch(quietErr); }   // im Salon mischt die Gastgeberin, nicht der Dirigent
   const t = String(userText || '').toLowerCase(); const pool = surprisePool();
@@ -1326,7 +1328,7 @@ function conductorBefore(userText) {
   if (!conductorOn() || !conductor.pending) return;
   const d = conductor.pending; conductor.pending = null;
   if (d.remove) { const c = characters.find(c => c.figureId === d.remove); if (c && aiCast().length > 1) conductorExit(c, d.why); }
-  if (d.add) { const f = figureArchive.find(f => f.id === d.add); if (f && !characters.some(c => c.figureId === f.id) && aiCast().length - conductor.exits.length < conductorMax()) conductorEnter(f, d.why); }
+  if (d.add) { const f = figureArchive.find(f => f.id === d.add); if (f && !characters.some(c => c.figureId === f.id) && aiCast().length - conductor.exits.length < conductorMax()) conductorEnter(f, d.why, d.how); }
 }
 function conductorBlock() { return conductor.note ? '\n\nBESETZUNG ÄNDERT SICH (nur für diese Antwort):' + conductor.note : ''; }
 // nach einer Antwort im Hintergrund überlegen, ob jemand dazukommen oder gehen sollte
@@ -1346,12 +1348,14 @@ Gerade dabei (${cast.length}, höchstens ${max} gleichzeitig): ${cast.map(c => c
 Könnten dazukommen: ${pool.map(x => x.v.name + ' - ' + figureGist(x.v) + ((x.v.core || '').match(/Motiv:[^\n|]*/) ? ' | ' + x.v.core.match(/Motiv:[^\n|]*/)[0].slice(0, 90) : '') + (cast.map(c => rel(c, x.v)).filter(Boolean).join(', ') ? ' | Beziehung: ' + cast.map(c => rel(c, x.v)).filter(Boolean).join(', ') : '')).join('; ')}
 Tils letzte Worte: ${recentUser || '(nichts)'}
 Zuletzt in der Szene: ${recentScene.slice(0, 1000)}
-Antworte NUR als JSON: {"aktion": "keine" | "dazu" | "raus" | "tausch", "dazu": "Name oder leer", "raus": "Name oder leer", "warum": "ein kurzer Satz"}`;
+Wichtig für "warum": Schreib ehrlich, woher der Anlass kommt - aus Tils eigenen Worten ODER aus der Handlung bzw. dem Wunsch einer Figur (z. B. „Vanessa will ihre Freundin dabeihaben"). Gib Andeutungen der Figuren nicht als Tils Wunsch aus.
+Bei "dazu": In "auftritt" ein kurzer Satz, WIE sie erkennbar in die Szene kommt - passend zu Ort und Lage (es klingelt, Schlüssel im Schloss, kommt aus der Küche, ruft an, eine Figur holt sie dazu). Ist gerade jemand nur am Telefon, eher Anruf oder Klingeln an Tils Tür.
+Antworte NUR als JSON: {"aktion": "keine" | "dazu" | "raus" | "tausch", "dazu": "Name oder leer", "raus": "Name oder leer", "warum": "ein kurzer Satz", "auftritt": "wie sie hereinkommt oder leer"}`;
     const j = parseJsonLoose(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.7, Math.max(300, taskBudget('draft', 300)), { task: 'draft' }));
     if (!j || !j.aktion || j.aktion === 'keine') { logEvent('msg', { role: 'system', text: '🎼 Dirigent: Besetzung bleibt' + (j && j.warum ? ' - ' + j.warum : '') }); return; }
     const addX = j.dazu ? pool.find(x => x.v.name === matchSpeakerName(j.dazu, pool.map(y => y.v.name))) : null;
     const remC = j.raus ? cast.find(c => c.name === matchSpeakerName(j.raus, cast.map(y => y.name))) : null;
-    const d = { add: /dazu|tausch/.test(j.aktion) && addX ? addX.f.id : null, remove: /raus|tausch/.test(j.aktion) && remC ? remC.figureId : null, why: String(j.warum || '').slice(0, 140) };
+    const d = { add: /dazu|tausch/.test(j.aktion) && addX ? addX.f.id : null, remove: /raus|tausch/.test(j.aktion) && remC ? remC.figureId : null, why: String(j.warum || '').slice(0, 140), how: String(j.auftritt || '').slice(0, 160) };
     if (d.add && !d.remove && cast.length >= max) { const weakest = cast[0]; d.remove = weakest.figureId; }
     if (d.add || d.remove) { conductor.pending = d; logEvent('msg', { role: 'system', text: `🎼 Dirigent plant: ${d.add ? latestVersion(addX.f).name + ' dazu' : ''}${d.add && d.remove ? ', ' : ''}${d.remove ? (characters.find(c => c.figureId === d.remove) || {}).name + ' raus' : ''} - ${d.why}` }); }
   } catch (e) {

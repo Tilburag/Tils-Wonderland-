@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.17';
+const APP_VERSION = '5.18';
 const CHANGELOG = [
+  { v: '5.18', date: '2026-12-14', items: [
+    '🚪 Neue Figuren tauchen nicht mehr einfach auf: Wer dazukommt, wird erkennbar eingeführt - es klingelt, ein Schlüssel im Schloss, sie kommt aus der Küche, ruft an, oder eine andere Figur holt sie dazu. Ihr erster Satz sagt, wer sie ist. Figuren dürfen weiterhin selbst jemanden dazuholen.',
+  ] },
   { v: '5.17', date: '2026-12-14', items: [
     '📺 FapTap-Brücke verbindet nur noch, wenn du den FapTap-Bildschirm öffnest - nicht mehr ständig im Hintergrund, wenn FapTap gar nicht läuft.',
     '🗣 Missglückte Bewegungsanweisungen wie „halber Weg, halten" werden nicht mehr vorgelesen.',
