@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.18';
+const APP_VERSION = '5.19';
 const CHANGELOG = [
+  { v: '5.19', date: '2026-12-14', items: [
+    '⌨️ Getippte Nachrichten wirken jetzt wie gesprochene: Sie unterbrechen die laufende Stimme und bekommen dieselbe schnelle Antwort (erster Satz spricht schon, während der Rest entsteht). Vorher warteten sie, bis die Figur fertig war - hing die Stimme, blieb die Antwort stumm.',
+  ] },
   { v: '5.18', date: '2026-12-14', items: [
     '🚪 Neue Figuren tauchen nicht mehr einfach auf: Wer dazukommt, wird erkennbar eingeführt - es klingelt, ein Schlüssel im Schloss, sie kommt aus der Küche, ruft an, oder eine andere Figur holt sie dazu. Ihr erster Satz sagt, wer sie ist. Figuren dürfen weiterhin selbst jemanden dazuholen.',
   ] },

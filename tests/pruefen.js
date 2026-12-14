@@ -869,6 +869,25 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.19: getippte Nachricht unterbricht laufende Antwort statt zu warten', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  const r = await page.evaluate(async () => {
+    const calls = []; const orig = window.askActive; const mode0 = currentMode; currentMode = 'live';
+    window.askActive = async (text, opts) => { calls.push({ text, opts: opts || null }); };
+    try {
+      activeReplies = 0; els.textInput.value = 'Hallo'; sendTypedMessage();
+      activeReplies = 1; els.textInput.value = 'Und jetzt?'; sendTypedMessage();
+      await new Promise(res => setTimeout(res, 50));
+    } finally { activeReplies = 0; window.askActive = orig; currentMode = mode0; }
+    return calls;
+  });
+  expect(r.length === 2, 'Aufrufe: ' + JSON.stringify(r));
+  expect(!r[0].opts, 'ruhig: ' + JSON.stringify(r[0]));
+  expect(r[1].opts && r[1].opts.interrupt === true, 'beschäftigt: ' + JSON.stringify(r[1]));
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.17: missglückte Bewegungsanweisung wird nicht vorgelesen, echte Sprache in Klammern bleibt', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   const r = await page.evaluate(() => {

@@ -1459,11 +1459,17 @@ function sendTypedMessage() {
   // otherwise the reply to the typed message gets transcribed as input.
   const inCall = typeof callActive !== 'undefined' && callActive;
   if (inCall) { stopListening(); callBusy = true; }
+  // 5.18: Getippt wirkt wie gesprochen: Läuft gerade eine Stimme oder eine Antwort, wird sie unterbrochen statt
+  // abgewartet - so greift auch der schnelle Vorlauf (erster Satz spricht, während der Rest entsteht). Vorher stellte
+  // sich die getippte Nachricht hinten an; hing die Wiedergabe, wartete sie bis zu 40 s (Protokoll 14.12., 12:03).
+  let busyNow = false;
+  try { busyNow = (typeof activeReplies !== 'undefined' && activeReplies > 0) || (typeof callVoiceBusy === 'function' && callVoiceBusy()); } catch (e) { quietErr(e); }
+  if (busyNow) { try { trimUnheardReply(); } catch (e) { quietErr(e); } }
   addUserMsg(text);
   els.textInput.value = '';
   // Ohne catch verschwand eine Ablehnung hier spurlos - kein Text, kein Fehler,
   // nur Stille.
-  askActive(text).catch(err => {
+  askActive(text, busyNow ? { interrupt: true } : undefined).catch(err => {
     setThinking('');
     addMsg('system', 'Fehler beim Abrufen der Antwort: ' + (err && err.message ? err.message : err));
   }).finally(() => {
