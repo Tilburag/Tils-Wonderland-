@@ -869,6 +869,20 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.17: missglückte Bewegungsanweisung wird nicht vorgelesen, echte Sprache in Klammern bleibt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  const r = await page.evaluate(() => {
+    const name = characters.find(c => !c.isUser) ? characters.find(c => !c.isUser).name : 'Vanessa';
+    const a = parseEnsembleText(`${name}: Dann wette ich eben mit Herz. <<halber Weg, halten>> Noch nicht, Til.`).map(x => x.text).join(' ');
+    const b = parseEnsembleText(`${name}: Ich will dich << für einen Moment fallen lasse >> spüren.`).map(x => x.text).join(' ');
+    return { a, b };
+  });
+  expect(!/halber Weg|halten/.test(r.a) && /Noch nicht/.test(r.a), 'vorgelesen: ' + r.a);
+  expect(/für einen Moment/.test(r.b), 'Sprache verloren: ' + r.b);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.16: Eigenbau „Welle" über WLAN - wie ein Edge, 4 Kanäle, Lebenszeichen, Prompt', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_welleIp: '10.9.8.7', companion_edgeStrength: '100' } });
   const r = await page.evaluate(async () => {

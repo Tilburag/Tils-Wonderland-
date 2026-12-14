@@ -2189,6 +2189,7 @@ function lmPatternSteps(tempoIdx) {
 }
 setTimeout(lmSyncInfo, 0);
 function openFapTapBridge() {
+  try { if (!ftb.on && localStorage.getItem('companion_ftbOn') === '1') ftbStart(); } catch (e) { quietErr(e); }
   let m = document.getElementById('ftbSheet');
   if (!m) {
     m = document.createElement('div'); m.id = 'ftbSheet';
@@ -2267,7 +2268,8 @@ function openFapTapBridge() {
   m.querySelector('.ftb-toggle').textContent = ftb.on ? 'Brücke aus' : 'Brücke an';
   ftbSetStatus(ftb.status + (device1.isConnected() ? '' : ' · Gerät 1 ist noch nicht verbunden'));
 }
-setTimeout(() => { try { if (localStorage.getItem('companion_ftbOn') === '1') ftbStart(); } catch (e) { quietErr(e); } }, 2500);
+// 5.17: Die Brücke startet nicht mehr beim App-Start (sonst alle paar Sekunden vergebliche Versuche, wenn FapTap gar nicht läuft),
+// sondern erst, wenn du den FapTap-Bildschirm öffnest - dann wie zuletzt eingestellt.
 // Damit Text und Gerät zusammenpassen: die Figur erfährt die Untergrenze vorab
 function tempoFloorHint() {
   if (!tempoFloorActive()) return '';

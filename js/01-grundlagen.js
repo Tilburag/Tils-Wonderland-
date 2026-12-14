@@ -1559,8 +1559,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.16';
+const APP_VERSION = '5.17';
 const CHANGELOG = [
+  { v: '5.17', date: '2026-12-14', items: [
+    '📺 FapTap-Brücke verbindet nur noch, wenn du den FapTap-Bildschirm öffnest - nicht mehr ständig im Hintergrund, wenn FapTap gar nicht läuft.',
+    '🗣 Missglückte Bewegungsanweisungen wie „halber Weg, halten" werden nicht mehr vorgelesen.',
+    '⏱ Die Antwortzeit wird nicht mehr verfälscht, wenn die Stimme hing oder eine Spielrunde von selbst startete (vorher z. B. „67,8 s").',
+  ] },
   { v: '5.16', date: '2026-12-14', items: [
     '🌊 Eigenbau „Welle" (Vibrator mit ESP32 und bis zu 4 Motoren): Unter Gerät → Edge die WLAN-Adresse eintragen und „Welle verbinden". Sie wird wie ein Edge gesteuert - die Figuren können sie mit denselben Befehlen einsetzen (Welle hoch, Herzschlag, Necken …). Bauplan, 3D-Dateien und Firmware liegen in der privaten Doku.',
   ] },

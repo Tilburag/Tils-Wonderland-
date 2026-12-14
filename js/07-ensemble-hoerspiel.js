@@ -1063,7 +1063,9 @@ function parseEnsembleText(text) {
           // Nur echte Sprache bleibt stehen ("für einen Moment fallen lasse").
           // Einzelwörter mit Unterstrich ("schnell_oben") sind verunglückte
           // Musternamen und wurden sonst vorgelesen.
-          const looksSpoken = !/\d/.test(inner) && !/_/.test(inner) && /\S\s+\S/.test(inner.trim());
+          // 5.17: Bewegungswörter („halber Weg, halten", „ganz tief, langsam") sind eine missglückte Anweisung, keine Sprache
+          const motionish = /\b(halt(en)?|weg|hub|tempo|takt|tief|hoch|oben|unten|mitte|langsam|schnell\w*|stopp?|pause|zittern|pulse?n?|kurz|lang|voll\w*|halb\w*|ganz)\b/i.test(inner) && inner.trim().split(/\s+/).length <= 5;
+          const looksSpoken = !motionish && !/\d/.test(inner) && !/_/.test(inner) && /\S\s+\S/.test(inner.trim());
           return looksSpoken ? ' ' + inner.trim() + ' ' : ' ';
         }
         const ph = placeholderFor(cue);

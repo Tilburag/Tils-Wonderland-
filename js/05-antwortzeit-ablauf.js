@@ -33,6 +33,12 @@ function latHeard() {
   lat.cur = null;
   // nach 2 Minuten ohne Ton zählt die Messung nicht (z. B. stumm geschaltet)
   if (c.m.ton > 120000) return;
+  // 5.17: Kam der Text längst, aber die Stimme erst über eine halbe Minute später (Wiedergabe hing, Anruf neu aufgebaut,
+  // oder eine Spielrunde startete von selbst), ist das keine Antwortzeit - nicht in die Statistik, nur vermerken.
+  if (c.m.ton > 30000 && c.m.text != null && c.m.ton - c.m.text > 25000) {
+    logEvent('msg', { role: 'system', text: `⏱ Stimme kam erst ${Math.round(c.m.ton / 1000)} s nach deiner Nachricht (Text war nach ${(c.m.text / 1000).toFixed(1)} s da) - zählt nicht als Antwortzeit.` });
+    return;
+  }
   const row = { at: Date.now(), kind: c.kind, chars: c.chars, ...c.m };
   const all = latLoad(); all.push(row); safeSet('companion_latency', JSON.stringify(all.slice(-60)));
   const f = ms => (ms / 1000).toFixed(1);
