@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.19';
+const APP_VERSION = '5.20';
 const CHANGELOG = [
+  { v: '5.20', date: '2026-12-14', items: [
+    '🌊 Vibrationsmuster, die über den Körper wandern: Bei der Eigenbau-Welle laufen Wellen jetzt echt über alle 4 Motoren (Hoden → Damm → Wölbung → Kopf und zurück). Neu für die Figuren: Brandung, Pulskette (Stöße wandern nach oben, jeder stärker), Anschwellen (immer schneller und stärker), Atem. Funktioniert auch mit dem Edge 2 (zwei Motoren).',
+  ] },
   { v: '5.19', date: '2026-12-14', items: [
     '⌨️ Getippte Nachrichten wirken jetzt wie gesprochene: Sie unterbrechen die laufende Stimme und bekommen dieselbe schnelle Antwort (erster Satz spricht schon, während der Rest entsteht). Vorher warteten sie, bis die Figur fertig war - hing die Stimme, blieb die Antwort stumm.',
   ] },

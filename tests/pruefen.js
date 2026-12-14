@@ -869,6 +869,29 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.20: Welle-Muster wandern über 4 Motoren (hoch: erst Mulde, dann Kopf), Edge bekommt Pulskette', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100' } });
+  const r = await page.evaluate(() => {
+    const now = Date.now();
+    edge.override = { kind: 'aufwärts', until: now + 9000, t0: now - 100 };     // Welle startet unten
+    const early = welleLevels4(0, 0);
+    edge.override = { kind: 'aufwärts', until: now + 9000, t0: now - 1150 };    // gut eine Sekunde später: oben
+    const late = welleLevels4(0, 0);
+    edge.override = { kind: 'pulskette', until: now + 9000, t0: now - 1000 * 0.75 };  // Kopf-Puls bei 0,75 s
+    const two = edgeFollowLevels(0.1);
+    const ok = edgeCommand('edge anschwellen 20s') && edge.override.kind === 'anschwellen';
+    edge.override = null;
+    return { early, late, two, ok, block: typeof edgeBlock === 'function' };
+  });
+  const iMax = a => a.indexOf(Math.max(...a));
+  expect(iMax(r.early) === 3, 'früh sollte die Mulde (Kanal 3) am stärksten sein: ' + JSON.stringify(r.early));
+  expect(iMax(r.late) === 0, 'später sollte der Kopf (Kanal 0) am stärksten sein: ' + JSON.stringify(r.late));
+  expect(r.two[0] > 15 && r.two[1] < 1, 'Edge Pulskette: ' + JSON.stringify(r.two));
+  expect(r.ok, 'Befehl „edge anschwellen" nicht erkannt');
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.19: getippte Nachricht unterbricht laufende Antwort statt zu warten', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   const r = await page.evaluate(async () => {
