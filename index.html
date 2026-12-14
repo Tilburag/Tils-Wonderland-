@@ -304,7 +304,10 @@
       <label for="device1Desc">Einsatz &amp; Vorlieben</label>
       <textarea id="device1Desc" placeholder="z.B. Position/Einsatzort des Geräts, welche Bewegungen es gut kann, was dir gefällt, worauf es besonders reagieren soll..."></textarea>
       <label for="d1Ip">IP-Adresse im WLAN</label>
-      <input type="text" id="d1Ip" placeholder="z.B. 192.168.1.50">
+      <input type="text" id="d1Ip" placeholder="z.B. 192.168.1.50 - oder handy:VERBINDUNGSSCHLÜSSEL">
+      <p class="hint" style="margin:4px 0 0;">The Handy (Versuch, ungetestet): statt der IP <b>handy:</b> und den Verbindungsschlüssel aus der Handy-App eintragen, z. B. handy:AbC123xy. Die App steuert ihn dann über die Handy-Cloud (Direktmodus HDSP).</p>
+      <label for="d1Sleeve" style="margin-top:8px;">Aufsatz (fürs Protokoll - worauf du reagierst)</label>
+      <select id="d1Sleeve" onchange="safeSet('companion_d1_sleeve', this.value)"><option value="">nicht angegeben</option><option value="eigenbau">Eigenbau (TPU-Kern, gedruckte Schale)</option><option value="handy-truegrip2">The Handy TrueGrip Gen 2</option><option value="anderer">anderer</option></select>
       <details style="margin-top:8px;">
         <summary>Technische Einstellungen</summary>
 <p class="hint">Ist das Gerät verbunden, fährt es beim Verstellen zur Probe mit: an die Grenze, die du gerade einstellst, beim Tempo zweimal über die ganze Strecke so schnell wie erlaubt, beim Zittern kurz in der Mitte. Die Werte gelten dabei sofort.</p>

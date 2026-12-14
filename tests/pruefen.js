@@ -869,6 +869,32 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('The Handy (Cloud): Verbindung, HDSP-Modus, Position aus TCode, Aufsatz im Protokoll', async ({ browser, base }) => {
+  const calls = [];
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_ip: 'handy:TestKey123', companion_d1_sleeve: 'handy-truegrip2' } });
+  await page.route('https://www.handyfeeling.com/**', route => {
+    const req = route.request(), path = new URL(req.url()).pathname.replace('/api/handy/v2/', '');
+    calls.push({ m: req.method(), path, key: req.headers()['x-connection-key'], body: req.postData() });
+    const body = path === 'connected' ? { connected: true } : path === 'info' ? { fwVersion: '3.2.3', fwStatus: 0 } : path === 'mode' ? { result: 0 } : path === 'hdsp/xpt' ? { result: 0 } : {};
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  const r = await page.evaluate(async () => {
+    device1.connectNow();
+    for (let i = 0; i < 40 && !device1.isConnected(); i++) await new Promise(res => setTimeout(res, 100));
+    const ok = device1.isConnected();
+    device1.passMove(750, 400);
+    await new Promise(res => setTimeout(res, 600));
+    return { ok, proto: buildSessionExport(true).split('\n').find(l => /^Gerät 1:/.test(l)) };
+  });
+  const xpt = calls.filter(c => c.path === 'hdsp/xpt').map(c => JSON.parse(c.body));
+  expect(r.ok, 'nicht verbunden; Aufrufe: ' + calls.map(c => c.m + ' ' + c.path).join(', '));
+  expect(calls.some(c => c.path === 'mode' && /"mode":2/.test(c.body)) && calls.every(c => c.key === 'TestKey123'), 'Modus/Schlüssel: ' + JSON.stringify(calls.slice(0, 5)));
+  expect(xpt.length >= 1 && xpt.some(b => b.position > 0 && b.duration > 0 && b.stopOnTarget === true), 'xpt: ' + JSON.stringify(xpt));
+  expect(/The Handy über Cloud/.test(r.proto) && /Aufsatz: The Handy TrueGrip Gen 2/.test(r.proto), 'Protokoll: ' + r.proto);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.12: Sprechproben (4 Sätze, geprüft), Steckbrief am Ende der Anweisung', async ({ browser, base }) => {
   fake.reply = () => '1. Na, da bist du ja endlich.\n2. Ein Moderatorin wie ich wartet meanwhile nicht gern.\n- Komm näher, ich beiße nur ein bisschen.\n„Sag mir, was du willst."';
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true });

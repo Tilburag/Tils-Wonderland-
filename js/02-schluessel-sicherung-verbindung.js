@@ -267,7 +267,8 @@ function buildSessionExport(full) {   // 4.94: full = ungekürzt (Datei, Bericht
     const cap = localStorage.getItem(`companion_${pre}_speedCap`) || '1';
     const dev = num === 1 ? device1 : device2;
     const desc = (localStorage.getItem(`companion_device${num}Desc`) || '').trim();
-    return `Gerät ${num}: ${dev.isConnected() ? 'verbunden' : 'getrennt'}, Grenzen ${min}-${max}, Tempolimit ${cap}`
+    const sl = { eigenbau: 'Eigenbau (TPU-Kern)', 'handy-truegrip2': 'The Handy TrueGrip Gen 2', anderer: 'anderer' }[localStorage.getItem(`companion_${pre}_sleeve`) || ''] || '';
+    return `Gerät ${num}: ${dev.isConnected() ? 'verbunden' : 'getrennt'}${handyKeyFrom(localStorage.getItem(`companion_${pre}_ip`)) ? ' (The Handy über Cloud)' : ''}, Grenzen ${min}-${max}, Tempolimit ${cap}${sl ? ', Aufsatz: ' + sl : ''}`
       + (desc ? `\n  Beschreibung: ${desc.slice(0, 300)}` : ' (keine Beschreibung)');
   };
 
@@ -1054,6 +1055,68 @@ function tcodePos(pos) {
   return String(Math.max(0, Math.min(999, Math.round(pos)))).padStart(3, '0');
 }
 
+// 5.15: The Handy über die Handy-Cloud (API v2, HDSP-Direktmodus) - Versuch, ohne echtes Gerät getestet.
+// Grundlage: offener Quellcode von MultiFunPlayer (TheHandyOutputTarget.cs) und defucilis/thehandy (Handy.ts):
+// Basis https://www.handyfeeling.com/api/handy/v2/, Kopfzeile X-Connection-Key, GET connected / info,
+// PUT mode {mode:2} (HDSP), PUT slide {min,max}, PUT hdsp/xpt {position 0-100, duration ms, stopOnTarget, immediateResponse}.
+// Verhält sich nach außen wie ein WebSocket: die App schickt weiter TCode-Zeilen („L0500I300"), hier werden sie übersetzt.
+const HANDY_API = 'https://www.handyfeeling.com/api/handy/v2/';
+function handyKeyFrom(ip) { const m = String(ip || '').trim().match(/^handy:\s*([A-Za-z0-9_-]{4,64})$/i); return m ? m[1] : ''; }
+class HandySocket {
+  constructor(key, label) {
+    this.key = key; this.label = label; this.readyState = 0; this.busy = false; this.next = null; this.lastAt = 0; this.timer = null;
+    this.onopen = null; this.onclose = null; this.onmessage = null; this.onerror = null;
+    this.start();
+  }
+  async api(method, path, body) {
+    const res = await fetch(HANDY_API + path, { method, cache: 'no-store', headers: Object.assign({ 'X-Connection-Key': this.key, 'Accept': 'application/json' }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await res.json(); } catch (e) { j = null; }
+    if (!res.ok) throw new Error(res.status === 502 ? 'Gerät nicht online (502)' : res.status === 504 ? 'Gerät antwortet nicht (504)' : 'Handy-Cloud ' + res.status + (j && j.error ? ': ' + (j.error.message || j.error.name || '') : ''));
+    if (j && j.error) throw new Error('Handy-Cloud: ' + (j.error.message || j.error.name || j.error.code));
+    return j || {};
+  }
+  async start() {
+    try {
+      const c = await this.api('GET', 'connected');
+      if (!c.connected) throw new Error('The Handy ist nicht mit der Cloud verbunden - WLAN-Verbindung am Gerät prüfen');
+      try { const info = await this.api('GET', 'info'); if (info.fwStatus === 1) addMsg('system', this.label + ': Firmware-Update für The Handy nötig (in der Handy-App).'); if (info.fwVersion) whyLog(this.label + ': The Handy, Firmware ' + info.fwVersion); } catch (e) { quietErr(e); }
+      await this.api('PUT', 'mode', { mode: 2 });                 // 2 = HDSP (direkte Position)
+      try { await this.api('PUT', 'slide', { min: 0, max: 100 }); } catch (e) { quietErr(e); }   // Grenzen regelt die App selbst
+      if (this.readyState === 3) return;
+      this.readyState = 1; if (this.onopen) this.onopen();
+      this.timer = setInterval(async () => { try { const k = await this.api('GET', 'connected'); if (!k.connected) this.close(); } catch (e) { quietErr(e); } }, 20000);
+    } catch (e) {
+      addMsg('system', this.label + ' (The Handy): ' + (e && e.message && /Failed to fetch|NetworkError/i.test(e.message) ? 'Handy-Cloud nicht erreichbar (Netz oder Browser blockiert)' : e.message));
+      this.close();
+    }
+  }
+  // TCode-Zeilen übersetzen. Nur die Längsachse (L0); bei vielen Zeilen zählt die jeweils neueste - die Cloud ist langsamer als WLAN.
+  send(text) {
+    if (this.readyState !== 1) return;
+    String(text || '').split(/\n+/).forEach(line => {
+      const s = line.trim(); if (!s) return;
+      if (/^D1$/i.test(s)) { setTimeout(() => { if (this.onmessage) this.onmessage({ data: 'TCode v0.3 (The Handy über Cloud)' }); }, 50); return; }
+      const m = s.match(/L0(\d{1,5})(?:I(\d{1,6}))?/i); if (!m) return;
+      const pos = Math.max(0, Math.min(100, parseInt(m[1], 10) / Math.pow(10, m[1].length) * 100));
+      const dur = m[2] ? Math.max(20, Math.min(20000, parseInt(m[2], 10))) : 150;
+      this.next = { position: Math.round(pos * 10) / 10, duration: dur };
+    });
+    this.pump();
+  }
+  async pump() {
+    if (this.busy || !this.next || this.readyState !== 1) return;
+    const p = this.next; this.next = null; this.busy = true;
+    try { await this.api('PUT', 'hdsp/xpt', { position: p.position, duration: Math.round(p.duration), stopOnTarget: true, immediateResponse: true }); }
+    catch (e) { quietErr(e); if (/nicht online|antwortet nicht/.test(e.message)) { addMsg('system', this.label + ' (The Handy): ' + e.message); this.close(); } }
+    finally { this.busy = false; if (this.next) this.pump(); }
+  }
+  close() {
+    if (this.readyState === 3) return;
+    const wasOpen = this.readyState === 1; this.readyState = 3; clearInterval(this.timer);
+    if (wasOpen) { this.api('PUT', 'mode', { mode: 0 }).then(() => this.api('PUT', 'hamp/stop')).catch(quietErr); }   // sicher anhalten
+    if (this.onclose) this.onclose({ code: 1000 });
+  }
+}
 function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, label, settingsPrefix) {
   const state = {
     socket: null,
@@ -1119,9 +1182,10 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // a plain HTTP request does. Without the permission the socket is blocked
     // or closed again right away, which is indistinguishable from a flaky
     // device, so we always knock on the HTTP door first.
+    const handyKey = handyKeyFrom(ip);
     try {
       // Frist, damit ein ausgeschaltetes Gerät den Aufbau nicht lange blockiert.
-      await fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
+      if (!handyKey) await fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
     } catch (e) {
       // Not fatal on its own - the device may simply not answer the way we
       // expect. The websocket attempt below decides whether it really worked.
@@ -1132,10 +1196,10 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     if (!state.wantConnected) return;
     if (state.socket && state.socket.readyState <= WebSocket.OPEN) return;
 
-    const url = 'ws://' + ip + WS_PATH;
+    const url = handyKey ? 'The Handy (Cloud)' : 'ws://' + ip + WS_PATH;
     let ws;
     try {
-      ws = new WebSocket(url);
+      ws = handyKey ? new HandySocket(handyKey, label) : new WebSocket(url);
     } catch (err) {
       addMsg('system', label + ' - ungültige Adresse: ' + err.message);
       return;
@@ -1898,6 +1962,7 @@ function ftbFullCsv(c) {
     `# Dauer ${Math.round(dur / 1000)} s · ${c.rows.length} Befehle · Gerät 1 ${c.dev ? 'verbunden' : 'nicht verbunden (nur Anzeige)'} · ganzes Video gut: ${c.good ? 'ja' : 'nein'}`,
     `# Markierungen (ms ab Start): ${c.marks.length ? c.marks.map(m => m[0] + ' ' + m[1]).join(' | ') : 'keine'}`,
     '# Spalten: t_ms = Zeit ab Start, pos = Ziel 0 (ganz unten) bis 999 (ganz oben), dauer_ms = so lange soll die Fahrt dauern',
+    `# Aufsatz: ${({ eigenbau: 'Eigenbau (TPU-Kern)', 'handy-truegrip2': 'The Handy TrueGrip Gen 2', anderer: 'anderer' })[localStorage.getItem('companion_d1_sleeve') || ''] || 'nicht angegeben'}`,
     `# Puls: ${c.hr ? 'ja (Spalte puls, Schläge pro Minute)' : 'kein Pulsgurt verbunden'} · Atmung/Laute: ${c.ar ? 'ja (Spalte atmung, 0-100 aus den Körpergeräuschen)' : 'nicht gemessen'}`,
     `# Kommentar von Til: ${c.comment ? c.comment.replace(/\s+/g, ' ') : '-'}`,
     't_ms,pos,dauer_ms,puls,atmung', ...c.rows.map(r => r.join(','))].join('\n') + '\n';

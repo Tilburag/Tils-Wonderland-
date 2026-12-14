@@ -683,6 +683,7 @@ const DEFAULT_STORY_IDEA = `Nach einem langen Tag kommt sie dazu, wir haben den 
 els.device1Desc.value = localStorage.getItem('companion_device1Desc') || DEFAULT_DEVICE1_DESC;
 els.device2Desc.value = localStorage.getItem('companion_device2Desc') || '';
 els.d1Ip.value = localStorage.getItem('companion_d1_ip') || '';
+try { const s = document.getElementById('d1Sleeve'); if (s) s.value = localStorage.getItem('companion_d1_sleeve') || ''; } catch (e) { quietErr(e); }
 els.d2Ip.value = localStorage.getItem('companion_d2_ip') || '';
 
 function numSetting(key, fallback) {
@@ -1558,8 +1559,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.14';
+const APP_VERSION = '5.15';
 const CHANGELOG = [
+  { v: '5.15', date: '2026-12-14', items: [
+    '🧴 Aufsatz wählbar: Unter Gerät 1 kannst du einstellen, welcher Aufsatz drauf ist (Eigenbau oder The Handy TrueGrip Gen 2). Das steht dann im Protokoll und im FapTap-Mitschnitt.',
+    '🤖 The Handy (Versuch, ungetestet): Statt einer IP „handy:" plus Verbindungsschlüssel ins Feld von Gerät 1 schreiben (z. B. handy:AbC123). Die App steuert das Gerät dann über die Handy-Cloud (API v2, Modus HDSP). Wer eins hat: bitte ausprobieren und Rückmeldung geben.',
+  ] },
   { v: '5.14', date: '2026-12-13', items: [
     '🧪 Modelle zum Ausprobieren: Unter Einstellungen → KI & Bilder → Modelle je Aufgabe stehen bei „Gespräch" und „Bewegung" jetzt oben je drei Kandidaten mit ①②③ und kurzer Begründung - je Abend eins testen. Der veraltete Hinweis auf gemma-4 (abgeschaltet) ist raus.',
   ] },
