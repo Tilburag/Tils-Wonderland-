@@ -869,6 +869,28 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.22: Welle mit 5 Motoren - Links-Rechts wechselt die Eier, „rechtes Ei" nur rechts', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100', companion_wordAnchors: '1' } });
+  const r = await page.evaluate(() => {
+    welle.ws = { readyState: 1, bufferedAmount: 0, send() {}, close() {} };
+    const now = Date.now();
+    edge.override = { kind: 'links-rechts', until: now + 9000, t0: now - 100 }; const a = welleLevels4(0, 0);
+    edge.override = { kind: 'links-rechts', until: now + 9000, t0: now - 550 }; const b = welleLevels4(0, 0);
+    edge.override = null;
+    const p = [{ text: 'Ich nehme dein rechtes Ei ganz sanft in den Mund.' }]; addWordAnchors(p);
+    const zc = (p[0].cues || []).filter(c => c.cue.what === 'zone').map(c => c.cue); if (zc[0]) applyAnchor(zc[0]);
+    const z = welleLevels4(0, 0);
+    edge.override = null; welle.ws = null;
+    return { a, b, zc, z };
+  });
+  expect(r.a.length === 5 && r.a[3] > 15 && r.a[4] < 1, 'erst links: ' + JSON.stringify(r.a));
+  expect(r.b[4] > 15 && r.b[3] < 1, 'dann rechts: ' + JSON.stringify(r.b));
+  expect(r.zc.length && r.zc[0].zone === 'ei-rechts', 'Zone: ' + JSON.stringify(r.zc));
+  expect(r.z[4] > r.z[3] * 3 && r.z[0] === 0, 'nur rechts: ' + JSON.stringify(r.z));
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.21: Edge/Welle folgt Körperstellen im Gespräch (Eier unten, Po innen) und Muster mit Stärke', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100', companion_wordAnchors: '1' } });
   const r = await page.evaluate(() => {
@@ -969,7 +991,7 @@ test('5.16: Eigenbau „Welle" über WLAN - wie ein Edge, 4 Kanäle, Lebenszeich
   });
   expect(r.url === 'ws://10.9.8.7/ws', 'Adresse: ' + r.url);
   expect(r.ok, 'Welle zählt nicht als Edge');
-  expect(r.lines.some(l => /^V09999 V17499 V25000 V35000\n$/.test(l)), 'Befehle: ' + JSON.stringify(r.lines.slice(-3)));
+  expect(r.lines.some(l => /^V09999 V17499 V25000 V35000 V45000\n$/.test(l)), 'Befehle: ' + JSON.stringify(r.lines.slice(-3)));
   expect(r.lines.filter(l => l.startsWith('V09999')).length >= 2, 'kein Lebenszeichen (Wiederholung nach 1 s): ' + r.lines.length);
   expect(/Eigenbau „Welle“/.test(r.block), 'Prompt: ' + r.block.slice(0, 80));
   expect(/Akku 3\.95V 72%/.test(r.status), 'Status: ' + r.status);

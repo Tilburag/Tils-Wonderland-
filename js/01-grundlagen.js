@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.21';
+const APP_VERSION = '5.22';
 const CHANGELOG = [
+  { v: '5.22', date: '2026-12-14', items: [
+    '🥚 Eigenbau-Welle mit 5 Motoren: die Mulde ist geteilt in linkes und rechtes Ei. Neue Muster „Links-Rechts" (abwechselnd) und „Zickzack" (Welle hinauf, unten abwechselnd links/rechts). Ist im Gespräch vom linken oder rechten Ei die Rede, vibriert nur diese Seite.',
+  ] },
   { v: '5.21', date: '2026-12-14', items: [
     '🎯 Edge und Welle folgen dem Gespräch: Ist von den Eiern oder vom Kraulen die Rede, vibriert unten (Mulde/Arm); beim Damm der Damm; bei Po, anal oder Prostata innen (Kopf und Wölbung). „Sanft" oder „fest" im selben Satz bestimmt die Stärke - wie bei Gerät 1, das den Worten folgt.',
     '🎚 Muster gibt es jetzt in Stärken: Figuren können „sanft", „mittel" oder „stark" anhängen (z. B. Brandung stark, Pulskette sanft).',
