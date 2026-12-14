@@ -869,6 +869,30 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.16: Eigenbau „Welle" über WLAN - wie ein Edge, 4 Kanäle, Lebenszeichen, Prompt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_welleIp: '10.9.8.7', companion_edgeStrength: '100' } });
+  const r = await page.evaluate(async () => {
+    const sent = []; let url = '';
+    window.WebSocket = class { constructor(u) { url = u; this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); setTimeout(() => this.onmessage && this.onmessage({ data: 'XB 3.95V 72%\n' }), 50); }, 50); }
+      send(x) { sent.push(String(x)); } close() { this.readyState = 3; } };
+    welleToggle();
+    for (let i = 0; i < 50 && !welleConnected(); i++) await new Promise(res => setTimeout(res, 100));
+    const ok = edgeConnected();
+    edge.override = { kind: 'fix', a: 20, b: 10, until: Date.now() + 5000 };
+    await new Promise(res => setTimeout(res, 1500));
+    const lines = sent.filter(s => /^V0/.test(s));
+    return { url, ok, lines, block: edgeBlock(), status: document.getElementById('welleStatus').textContent };
+  });
+  expect(r.url === 'ws://10.9.8.7/ws', 'Adresse: ' + r.url);
+  expect(r.ok, 'Welle zählt nicht als Edge');
+  expect(r.lines.some(l => /^V09999 V17499 V25000 V35000\n$/.test(l)), 'Befehle: ' + JSON.stringify(r.lines.slice(-3)));
+  expect(r.lines.filter(l => l.startsWith('V09999')).length >= 2, 'kein Lebenszeichen (Wiederholung nach 1 s): ' + r.lines.length);
+  expect(/Eigenbau „Welle“/.test(r.block), 'Prompt: ' + r.block.slice(0, 80));
+  expect(/Akku 3\.95V 72%/.test(r.status), 'Status: ' + r.status);
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('The Handy (Cloud): Verbindung, HDSP-Modus, Position aus TCode, Aufsatz im Protokoll', async ({ browser, base }) => {
   const calls = [];
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_ip: 'handy:TestKey123', companion_d1_sleeve: 'handy-truegrip2' } });

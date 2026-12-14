@@ -185,14 +185,52 @@ function patternLabel(item) {
 // Protokoll: ASCII-Befehle an die TX-Charakteristik, z. B. "Vibrate1:12;" (Kopf) und "Vibrate2:5;" (Arm), Stufen 0-20.
 const EDGE_SERVICES = ['5a300001-0023-4bd4-bbd5-a6920e4c5653', '5a300001-0024-4bd4-bbd5-a6920e4c5653', '5a300001-0025-4bd4-bbd5-a6920e4c5653', '50300001-0023-4bd4-bbd5-a6920e4c5653', '50300001-0024-4bd4-bbd5-a6920e4c5653', '53300001-0023-4bd4-bbd5-a6920e4c5653', '53300001-0024-4bd4-bbd5-a6920e4c5653', '55300001-0023-4bd4-bbd5-a6920e4c5653', '57300001-0023-4bd4-bbd5-a6920e4c5653', '45300001-0023-4bd4-bbd5-a6920e4c5653', '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
 const edge = { dev: null, tx: null, on: false, last: [-1, -1], sentAt: 0, queue: Promise.resolve(), phase: 0, t: 0, override: null, busy: false };
-function edgeConnected() { return !!(edge.dev && edge.dev.gatt && edge.dev.gatt.connected && edge.tx); }
+function edgeBleConnected() { return !!(edge.dev && edge.dev.gatt && edge.dev.gatt.connected && edge.tx); }
+// 5.16: Eigenbau „Welle“ (ESP32, WLAN, 4 Motoren) zählt wie ein Edge - Kopf = innen, Arm = Damm-Polster und Schale
+const welle = { ws: null, want: false, last: '', sentAt: 0, info: '', retry: null };
+function welleConnected() { return !!(welle.ws && welle.ws.readyState === 1); }
+function edgeConnected() { return edgeBleConnected() || welleConnected(); }
+function welleUi() {
+  const st = document.getElementById('welleStatus'), b = document.getElementById('welleConnBtn');
+  if (st) { st.textContent = welleConnected() ? 'verbunden' + (welle.info ? ' · ' + welle.info : '') : (welle.want ? 'verbinde …' : 'getrennt'); st.className = 'pill ' + (welleConnected() ? 'on' : 'off'); }
+  if (b) b.textContent = welle.want ? 'Welle trennen' : 'Welle verbinden';
+}
+async function welleConnect() {
+  const ip = (localStorage.getItem('companion_welleIp') || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!ip) { showToast('Erst die Adresse der Welle eintragen (z. B. 192.168.178.60 oder welle.local)', true); welle.want = false; welleUi(); return; }
+  try { await fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); } catch (e) { /* nur Anklopfen (Freigabe fürs Heimnetz) */ }
+  if (!welle.want) return;
+  let ws; try { ws = new WebSocket('ws://' + ip + '/ws'); } catch (e) { showToast('Welle: ungültige Adresse', true); welle.want = false; welleUi(); return; }
+  welle.ws = ws; welle.last = '';
+  ws.onopen = () => { if (welle.ws !== ws) return; welleUi(); logEvent('msg', { role: 'system', text: 'Welle verbunden (' + ip + ')' }); showToast('Welle verbunden'); try { ws.send('XB\n'); } catch (e) { quietErr(e); } };
+  ws.onmessage = (ev) => { const m = String(ev.data || '').match(/XB\s+([\d.]+V\s+\d+%)/); if (m) { welle.info = 'Akku ' + m[1]; welleUi(); } };
+  ws.onclose = () => { if (welle.ws !== ws) return; welle.ws = null; welleUi(); if (welle.want) { clearTimeout(welle.retry); welle.retry = setTimeout(welleConnect, 3000); } };
+  ws.onerror = () => {};
+  welleUi();
+}
+function welleToggle() {
+  if (welle.want) { welle.want = false; clearTimeout(welle.retry); try { if (welleConnected()) welle.ws.send('DSTOP\n'); welle.ws && welle.ws.close(); } catch (e) { quietErr(e); } welle.ws = null; welleUi(); return; }
+  welle.want = true; welleConnect();
+}
+function welleSend(a, b, force) {
+  if (!welleConnected()) return;
+  // Kopf (innen) = a, Wölbung = Mitte zwischen beiden, Damm-Polster und Schale = Arm (b). Stufen 0-20 -> 0000-9999
+  const q = x => String(Math.round(Math.max(0, Math.min(20, x)) / 20 * 9999)).padStart(4, '0');
+  const line = `V0${q(a)} V1${q((a + b) / 2)} V2${q(b)} V3${q(b)}`;
+  const now = Date.now();
+  if (!force && line === welle.last && now - welle.sentAt < 1000) return;   // die Firmware schaltet nach 2,5 s ohne Befehl ab
+  if (welle.ws.bufferedAmount > 4096) return;
+  try { welle.ws.send(line + '\n'); welle.last = line; welle.sentAt = now; } catch (e) { quietErr(e); }
+  if (now - (welle.infoAt || 0) > 60000) { welle.infoAt = now; try { welle.ws.send('XB\n'); } catch (e) { quietErr(e); } }
+}
+setTimeout(() => { try { const el = document.getElementById('welleIp'); if (el) el.value = localStorage.getItem('companion_welleIp') || ''; welleUi(); } catch (e) { quietErr(e); } }, 0);
 function edgeUi() {
   const st = document.getElementById('edgeStatus'), b = document.getElementById('edgeConnBtn');
-  if (st) { st.textContent = edgeConnected() ? 'verbunden' : 'getrennt'; st.className = 'pill ' + (edgeConnected() ? 'on' : 'off'); }
-  if (b) b.textContent = edgeConnected() ? 'Edge trennen' : 'Edge verbinden';
+  if (st) { st.textContent = edgeBleConnected() ? 'verbunden' : 'getrennt'; st.className = 'pill ' + (edgeBleConnected() ? 'on' : 'off'); }
+  if (b) b.textContent = edgeBleConnected() ? 'Edge trennen' : 'Edge verbinden';
 }
 async function edgeToggle() {
-  if (edgeConnected()) { await edgeSend(0, 0, true); try { edge.dev.gatt.disconnect(); } catch (e) { quietErr(e); } edge.tx = null; edgeUi(); return; }
+  if (edgeBleConnected()) { await edgeSend(0, 0, true); try { edge.dev.gatt.disconnect(); } catch (e) { quietErr(e); } edge.tx = null; edgeUi(); return; }
   if (!navigator.bluetooth) { showToast('Dieser Browser kann kein Bluetooth - bitte Chrome auf Android oder am Rechner', true); return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'LVS' }], optionalServices: EDGE_SERVICES });
@@ -204,13 +242,14 @@ async function edgeToggle() {
   } catch (e) { if (!/cancel|abgebrochen|chosen/i.test(e.message)) showToast('Edge: ' + e.message, true); edgeUi(); }
 }
 function edgeWrite(cmd) {
-  edge.queue = edge.queue.then(async () => { if (!edgeConnected()) return; try { const data = new TextEncoder().encode(cmd); if (edge.tx.writeValueWithoutResponse) await edge.tx.writeValueWithoutResponse(data); else await edge.tx.writeValue(data); } catch (e) { quietErr(e); } await new Promise(r => setTimeout(r, 60)); });
+  edge.queue = edge.queue.then(async () => { if (!edgeBleConnected()) return; try { const data = new TextEncoder().encode(cmd); if (edge.tx.writeValueWithoutResponse) await edge.tx.writeValueWithoutResponse(data); else await edge.tx.writeValue(data); } catch (e) { quietErr(e); } await new Promise(r => setTimeout(r, 60)); });
   return edge.queue;
 }
 function edgeSend(a, b, force) {
   a = Math.max(0, Math.min(20, Math.round(a))); b = Math.max(0, Math.min(20, Math.round(b)));
   const m1 = document.getElementById('edgeM1'), m2 = document.getElementById('edgeM2'); if (m1) m1.textContent = a; if (m2) m2.textContent = b;
-  if (!edgeConnected()) return Promise.resolve();
+  welleSend(a, b, force);
+  if (!edgeBleConnected()) return Promise.resolve();
   const swap = localStorage.getItem('companion_edgeSwap') === '1', ka = swap ? 2 : 1, kb = swap ? 1 : 2; let p = Promise.resolve();
   if (force || a !== edge.last[0]) { edge.last[0] = a; p = edgeWrite(`Vibrate${ka}:${a};`); }
   if (force || b !== edge.last[1]) { edge.last[1] = b; p = edgeWrite(`Vibrate${kb}:${b};`); }
@@ -274,7 +313,7 @@ async function edgeTest() {
 }
 function edgeBlock() {
   if (!edgeConnected()) return '';
-  return `\n\nPROSTATA-VIBRATOR (Lovense Edge 2) ist verbunden - zwei Motoren, getrennt steuerbar: der KOPF (innen, an der Prostata) und der ARM (außen - liegt an Damm und Eiern an und krault sie fast). Ohne Anweisung folgen sie der Bewegung (Kopf = Intensität, Arm pulsiert im Takt). Eine Figur kann ihn gezielt einsetzen - als Necken, Strafe, Belohnung, Überraschung - mit Markern: <<edge 15/5>> (Kopf 15, Arm 5 von 20, gilt 8 s), <<edge 20/20 4s>>, <<edge wechsel 8s>> (Kopf und Arm im Wechsel), <<edge welle>> (gegeneinander), <<edge aufwärts>> (Wellen von Damm und Eiern hinauf zur Prostata), <<edge abwärts>>, <<edge echo>> (erst unten, dann innen nachhallend), <<edge treppe>> (Stufe für Stufe stärker), <<edge herzschlag>>, <<edge kitzeln>> (der Arm krault die Eier, der Kopf ruhig), <<edge sturm>> (wild durcheinander), <<edge puls>>, <<edge necken>> (kurze Stöße, dann nichts), <<edge kopf>>, <<edge arm>>, <<edge aus>>. Beschreiben, was der Arm an den Eiern tut, ist ausdrücklich erlaubt. Nicht dauernd - gezielt, wenn es zur Handlung passt (eine Figur „drückt den Knopf", flüstert, was sie tut).`;
+  return `\n\nPROSTATA-VIBRATOR (${welleConnected() && !edgeBleConnected() ? 'Eigenbau „Welle“' : 'Lovense Edge 2'}) ist verbunden - zwei Motoren, getrennt steuerbar: der KOPF (innen, an der Prostata) und der ARM (außen - liegt an Damm und Eiern an und krault sie fast). Ohne Anweisung folgen sie der Bewegung (Kopf = Intensität, Arm pulsiert im Takt). Eine Figur kann ihn gezielt einsetzen - als Necken, Strafe, Belohnung, Überraschung - mit Markern: <<edge 15/5>> (Kopf 15, Arm 5 von 20, gilt 8 s), <<edge 20/20 4s>>, <<edge wechsel 8s>> (Kopf und Arm im Wechsel), <<edge welle>> (gegeneinander), <<edge aufwärts>> (Wellen von Damm und Eiern hinauf zur Prostata), <<edge abwärts>>, <<edge echo>> (erst unten, dann innen nachhallend), <<edge treppe>> (Stufe für Stufe stärker), <<edge herzschlag>>, <<edge kitzeln>> (der Arm krault die Eier, der Kopf ruhig), <<edge sturm>> (wild durcheinander), <<edge puls>>, <<edge necken>> (kurze Stöße, dann nichts), <<edge kopf>>, <<edge arm>>, <<edge aus>>. Beschreiben, was der Arm an den Eiern tut, ist ausdrücklich erlaubt. Nicht dauernd - gezielt, wenn es zur Handlung passt (eine Figur „drückt den Knopf", flüstert, was sie tut).`;
 }
 // ---------- 🌙 Geführter Abend: Ankommen → Vorspiel → Spiel → Finale → Nachglühen ----------
 const guided = { startAt: 0, readyAt: 0, came: false, afterN: -1, devKey: '', nudgeAt: 0, endShown: false, phaseLogged: '' };

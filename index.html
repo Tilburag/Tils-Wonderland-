@@ -377,6 +377,10 @@
       <label for="edgeFollow" style="margin-top:10px;">Wenn niemand ihn steuert</label>
       <select id="edgeFollow" onchange="safeSet('companion_edgeFollow', this.value)"><option value="takt">Im Takt: Kopf nach Intensität, Arm pulsiert mit jedem Hub</option><option value="welle">Welle nach oben: jeder Hub schickt eine Welle von Damm und Eiern hinauf zum Kopf</option><option value="ruhig">Ruhig im Hintergrund: leise begleitend</option></select>
       <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:normal;margin:8px 0 0;"><input type="checkbox" id="edgeSwap" style="width:auto;" onchange="safeSet('companion_edgeSwap', this.checked ? '1' : '0')">Motoren tauschen (falls Kopf und Arm vertauscht wirken)</label>
+      <label for="welleIp" style="margin-top:10px;">…oder Eigenbau „Welle" (WLAN): Adresse</label>
+      <input type="text" id="welleIp" placeholder="z. B. 192.168.178.60 oder welle.local" onchange="safeSet('companion_welleIp', this.value.trim())">
+      <div class="btn-row"><button class="btn-secondary" id="welleConnBtn" type="button" onclick="welleToggle()">Welle verbinden</button><span class="pill off" id="welleStatus" style="margin-left:8px;">getrennt</span></div>
+      <p class="hint">Die Welle wird wie ein Edge gesteuert: Kopf = Motor im Kopf, Arm = Damm-Polster und Schale, die Wölbung liegt dazwischen. Stärke, „Wenn niemand ihn steuert" und der Probelauf gelten für beide.</p>
       <div class="btn-row" style="margin-top:8px;"><button class="btn-secondary" type="button" onclick="edgeTest()">▶ Probelauf (Kopf, Arm, Wechsel, Welle)</button></div>
       <div id="edgeMeter" style="display:flex; gap:10px; margin-top:8px; font-size:12.5px; opacity:0.85;"><span>Kopf <b id="edgeM1">0</b>/20</span><span>Arm <b id="edgeM2">0</b>/20</span></div>
     </details>

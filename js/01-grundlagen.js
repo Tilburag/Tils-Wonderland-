@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.15';
+const APP_VERSION = '5.16';
 const CHANGELOG = [
+  { v: '5.16', date: '2026-12-14', items: [
+    '🌊 Eigenbau „Welle" (Vibrator mit ESP32 und bis zu 4 Motoren): Unter Gerät → Edge die WLAN-Adresse eintragen und „Welle verbinden". Sie wird wie ein Edge gesteuert - die Figuren können sie mit denselben Befehlen einsetzen (Welle hoch, Herzschlag, Necken …). Bauplan, 3D-Dateien und Firmware liegen in der privaten Doku.',
+  ] },
   { v: '5.15', date: '2026-12-14', items: [
     '🧴 Aufsatz wählbar: Unter Gerät 1 kannst du einstellen, welcher Aufsatz drauf ist (Eigenbau oder The Handy TrueGrip Gen 2). Das steht dann im Protokoll und im FapTap-Mitschnitt.',
     '🤖 The Handy (Versuch, ungetestet): Statt einer IP „handy:" plus Verbindungsschlüssel ins Feld von Gerät 1 schreiben (z. B. handy:AbC123). Die App steuert das Gerät dann über die Handy-Cloud (API v2, Modus HDSP). Wer eins hat: bitte ausprobieren und Rückmeldung geben.',
