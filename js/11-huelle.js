@@ -184,9 +184,15 @@ statusChip.onclick = openStatusSheet;
 function strokeGo(pos, label) {
   try {
     if (!device1.isConnected()) { showToast('Gerät 1 ist nicht verbunden', true); return; }
-    const st = device1.getState && device1.getState() || {}, from = Number.isFinite(st.low) ? (st.low + st.high) / 2 : 500;
-    const ms = Math.round(600 + Math.abs(pos - from) / 999 * 2600);
-    device1.runSequence([{ type: 'move', to: pos, ms, ease: 'sine' }, { type: 'stop' }]);
+    // 5.26: direkt an die echte Stelle (0-999 am Gerät) und dort stehen bleiben. Vorher lief das über die Muster-Folge:
+    // die rechnet Ziele in den eingestellten Bereich um (ganz hoch landete zu tief), und das Stopp danach brach die Fahrt ab.
+    const from = Number.isFinite(strokeGo.last) ? strokeGo.last : 500;
+    const ms = Math.round(350 + Math.abs(pos - from) / 999 * 900);   // ganze Strecke gut 1 s
+    try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+    // Rechnet die Firmware die Grenzen selbst um (Bereich auf dem Gerät eingestellt), erwartet sie 0-999 innerhalb des Bereichs
+    let send = pos;
+    try { if (typeof fwScaleActive === 'function' && fwScaleActive()) { const lo = +(localStorage.getItem('companion_d1_minPos') || 50), hi = +(localStorage.getItem('companion_d1_maxPos') || 950); send = Math.round((pos - lo) / Math.max(1, hi - lo) * 999); } } catch (e) { quietErr(e); }
+    setTimeout(() => { try { device1.passMove(Math.max(0, Math.min(999, send)), ms); strokeGo.last = pos; } catch (e) { quietErr(e); } }, 120);
     logEvent('msg', { role: 'system', text: `📏 Hub einrichten: ${label || 'fährt'} auf ${pos}` });
   } catch (e) { quietErr(e); }
 }

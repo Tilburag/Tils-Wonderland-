@@ -872,24 +872,24 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
 test('5.25: Hub einrichten - Schieber speichern unten/oben und fahren hin, Ganz runter/hoch', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_minPos: '150', companion_d1_maxPos: '860' } });
   const r = await page.evaluate(async () => {
-    const seqs = []; const o1 = device1.isConnected, o2 = device1.runSequence;
-    device1.isConnected = () => true; device1.runSequence = (s) => seqs.push(s);
+    const seqs = []; const o1 = device1.isConnected, o2 = device1.passMove;
+    device1.isConnected = () => true; device1.passMove = (pos, ms) => { seqs.push({ to: pos, ms }); return ms; };
     try {
       openStrokeSetup();
       const b = document.getElementById('strokeSheet'), mi = b.querySelector('.st-min'), ma = b.querySelector('.st-max');
-      b.querySelector('.st-down').click();
+      b.querySelector('.st-down').click(); await new Promise(res => setTimeout(res, 250));
       mi.value = 80; mi.dispatchEvent(new Event('input'));
       ma.value = 100; ma.dispatchEvent(new Event('input'));   // zu nah an unten -> wird auf unten+60 gehoben
       await new Promise(res => setTimeout(res, 400));
-      b.querySelector('.st-up').click();
+      b.querySelector('.st-up').click(); await new Promise(res => setTimeout(res, 250));
       return { seqs, min: localStorage.getItem('companion_d1_minPos'), max: localStorage.getItem('companion_d1_maxPos'), shown: b.style.display };
-    } finally { device1.isConnected = o1; device1.runSequence = o2; }
+    } finally { device1.isConnected = o1; device1.passMove = o2; }
   });
   expect(r.shown === 'flex', 'Blatt nicht offen');
-  expect(r.seqs[0][0].to === 150 && r.seqs[0][1].type === 'stop', 'Ganz runter: ' + JSON.stringify(r.seqs[0]));
+  expect(r.seqs[0].to === 150 && r.seqs[0].ms < 1500, 'Ganz runter: ' + JSON.stringify(r.seqs[0]));
   expect(r.min === '80' && r.max === '140', 'gespeichert: ' + r.min + '/' + r.max);
-  expect(r.seqs.some(s => s[0].to === 140), 'Schieber fährt nicht hin: ' + JSON.stringify(r.seqs));
-  expect(r.seqs[r.seqs.length - 1][0].to === 140, 'Ganz hoch: ' + JSON.stringify(r.seqs[r.seqs.length - 1]));
+  expect(r.seqs.some(s => s.to === 140), 'Schieber fährt nicht hin: ' + JSON.stringify(r.seqs));
+  expect(r.seqs[r.seqs.length - 1].to === 140, 'Ganz hoch: ' + JSON.stringify(r.seqs[r.seqs.length - 1]));
   expect(!errors.length, errors.join(' | '));
   await ctx.close();
 });

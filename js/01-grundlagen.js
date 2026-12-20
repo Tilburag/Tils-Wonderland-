@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.25';
+const APP_VERSION = '5.26';
 const CHANGELOG = [
+  { v: '5.26', date: '2026-12-20', items: [
+    '📏 Hub einrichten repariert: „Ganz hoch" und „Ganz runter" fahren jetzt zügig (gut 1 s für die ganze Strecke) genau an den eingestellten Punkt und bleiben dort stehen. Vorher landete „ganz hoch" zu tief, und die Fahrt brach manchmal kurz vor dem Ziel ab.',
+  ] },
   { v: '5.25', date: '2026-12-20', items: [
     '📏 Hub einrichten (oben auf den Verbindungs-Knopf tippen → „Hub einrichten"): „Ganz runter" fährt an den untersten Punkt - Gerät aufsetzen, auf Anschlag schieben, ausrichten; „Ganz hoch" zur Probe. Unterster und oberster Punkt per Schieber, das Gerät fährt dabei gleich an die Stelle.',
     '🤫 Ohne Worte reagiert schneller: Körperwerte nur noch über 5 Sekunden geglättet statt 20.',
