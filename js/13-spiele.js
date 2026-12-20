@@ -1635,7 +1635,7 @@ async function owStart(min) {
   if (owState.on) return;
   const T = Math.max(1, Math.min(30, min)) * 60000;
   let F = T * 0.3; try { F = Math.min(T * 0.45, Math.max(T * 0.2, dlFinalMs(T))); } catch (e) { quietErr(e); }
-  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0 });
+  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0, hist: [], segAt: 0 });
   const m = owSheet(); m.querySelector('.owState-setup').style.display = 'none'; m.querySelector('.owState-run').style.display = '';
   logEvent('msg', { role: 'system', text: `🤫 Ohne Worte: ${min} min, Finale etwa ${Math.round(F / 1000)} s vor Schluss${hr.connected ? ', mit Puls' : ''}.` });
   // wach bleiben: Bildschirm an (gedimmt) + leiser Hintergrundton, damit das Handy die Steuerung nicht schlafen legt
@@ -1644,7 +1644,15 @@ async function owStart(min) {
   if (localStorage.getItem('companion_silentMic') !== '0') { try { if (!micSense.analyser) { owState.micByUs = true; await startMicSense(); } } catch (e) { quietErr(e); } }
   clearInterval(owState.timer); owState.timer = setInterval(owTick, 1000); owTick();
 }
-function owLevel() { try { return dlLevel(); } catch (e) { return null; } }
+// 5.24: geglättet - Median der letzten 20 s. Im Test am 20.12. sprang der Wert zwischen 0 und 55 hin und her
+// (Pulsgurt meldete 63 → 187 → 111 in einer Minute, wohl schlechter Hautkontakt) und die Muster wechselten im Sekundentakt.
+function owLevel() {
+  let v = null; try { v = dlLevel(); } catch (e) { return null; }
+  const now = Date.now(); owState.hist = (owState.hist || []).filter(x => now - x.t < 20000);
+  if (v != null) owState.hist.push({ t: now, v });
+  if (!owState.hist.length) return null;
+  const s = owState.hist.map(x => x.v).sort((a, b) => a - b); return s[Math.floor(s.length / 2)];
+}
 function owTick() {
   if (!owState.on) return;
   const now = Date.now(), e = now - owState.startAt;
@@ -1664,7 +1672,10 @@ function owTick() {
   if (!owState.finalAt && e >= owState.T - owState.F) { owState.finalAt = now; logEvent('msg', { role: 'system', text: '🤫 Ohne Worte: Finale beginnt.' }); }
   const L = owIntensity(e, owState.T, owState.F, owState.level); owState.L = L;
   const bandChange = owState.segL >= 0 && owBand(L) !== owBand(owState.segL);
-  if (now >= owState.nextAt || bandChange || Math.abs(L - owState.segL) > 0.14) {
+  // 5.24: ein Muster läuft mindestens 10 s (vorher wechselte es bei springenden Werten nach 2 s schon wieder)
+  const age = now - (owState.segAt || 0), drop = owState.segL >= 0 && L < owState.segL - 0.2;
+  if (now >= owState.nextAt || ((bandChange || Math.abs(L - owState.segL) > 0.14) && (age >= 10000 || (drop && age >= 5000)))) {
+    owState.segAt = now;
     const p = owPlan(L);
     owState.lastNames = owState.lastNames.concat([p.name]).slice(-3); owState.segL = L; owState.segName = p.name; owState.nextAt = now + p.dur;
     try { if (device1.isConnected()) device1.runSequence(p.steps); } catch (err) { quietErr(err); }

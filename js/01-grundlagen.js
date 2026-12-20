@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.23';
+const APP_VERSION = '5.24';
 const CHANGELOG = [
+  { v: '5.24', date: '2026-12-20', items: [
+    '🤫 Ohne Worte ruhiger: Puls und Körpergeräusche werden über 20 Sekunden geglättet (im Test sprang der Wert von 0 auf 55 und zurück, der Pulsgurt meldete zwischendurch 187), und jedes Muster läuft mindestens 10 Sekunden, bevor es wechselt - nur fürs Zurücknehmen kurz vor dem Kommen schon nach 5.',
+  ] },
   { v: '5.23', date: '2026-12-20', items: [
     '🤫 Neues Spiel „Ohne Worte" (Spielen → Mit Gerät, ganz oben): Zeit einstellen (1-30 min), Start, Handy weglegen, Augen zu. Keine Figuren, keine Stimme, keine Musik - nur das Gerät: erst gemütlich, dann immer mehr, mit viel Abwechslung bis zu den übermenschlichen Bewegungen. Zur eingestellten Zeit sollst du kommen: Puls und Körpergeräusche zeigen, wie weit du bist - zu früh zu hoch, nimmt es etwas zurück, hinterher legt es zu. Großer Knopf „Gekommen" (oder es merkt es an den Körpersignalen), danach klingt es sanft aus. Edge/Welle machen mit.',
   ] },
