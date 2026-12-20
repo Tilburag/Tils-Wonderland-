@@ -1644,11 +1644,11 @@ async function owStart(min) {
   if (localStorage.getItem('companion_silentMic') !== '0') { try { if (!micSense.analyser) { owState.micByUs = true; await startMicSense(); } } catch (e) { quietErr(e); } }
   clearInterval(owState.timer); owState.timer = setInterval(owTick, 1000); owTick();
 }
-// 5.24: geglättet - Median der letzten 20 s. Im Test am 20.12. sprang der Wert zwischen 0 und 55 hin und her
+// 5.24: geglättet - Median der letzten Sekunden (seit 5.25: 5 s). Im Test am 20.12. sprang der Wert zwischen 0 und 55 hin und her
 // (Pulsgurt meldete 63 → 187 → 111 in einer Minute, wohl schlechter Hautkontakt) und die Muster wechselten im Sekundentakt.
 function owLevel() {
   let v = null; try { v = dlLevel(); } catch (e) { return null; }
-  const now = Date.now(); owState.hist = (owState.hist || []).filter(x => now - x.t < 20000);
+  const now = Date.now(); owState.hist = (owState.hist || []).filter(x => now - x.t < 5000);   // 5.25: 5 s statt 20 (Til: 20 s reagiert zu träge)
   if (v != null) owState.hist.push({ t: now, v });
   if (!owState.hist.length) return null;
   const s = owState.hist.map(x => x.v).sort((a, b) => a - b); return s[Math.floor(s.length / 2)];

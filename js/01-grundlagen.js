@@ -1559,8 +1559,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.24';
+const APP_VERSION = '5.25';
 const CHANGELOG = [
+  { v: '5.25', date: '2026-12-20', items: [
+    '📏 Hub einrichten (oben auf den Verbindungs-Knopf tippen → „Hub einrichten"): „Ganz runter" fährt an den untersten Punkt - Gerät aufsetzen, auf Anschlag schieben, ausrichten; „Ganz hoch" zur Probe. Unterster und oberster Punkt per Schieber, das Gerät fährt dabei gleich an die Stelle.',
+    '🤫 Ohne Worte reagiert schneller: Körperwerte nur noch über 5 Sekunden geglättet statt 20.',
+  ] },
   { v: '5.24', date: '2026-12-20', items: [
     '🤫 Ohne Worte ruhiger: Puls und Körpergeräusche werden über 20 Sekunden geglättet (im Test sprang der Wert von 0 auf 55 und zurück, der Pulsgurt meldete zwischendurch 187), und jedes Muster läuft mindestens 10 Sekunden, bevor es wechselt - nur fürs Zurücknehmen kurz vor dem Kommen schon nach 5.',
   ] },

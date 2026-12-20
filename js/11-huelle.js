@@ -112,6 +112,8 @@ function openStatusSheet() {
     body.innerHTML = '';
     const g1 = devOn(device1), g2 = devOn(device2);
     body.appendChild(row('⚙', 'Gerät 1', els.bleStatus.textContent.replace(/^Gerät 1:\s*/, '') + (g1 ? ' · ' + els.motionStatus.textContent.replace(/^Gerät 1:\s*/, '') : ''), g1, g1 ? 'Trennen' : 'Verbinden', () => (devOn(device1) ? device1.disconnect() : device1.connectNow())));
+    // 5.25: Hub einrichten - ganz runter zum Aufsetzen und Ausrichten, ganz hoch zum Prüfen, unterster/oberster Punkt
+    body.appendChild(row('📏', 'Hub einrichten', `unten ${localStorage.getItem('companion_d1_minPos') || 50} · oben ${localStorage.getItem('companion_d1_maxPos') || 950}`, g1, 'Einstellen', () => openStrokeSetup()));
     const has2 = !!((document.getElementById('d2Ip') || {}).value || g2);
     body.appendChild(row('⚙', 'Gerät 2', has2 ? els.bleStatus2.textContent.replace(/^Gerät 2:\s*/, '') : 'nicht eingerichtet', g2, has2 ? (g2 ? 'Trennen' : 'Verbinden') : 'Einrichten', has2 ? () => (devOn(device2) ? device2.disconnect() : device2.connectNow()) : () => { closeSheet('statusSheet'); showSettings('conn'); }));
     const hc = hr.connected;
@@ -176,6 +178,59 @@ function openStatusSheet() {
 statusChip.onclick = openStatusSheet;
 
 // ---------- Blätter (von unten) ----------
+// ---------- 📏 Hub einrichten (5.25) ----------
+// Gerät irgendwo befestigen: ganz nach unten fahren, auf Anschlag setzen und ausrichten, ganz nach oben zur Probe,
+// unterster und oberster Punkt per Schieber - das Gerät fährt beim Schieben gleich an die Stelle.
+function strokeGo(pos, label) {
+  try {
+    if (!device1.isConnected()) { showToast('Gerät 1 ist nicht verbunden', true); return; }
+    const st = device1.getState && device1.getState() || {}, from = Number.isFinite(st.low) ? (st.low + st.high) / 2 : 500;
+    const ms = Math.round(600 + Math.abs(pos - from) / 999 * 2600);
+    device1.runSequence([{ type: 'move', to: pos, ms, ease: 'sine' }, { type: 'stop' }]);
+    logEvent('msg', { role: 'system', text: `📏 Hub einrichten: ${label || 'fährt'} auf ${pos}` });
+  } catch (e) { quietErr(e); }
+}
+function strokeSave(min, max) {
+  safeSet('companion_d1_minPos', String(min)); safeSet('companion_d1_maxPos', String(max));
+  try { els.d1MinPos.value = min; els.d1MaxPos.value = max; if (els.d1MinPosVal) els.d1MinPosVal.textContent = min; if (els.d1MaxPosVal) els.d1MaxPosVal.textContent = max; } catch (e) { quietErr(e); }
+}
+function openStrokeSetup() {
+  const wrap = sheetWrap('strokeSheet', 'Hub einrichten'), body = wrap.querySelector('.sheet-body');
+  const min = +(localStorage.getItem('companion_d1_minPos') || 50), max = +(localStorage.getItem('companion_d1_maxPos') || 950);
+  body.innerHTML = `
+    <p class="hint" style="margin-top:0;">1. „Ganz runter" - das Gerät fährt an den untersten Punkt. Jetzt aufsetzen, auf Anschlag schieben und den Winkel ausrichten.<br>2. „Ganz hoch" - zur Probe an den obersten Punkt.<br>3. Passt etwas nicht, die Schieber verstellen: Das Gerät fährt beim Schieben gleich an die Stelle. Gilt sofort für alles.</p>
+    <div style="display:flex; gap:8px; margin:10px 0;">
+      <button type="button" class="btn-primary st-down" style="flex:1;">⬇ Ganz runter</button>
+      <button type="button" class="btn-primary st-up" style="flex:1;">⬆ Ganz hoch</button>
+    </div>
+    <label>Unterster Punkt: <b class="st-minv">${min}</b></label>
+    <input type="range" class="st-min" min="0" max="999" step="5" value="${min}">
+    <label>Oberster Punkt: <b class="st-maxv">${max}</b></label>
+    <input type="range" class="st-max" min="0" max="999" step="5" value="${max}">
+    <p class="hint st-hint"></p>
+    <div style="display:flex; gap:8px; margin-top:10px;">
+      <button type="button" class="btn-secondary st-mid" style="flex:1;">Zur Mitte</button>
+      <button type="button" class="btn-secondary st-stop" style="flex:1;">■ Stopp</button>
+      <button type="button" class="btn-primary st-done" style="flex:1;">Fertig</button>
+    </div>`;
+  const mi = body.querySelector('.st-min'), ma = body.querySelector('.st-max'), hint = body.querySelector('.st-hint');
+  const paint = () => { body.querySelector('.st-minv').textContent = mi.value; body.querySelector('.st-maxv').textContent = ma.value; hint.textContent = `Hub ${ma.value - mi.value} von 999${device1.isConnected() ? '' : ' · Gerät 1 ist nicht verbunden - erst verbinden'}`; };
+  let tmr = null;
+  const onMove = (which) => {
+    let a = +mi.value, b = +ma.value;
+    if (b - a < 60) { if (which === 'min') { a = Math.max(0, b - 60); mi.value = a; } else { b = Math.min(999, a + 60); ma.value = b; } }
+    strokeSave(a, b); paint();
+    clearTimeout(tmr); tmr = setTimeout(() => strokeGo(which === 'min' ? a : b, which === 'min' ? 'unterster Punkt' : 'oberster Punkt'), 250);
+  };
+  mi.oninput = () => onMove('min'); ma.oninput = () => onMove('max');
+  body.querySelector('.st-down').onclick = () => strokeGo(+mi.value, 'ganz runter');
+  body.querySelector('.st-up').onclick = () => strokeGo(+ma.value, 'ganz hoch');
+  body.querySelector('.st-mid').onclick = () => strokeGo(Math.round((+mi.value + +ma.value) / 2), 'Mitte');
+  body.querySelector('.st-stop').onclick = () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } };
+  body.querySelector('.st-done').onclick = () => { logEvent('msg', { role: 'system', text: `📏 Hub eingerichtet: unten ${mi.value}, oben ${ma.value}` }); closeSheet('strokeSheet'); };
+  paint();
+  openSheet('strokeSheet');
+}
 function sheetWrap(id, title) {
   let w = document.getElementById(id);
   if (w) return w;
