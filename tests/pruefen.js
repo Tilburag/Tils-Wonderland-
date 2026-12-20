@@ -869,6 +869,34 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.23: Ohne Worte - Muster vorhanden, Kurve steigt und reagiert auf den Körper, Ablauf bis Ausklingen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_silentMic: '0' } });
+  const r = await page.evaluate(async () => {
+    const missing = OW_POOL.flat().filter(n => { try { const s = expandPattern(n, 'mittel'); return !s || !s.length; } catch (e) { return true; } });
+    const T = 600000, F = 150000;
+    const curve = [0, 120000, 300000, 449000, 520000, 599000].map(e => owIntensity(e, T, F, null));
+    const early = [owIntensity(200000, T, F, 20), owIntensity(200000, T, F, 80)];   // gemessen niedrig vs. hoch
+    const plans = [0.15, 0.45, 0.7, 0.95].map(L => { const p = owPlan(L); return { band: owBand(L), name: p.name, n: p.steps.length, maxBpm: Math.max(0, ...p.steps.map(s => s.bpm || 0)) }; });
+    openSilentGame();
+    const sheetShown = document.getElementById('owSheet').style.display === 'flex';
+    await owStart(1);
+    const running = owState.on && !!owState.segName;
+    owCame('Knopf');
+    const log = owLogList().slice(-1)[0];
+    owStop('Test');
+    return { missing, curve, early, plans, sheetShown, running, log, off: !owState.on, tile: typeof GAME_INFO.silent };
+  });
+  expect(!r.missing.length, 'fehlende Muster: ' + r.missing.join(', '));
+  expect(r.curve.every((v, i, a) => i === 0 || v >= a[i - 1]) && r.curve[0] < 0.2 && r.curve[5] > 0.95, 'Kurve: ' + JSON.stringify(r.curve));
+  expect(r.early[0] > r.early[1], 'Körper-Rückmeldung wirkt nicht: ' + JSON.stringify(r.early));
+  expect(r.plans.every(p => p.n > 0) && r.plans[0].maxBpm < r.plans[3].maxBpm, 'Pläne: ' + JSON.stringify(r.plans));
+  expect(r.sheetShown && r.running && r.off, 'Ablauf: ' + JSON.stringify(r));
+  expect(r.log && r.log.came && r.log.min === 1, 'Protokoll: ' + JSON.stringify(r.log));
+  expect(r.tile === 'object', 'Kachel fehlt');
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.22: Welle mit 5 Motoren - Links-Rechts wechselt die Eier, „rechtes Ei" nur rechts', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100', companion_wordAnchors: '1' } });
   const r = await page.evaluate(() => {

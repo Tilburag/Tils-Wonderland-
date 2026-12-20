@@ -2148,7 +2148,7 @@ function endEdge(reason) {
   updateArousalUI();
   [device1, device2].forEach(d => { try { d.reapply(); } catch (e) { quietErr(e); } });
 }
-function edgeCapActive() { return edgingEnabled() && inDanger && !releaseAllowed(); }
+function edgeCapActive() { if (typeof owState !== 'undefined' && owState.on) return false; return edgingEnabled() && inDanger && !releaseAllowed(); }   // 5.23: „Ohne Worte" steuert selbst - kein Hinhalten
 // Wird in applyState jedes Geräts angewendet - also auch auf Folgen und Marker.
 // Nach dem Kommen: Das Gerät hält still. Vorher lief es einfach weiter, und
 // eine Figur plante direkt danach sogar schnelles Pulsieren.

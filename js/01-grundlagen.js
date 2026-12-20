@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.22';
+const APP_VERSION = '5.23';
 const CHANGELOG = [
+  { v: '5.23', date: '2026-12-20', items: [
+    '🤫 Neues Spiel „Ohne Worte" (Spielen → Mit Gerät, ganz oben): Zeit einstellen (1-30 min), Start, Handy weglegen, Augen zu. Keine Figuren, keine Stimme, keine Musik - nur das Gerät: erst gemütlich, dann immer mehr, mit viel Abwechslung bis zu den übermenschlichen Bewegungen. Zur eingestellten Zeit sollst du kommen: Puls und Körpergeräusche zeigen, wie weit du bist - zu früh zu hoch, nimmt es etwas zurück, hinterher legt es zu. Großer Knopf „Gekommen" (oder es merkt es an den Körpersignalen), danach klingt es sanft aus. Edge/Welle machen mit.',
+  ] },
   { v: '5.22', date: '2026-12-14', items: [
     '🥚 Eigenbau-Welle mit 5 Motoren: die Mulde ist geteilt in linkes und rechtes Ei. Neue Muster „Links-Rechts" (abwechselnd) und „Zickzack" (Welle hinauf, unten abwechselnd links/rechts). Ist im Gespräch vom linken oder rechten Ei die Rede, vibriert nur diese Seite.',
   ] },

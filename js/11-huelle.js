@@ -355,6 +355,7 @@ const GAME_INFO = {
   arcade: { icon: '🌠', title: 'Versuchung', go: () => arChoose() },
   rhythm: { icon: '🎵', title: 'Im Takt', go: () => rtChoose() },
   deadline: { icon: '⏱', title: 'Auf die Minute', go: () => dlOpenSetup() },
+  silent: { icon: '🤫', title: 'Ohne Worte', go: () => openSilentGame() },
   evening: { icon: '🌒', title: 'Abend starten', go: () => startEvening() },
   foyer: { icon: '🛎️', title: 'Empfang', go: () => openFoyer() },
   breath: { icon: '🌬️', title: 'Atem führen', go: () => openBreathLead() },
@@ -365,6 +366,7 @@ function gameSub(key) {
     const r = gameRecords();
     if (key === 'arcade') { const b = arBest(); return b ? `Rekord ${b.toLocaleString('de-DE')}` : 'ausweichen, abwehren, durchhalten'; }
     if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
+    if (key === 'silent') { const l = owLogList().slice(-1)[0]; return l && l.came ? `zuletzt ${l.min} min, ${Math.abs(l.diffSec)} s ${l.diffSec >= 0 ? 'drüber' : 'früher'}` : 'nur das Gerät, Zeit einstellen, Augen zu'; }
     if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'foyer') return 'sag, worauf du Lust hast';
@@ -940,7 +942,7 @@ function brStop() {
 const PLAY_GROUPS = [
   ['Begegnungen', ['roulette', 'speed', 'swipe']],
   ['Arcade', ['arcade', 'rhythm']],
-  ['Mit Gerät', ['faptap', 'breath', 'deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
+  ['Mit Gerät', ['silent', 'faptap', 'breath', 'deadline', 'hercall', 'challenge', 'duel', 'tournament', 'adventure', 'live']],
   ['Geführt', ['foyer', 'salon', 'hoerspiel']],
   ['Zu zweit & Ansprechen', ['couple', 'talk', 'showcase']],
   ['Erzählt', ['story', 'pitches', 'campfire']],
