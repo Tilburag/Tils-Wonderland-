@@ -683,6 +683,7 @@ const DEFAULT_STORY_IDEA = `Nach einem langen Tag kommt sie dazu, wir haben den 
 els.device1Desc.value = localStorage.getItem('companion_device1Desc') || DEFAULT_DEVICE1_DESC;
 els.device2Desc.value = localStorage.getItem('companion_device2Desc') || '';
 els.d1Ip.value = localStorage.getItem('companion_d1_ip') || '';
+try { const n = document.getElementById('d1Natural'); if (n) n.checked = localStorage.getItem('companion_natural') !== '0'; } catch (e) { quietErr(e); }
 try { const s = document.getElementById('d1Sleeve'); if (s) s.value = localStorage.getItem('companion_d1_sleeve') || ''; } catch (e) { quietErr(e); }
 els.d2Ip.value = localStorage.getItem('companion_d2_ip') || '';
 
@@ -1559,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.27';
+const APP_VERSION = '5.28';
 const CHANGELOG = [
+  { v: '5.28', date: '2026-12-20', items: [
+    '🤲 Natürliche Hübe (Standard an): Tempo schwankt je Hub, oben bleibt der Umkehrpunkt stabil, unten geht es mal tief und mal flacher, runter etwas schneller als hoch, ab und zu kurz oben verweilen - wie in deinen FapTap-Mitschnitten. Zittern und Wellen bleiben unverändert. Abschalten: Geräte-Einstellungen → „Natürliche Hübe“.'
+  ] },
   { v: '5.27', date: '2026-12-20', items: [
     '📺 FapTap-Mitschnitte gehen nicht mehr verloren: Ein fertiger Mitschnitt wird sofort auf dem Handy gesichert und beim nächsten Start nachgereicht, falls die App vor dem Hochladen neu lädt oder geschlossen wird (am 20.12. ging so der vierte Mitschnitt samt gesprochenen Kommentaren verloren).',
   ] },

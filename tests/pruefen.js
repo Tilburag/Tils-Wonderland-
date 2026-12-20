@@ -869,6 +869,28 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.28: natürliche Hübe - oben stabil, unten variabel, Tempo gleich', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  const r = await page.evaluate(() => {
+    const m = {}; let up = [], dn = [], sum = 0, n = 0, dw = 0;
+    for (let i = 0; i < 4000; i++) {
+      const goingUp = i % 2 === 0;
+      const s = naturalStroke(m, 100, 900, goingUp, 600);
+      (goingUp ? up : dn).push(s.pos); sum += s.ms + s.dwell; n++; if (s.dwell) dw++;
+    }
+    const sd = a => { const mu = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mu) ** 2, 0) / a.length); };
+    return { on: naturalOn(), upSd: sd(up), dnSd: sd(dn), minDn: Math.max(...dn), avg: sum / n, dw: dw / 2000, tex: NATURAL_TEXTURES.includes('tremor') };
+  });
+  expect(r.on, 'Natürlich ist standardmäßig an');
+  expect(!r.tex, 'Zittern wird nicht verändert');
+  expect(r.upSd < 30, 'oben stabil: ' + r.upSd);
+  expect(r.dnSd > r.upSd * 2, 'unten variabler: ' + r.dnSd);
+  expect(r.minDn <= 900 - 800 * 0.35 + 1, 'mindestens 35 % Tiefe');
+  expect(r.avg > 480 && r.avg < 660, 'Tempo im Schnitt etwa gleich: ' + r.avg);
+  expect(r.dw > 0.05 && r.dw < 0.2, 'ab und zu verweilen: ' + r.dw);
+  await ctx.close();
+});
+
 test('5.27: fertiger FapTap-Mitschnitt wird sofort gesichert (übersteht Neuladen) und nach dem Hochladen entfernt', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   const r = await page.evaluate(() => {

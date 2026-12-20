@@ -1117,6 +1117,34 @@ class HandySocket {
     if (this.onclose) this.onclose({ code: 1000 });
   }
 }
+// 5.28: „Natürlich" - menschlichere Hübe (Standard an). Werte aus den FapTap-Mitschnitten vom 20.12.:
+// Zeit je halbem Hub schwankt stark, der obere Umkehrpunkt ist stabil, der untere wandert, runter ~15 % schneller.
+const NATURAL_TEXTURES = ['smooth', 'sine', 'accel'];
+function naturalOn() { try { return localStorage.getItem('companion_natural') !== '0'; } catch (e) { return true; } }
+// Liefert für einen halben Hub Ziel, Fahrzeit und Verweilzeit. m merkt sich langsam wandernde Werte.
+function naturalStroke(m, low, high, goingUp, ms, rnd) {
+  const r = rnd || Math.random;
+  const span = Math.max(0, high - low);
+  // Tempo: je Hub ±35 %, Mittelwert bleibt gleich (symmetrisch um 1)
+  m.nT = (m.nT || 0) * 0.5 + (r() - 0.5) * 0.7;
+  let f = 1 + Math.max(-0.38, Math.min(0.38, m.nT));
+  f *= goingUp ? 1.07 : 0.93;               // hoch etwas langsamer, runter etwas schneller
+  let pos, dwell = 0;
+  if (goingUp) {
+    pos = high - span * r() * 0.05;          // oben fast immer gleich
+    if (r() < 0.12) dwell = Math.round(300 + r() * 600);   // ab und zu kurz oben bleiben
+  } else {
+    // Tiefe 35-100 %: meistens tief, manchmal deutlich flacher; wandert etwas mit
+    m.nD = (m.nD || 0) * 0.3 + Math.pow(r(), 2.2) * 0.65 * 0.7;
+    const depth = Math.max(0.35, Math.min(1, 1 - m.nD));
+    pos = high - span * depth;
+    f *= 0.6 + 0.4 * depth;                  // flache Hübe gehen schneller
+  }
+  // Verweilen geht von der Zeit ab, damit das Tempo im Schnitt stimmt
+  const out = Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * f - dwell * 0.5));
+  return { pos, ms: out, dwell };
+}
+
 function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, label, settingsPrefix) {
   const state = {
     socket: null,
@@ -1759,13 +1787,21 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // „rosa", nicht zufällig). Das echte Zittern (tremor, zitterhub) bleibt unverändert - es ist ein eigener Akzent.
     m.dT = (m.dT || 0) * 0.85 + (Math.random() - 0.5) * 0.06;   // Zeit: langsam wandernd, etwa ±10 %
     m.dD = (m.dD || 0) * 0.88 + (Math.random() - 0.5) * 0.05;   // Tiefe: langsam wandernd, etwa ±7 %
-    const stepMs = m.texture === 'tremor'
+    let stepMs = m.texture === 'tremor'
       ? Math.round(halfMs * (1 + Math.random() * 0.05))
       : Math.round(halfMs * (1 + Math.max(-0.15, Math.min(0.15, m.dT)) + (Math.random() - 0.5) * 0.03));
 
     const span = Math.max(0, c.high - c.low);
     const dd = m.texture === 'tremor' || m.texture === 'pulse' ? 0 : Math.max(-0.1, Math.min(0.1, m.dD)) * span;
-    const pos = m.goingUp ? c.high - Math.max(0, dd) : c.low + Math.max(0, -dd);
+    let pos = m.goingUp ? c.high - Math.max(0, dd) : c.low + Math.max(0, -dd);
+    // 5.28: „Natürlich" - Hübe wie von einer echten Hand/einem Mund (aus den FapTap-Mitschnitten):
+    // oben stabil, unten mal tief, mal flach; Tempo schwankt je Hub, runter etwas schneller als hoch,
+    // ab und zu kurz oben verweilen. Nur für die normalen Hübe - Zittern und Wellen bleiben, wie sie sind.
+    m.natDwell = 0;
+    if (naturalOn() && NATURAL_TEXTURES.includes(m.texture)) {
+      const n = naturalStroke(m, c.low, c.high, m.goingUp, stepMs);
+      pos = n.pos; stepMs = n.ms; m.natDwell = n.dwell;
+    }
     m.goingUp = !m.goingUp;
 
     // Zitterhub: der Hub läuft über den ganzen Bereich, darauf ein schnelles Zittern (z. B. Zunge während ihrer Hand).
@@ -1802,12 +1838,12 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // Weich: jeder Hub als Sinusbogen - an den Umkehrpunkten langsam, in der Mitte am schnellsten
     if (m.texture === 'sine') {
       easedMove(pos, stepMs, 'sine');
-      m.timer = setTimeout(tick, stepMs);
+      m.timer = setTimeout(tick, stepMs + m.natDwell);
       return;
     }
     if (m.texture === 'accel') {
       easedMove(pos, stepMs);
-      m.timer = setTimeout(tick, stepMs);
+      m.timer = setTimeout(tick, stepMs + m.natDwell);
       return;
     }
 
@@ -1818,7 +1854,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
 
     // If the speed ceiling stretched the movement, the beat has to stretch with
     // it - otherwise the next command would arrive before this one finished.
-    m.timer = setTimeout(tick, Math.max(stepMs, actualMs));
+    m.timer = setTimeout(tick, Math.max(stepMs, actualMs) + (m.natDwell || 0));
   }
 
   // Nach dem Hinhalten oder einer Änderung auf der Steuerfläche die letzte
