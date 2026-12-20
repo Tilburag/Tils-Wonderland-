@@ -1559,8 +1559,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.26';
+const APP_VERSION = '5.27';
 const CHANGELOG = [
+  { v: '5.27', date: '2026-12-20', items: [
+    '📺 FapTap-Mitschnitte gehen nicht mehr verloren: Ein fertiger Mitschnitt wird sofort auf dem Handy gesichert und beim nächsten Start nachgereicht, falls die App vor dem Hochladen neu lädt oder geschlossen wird (am 20.12. ging so der vierte Mitschnitt samt gesprochenen Kommentaren verloren).',
+  ] },
   { v: '5.26', date: '2026-12-20', items: [
     '📏 Hub einrichten repariert: „Ganz hoch" und „Ganz runter" fahren jetzt zügig (gut 1 s für die ganze Strecke) genau an den eingestellten Punkt und bleiben dort stehen. Vorher landete „ganz hoch" zu tief, und die Fahrt brach manchmal kurz vor dem Ziel ab.',
   ] },

@@ -869,6 +869,23 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('5.27: fertiger FapTap-Mitschnitt wird sofort gesichert (übersteht Neuladen) und nach dem Hochladen entfernt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  const r = await page.evaluate(() => {
+    const now = Date.now();
+    ftbFull.cur = { start: now - 60000, lastAt: now, rows: Array.from({ length: 60 }, (_, i) => [i * 500, i % 2 ? 900 : 100, 450, '', '']), marks: [], good: false, dev: true };
+    ftbFullFinish('Test');
+    const L = ftbPendingList();
+    const name = L[0] && L[0].name, hasCsv = !!(L[0] && /t_ms,pos,dauer_ms/.test(L[0].csv));
+    ftbPendingDrop(name);
+    return { n: L.length, name, hasCsv, after: ftbPendingList().length };
+  });
+  expect(r.n === 1 && r.hasCsv && /^faptap\//.test(r.name), 'nicht gesichert: ' + JSON.stringify(r));
+  expect(r.after === 0, 'nicht entfernt');
+  expect(!errors.length, errors.join(' | '));
+  await ctx.close();
+});
+
 test('5.25: Hub einrichten - Schieber speichern unten/oben und fahren hin, Ganz runter/hoch', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_minPos: '150', companion_d1_maxPos: '860' } });
   const r = await page.evaluate(async () => {

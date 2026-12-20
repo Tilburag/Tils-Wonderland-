@@ -1974,6 +1974,8 @@ function ftbFullFinish(why) {
   ftbFull.last = c; c.done = Date.now();
   const dur = Math.round(c.rows[c.rows.length - 1][0] / 1000);
   logEvent('msg', { role: 'system', text: `📺 Mitschnitt fertig (${why}): ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')} min, ${c.rows.length} Befehle${c.marks.length ? ', ' + c.marks.length + ' Markierung(en)' : ''}${c.good ? ', ganzes Video gut' : ''}.` });
+  // 5.27: sofort sicher ablegen - ging sonst verloren, wenn die App in der Wartezeit neu lud (20.12., 4. Mitschnitt samt Kommentaren)
+  ftbPendingSave(c);
   // kurz warten, damit „⭐ Ganzes Video gut“ nach dem Ende noch mit hinein kann
   const go = () => { if (c.commentOpen && Date.now() - Math.max(c.commentOpen, c.done || 0) < 15 * 60000) { setTimeout(go, 5000); return; } if (!ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } };
   setTimeout(go, 60000);
@@ -1984,12 +1986,26 @@ async function ftbFullUpload() {
   ftbFull.busy = true;
   try {
     await rpCheckPrivate();
-    while (ftbFull.queue.length) { const c = ftbFull.queue[0]; await rpPut(ftbFullName(c), ftbFullCsv(c), 'FapTap-Mitschnitt'); ftbFull.queue.shift(); logEvent('msg', { role: 'system', text: '📤 Mitschnitt an Claude geschickt: ' + ftbFullName(c) }); }
+    while (ftbFull.queue.length) { const c = ftbFull.queue[0]; await rpPut(ftbFullName(c), ftbFullCsv(c), 'FapTap-Mitschnitt'); c.uploaded = true; ftbPendingDrop(ftbFullName(c)); ftbFull.queue.shift(); logEvent('msg', { role: 'system', text: '📤 Mitschnitt an Claude geschickt: ' + ftbFullName(c) }); }
   } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt konnte nicht hochgeladen werden: ' + e.message }); }
   finally { ftbFull.busy = false; }
 }
 setInterval(() => { try { if (ftbFull.cur && Date.now() - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s'); } catch (e) { quietErr(e); } }, 5000);
-window.addEventListener('pagehide', () => { try { const c = ftbFull.cur; if (c) { ftbFullFinish('App geschlossen'); if (ftbFull.last === c && !ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } } } catch (e) { quietErr(e); } });
+window.addEventListener('pagehide', () => { try { const c = ftbFull.cur; if (c) { ftbFullFinish('App geschlossen'); if (ftbFull.last === c && !ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } } [ftbFull.last].concat(ftbFull.queue).forEach(x => { if (x && !x.uploaded) ftbPendingSave(x); }); } catch (e) { quietErr(e); } });
+// 5.27: fertige, noch nicht hochgeladene Mitschnitte überstehen Neuladen und Schließen - beim nächsten Start nachgereicht
+function ftbPendingList() { try { const a = JSON.parse(localStorage.getItem('companion_ftbPending') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function ftbPendingSave(c) { try { const name = ftbFullName(c), L = ftbPendingList().filter(x => x.name !== name); L.push({ name, csv: ftbFullCsv(c), at: Date.now() }); safeSet('companion_ftbPending', JSON.stringify(L.slice(-5))); } catch (e) { quietErr(e); } }
+function ftbPendingDrop(name) { try { safeSet('companion_ftbPending', JSON.stringify(ftbPendingList().filter(x => x.name !== name))); } catch (e) { quietErr(e); } }
+async function ftbPendingFlush() {
+  const L = ftbPendingList(); if (!L.length) return;
+  const live = new Set([ftbFull.last].concat(ftbFull.queue).filter(Boolean).map(ftbFullName));
+  if (typeof rpOn !== 'function' || !rpOn()) return;
+  try {
+    await rpCheckPrivate();
+    for (const x of L) { if (live.has(x.name)) continue; await rpPut(x.name, x.csv, 'FapTap-Mitschnitt (nachgereicht)'); ftbPendingDrop(x.name); logEvent('msg', { role: 'system', text: '📤 Mitschnitt nachgereicht: ' + x.name }); }
+  } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt nachreichen ging nicht: ' + e.message }); }
+}
+setTimeout(() => { try { ftbPendingFlush(); } catch (e) { quietErr(e); } }, 9000);
 
 // 5.09: Diktieren für den Video-Kommentar (Android/Chrome-Spracherkennung, hängt an das Feld an)
 const ftbDict = { rec: null };
