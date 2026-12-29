@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.32';
+const APP_VERSION = '5.33';
 const CHANGELOG = [
+  { v: '5.33', date: '2026-12-29', items: [
+    '🃏 Karten des Abends sind erfinderischer: Jede Karte mischt eine eigene Welt (Elfenlichtung, SM-Höhle, Traumlandschaft, Wolkenpalast …), ein Spiel und eine Wendung, und die Szene wird greifbarer beschrieben.'
+  ] },
   { v: '5.32', date: '2026-12-29', items: [
     '🌍 Wisch-Rausch mit Live-Daten: Erdbeben weltweit, Wind auf der Zugspitze, Wellen der Nordsee, Sonnensturm-Index und Wikipedia-Änderungen steuern das Gerät. Ohne Netz läuft ein Ersatzmuster.',
     '🧬 Zucht-Muster: ❤ macht ein Muster zum Elternteil, die Kinder werden gekreuzt und verändert - so entsteht Neues.',

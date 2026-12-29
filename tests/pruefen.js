@@ -880,6 +880,15 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.33: Karten-Mischung - jede Karte eigene Welt, Spiel und Wendung', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => { const m = pitchMix(5); return { w: new Set(m.map(x => x.world)).size, g: new Set(m.map(x => x.game)).size, t: new Set(m.map(x => x.twist)).size, block: pitchWildBlock(3) }; });
+    expect(r.w === 5 && r.g === 5 && r.t === 5, 'alles verschieden: ' + JSON.stringify(r));
+    expect(r.block.includes('Karte 3:') && !r.block.includes('undefined') && r.block.includes('erwachsen'), 'Anweisung: ' + r.block);
+  } finally { await ctx.close(); }
+});
+
 test('5.32: Live-Daten, Zucht-Muster und Einfach quatschen', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

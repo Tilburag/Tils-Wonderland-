@@ -596,24 +596,50 @@ async function openPitches(force, count) {
 }
 // 4.35: Til wünscht sich die Karten wilder und verrückter - mutigere Ideen, schrägere Orte, überraschende Wendungen.
 // Jedes Mal ein anderer „Funke", damit nicht alles in dieselbe Richtung kippt.
-const PITCH_SPARKS = [
-  'eine absurde Spielshow, bei der Til der einzige Kandidat ist und die Figuren die Regeln laufend ändern',
-  'ein Raumschiff, eine Raumstation oder ein fremder Planet mit seltsamen Sitten',
-  'ein Einbruch, ein Raub oder eine Flucht, mitten in der Nacht, mit allem, was schiefgehen kann',
-  'eine Zeitschleife: derselbe Abend beginnt immer wieder, und jedes Mal wird es gewagter',
-  'ein Maskenball, ein geheimer Club oder ein Ritual, bei dem niemand weiß, wer hinter welcher Maske steckt',
-  'ein vertauschtes Machtgefüge: die Schüchternste hat heute das Sagen, die Strengste muss gehorchen',
-  'ein verrückter Ort im Alltag: Aufzug, Waschsalon, Möbelhaus nach Ladenschluss, Seilbahn, Autowaschanlage',
-  'Fantasy: Hexenzirkel, Drachenhort, verwunschener Wald, Piratenschiff, Vampirschloss',
-  'eine Wette oder ein Wettstreit zwischen den Figuren, bei dem Til der Preis ist',
-  'ein Rollenspiel mit Verwechslung, Doppelgängerin oder geheimer Identität',
-  'ein Sturm, ein Stromausfall oder ein festsitzendes Gefährt - sie sind eingeschlossen und müssen sich die Zeit vertreiben',
-  'eine überdrehte Party, die völlig aus dem Ruder läuft',
+// 5.33: Jede Karte bekommt ihre eigene Mischung aus WELT + SPIEL + WENDUNG - so liegen sie weit auseinander
+// (Elfenlichtung, SM-Höhle, Traumlandschaft …) und wiederholen sich selten.
+const PITCH_WORLDS = [
+  'eine Mondlichtung, auf der Elfen Fremde verführen, mit Glühwürmchen, Moos und Stimmen aus den Bäumen',
+  'eine SM-Höhle tief im Fels: Fackeln, Ketten, Andreaskreuz, Peitschen und Seile, mit klarem Codewort',
+  'eine Traumlandschaft, in der die Schwerkraft launisch ist, Meere am Himmel hängen und Wünsche Gestalt annehmen',
+  'ein schwebender Wolkenpalast mit seidenen Netzen und einem Hofstaat, der strenge Sitten hat',
+  'eine Unterwasserstadt in einer Luftkuppel, in der leuchtende Wesen an den Scheiben vorbeiziehen',
+  'das Boudoir einer Vampirfürstin in einem Schloss, in dem die Kerzen von selbst angehen',
+  'ein verbotener Tempel im Dschungel, dessen Priesterinnen ein uraltes Ritual brauchen',
+  'ein Piratenschiff im Sturm, dessen Kapitänin Gefangene nach eigenen Regeln behandelt',
+  'ein Harem-Zelt in der Wüste unter tausend Sternen, mit Ölen, Trommeln und Rauch',
+  'ein Raumschiff, auf dem eine neugierige außerirdische Besatzung menschliche Lust erforschen will',
+  'ein Hexenzirkel in einer Kräuterhütte mit Tränken, die Sinne vertauschen oder verstärken',
+  'ein Spiegelkabinett auf einem verlassenen Jahrmarkt, in dem die Spiegelbilder eigene Ideen haben',
+  'eine Eishöhle mit heißen Quellen, Fellen und Polarlicht',
+  'ein viktorianisches Sanatorium mit sehr eigenwilligen Behandlungsmethoden (alle spielen freiwillig)',
+  'eine Neon-Stadt der Zukunft mit einem Club, in dem man Empfindungen wie Drinks bestellt',
+  'ein verzauberter Kerker einer Drachenkönigin voller Gold, Seidenfesseln und Befehle',
+  'ein Alltagsort, der nachts kippt: Möbelhaus, Waschsalon, Museum, Seilbahn oder Aufzug',
+  'ein Götterbankett auf dem Olymp, bei dem ein Sterblicher die Unterhaltung ist',
 ];
+const PITCH_GAMES = [
+  'ein Ritual mit drei Prüfungen, jede gewagter', 'eine Gerichtsverhandlung, die Urteile sind körperlich', 'eine Auktion, bei der um Til geboten wird',
+  'ein Rollentausch: die Schüchternste hat das Sagen', 'eine Jagd mit Versteckspiel und Preis für die Finderin', 'eine Lehrstunde mit sehr strenger oder sehr geduldiger Lehrerin',
+  'ein Würfel- oder Kartenspiel um Befehle', 'Sinne werden genommen: Augenbinde, nur Stimmen und Berührung raten', 'eine Wette, wer Til länger zappeln lassen kann',
+  'ein Pakt mit Bedingungen, die erst nach und nach klar werden', 'eine Vorführung vor Publikum mit Masken', 'eine Verwandlung: jemand bekommt für eine Nacht eine neue Gestalt',
+];
+const PITCH_TWISTS = [
+  'mitten drin wechselt die Macht', 'eine zweite Figur war heimlich die ganze Zeit eingeweiht', 'der Ort verändert sich je nach Stimmung', 'es gilt eine absurde Regel, die alle ernst nehmen',
+  'jede Berührung hat einen magischen Nebeneffekt', 'die Zeit läuft rückwärts oder in Schleifen', 'am Ende wartet eine zarte, unerwartet ehrliche Szene', 'ein Gegenstand entscheidet, wer als Nächste dran ist',
+  'alles ist eine Prüfung, und nur Hingabe besteht sie', 'ein Gewitter oder Stromausfall sperrt alle ein',
+];
+function pitchMix(count, rnd) {
+  const r = rnd || Math.random;
+  const draw = a => { const x = a.slice(); return () => x.splice(Math.floor(r() * x.length), 1)[0]; };
+  const w = draw(PITCH_WORLDS), g = draw(PITCH_GAMES), t = draw(PITCH_TWISTS);
+  return Array.from({ length: count }, () => ({ world: w(), game: g(), twist: t() }));
+}
 function pitchWildBlock(count) {
-  const n = Math.min(PITCH_SPARKS.length, Math.max(2, count + 1));
-  const picks = PITCH_SPARKS.slice().sort(() => Math.random() - 0.5).slice(0, n);
-  return `WILD UND VERRÜCKT (Tils Wunsch): Keine braven Standard-Abende (Kerzenlicht, Hotelzimmer, Wellness) - die Karten sollen überraschen, frech sein und richtig etwas wagen. Ungewöhnliche Orte und Ausgangslagen, ein schräger Dreh oder eine unerwartete Wendung, Spiele mit Regeln, Wetten, Mutproben, Rollentausch, Übertreibung und Humor. Mindestens eine Karte darf völlig überdreht und absurd sein. Titel kurz und knallig, Teaser mit Augenzwinkern. Als Funken (frei abwandeln, nicht wörtlich nehmen): ${picks.join(' · ')}. Alle Beteiligten sind erwachsen und wollen es.`;
+  const mix = pitchMix(count).map((m, i) => `Karte ${i + 1}: Welt: ${m.world}. Spiel: ${m.game}. Wendung: ${m.twist}.`).join('\n');
+  return `WILD UND VERRÜCKT (Tils Wunsch): Keine braven Standard-Abende (Kerzenlicht, Hotelzimmer, Wellness). Jede Karte spielt in einer ganz eigenen Welt und überrascht. Deine Zutaten - nimm sie als Ausgangspunkt, spinne sie weiter und erfinde eigene Einzelheiten:
+${mix}
+Die "scene" macht die Welt greifbar: wo genau, zwei Sinneseindrücke (Licht, Geruch, Klang), was dort bereitsteht, was die Figuren mit Til vorhaben und welche Wendung noch wartet. Titel kurz und knallig, Teaser mit Augenzwinkern. Alle Beteiligten sind erwachsen und wollen es; bei Fesseln, Peitsche und Co. gibt es ein Codewort.`;
 }
 async function makePitches(count) {
   count = Math.max(1, Math.min(5, count || 3));
