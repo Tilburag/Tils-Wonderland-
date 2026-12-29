@@ -880,6 +880,35 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.36: Karten des Abends - unsauberes JSON, abgeschnitten, zweiter Versuch, Meldung, kein Doppeltippen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {};
+      o.heil = parseJsonLoose('{"cards":[{"title":"A","scene":"ok"}]}').cards[0].title;
+      o.zitat = parseJsonLoose('{"cards":[{"title":"A","teaser":"Mia: „Komm her", sagt sie.","cast":["Mia"],"scene":"Zeile\n"zwei" hier",}]}');
+      o.zitatEnde = parseJsonLoose('{"title":"Das „Tor"","scene":"Sie sagt „Ja"."}');
+      o.schnitt = pitchCards('{"cards":[{"title":"A","scene":"eins"},{"title":"B","scene":"zwei"},{"title":"C","sce').map(c => c.title);
+      const fig = { f: { id: 'x' }, v: { name: 'Mia', core: '' } };
+      surprisePool = () => [fig]; figureGist = () => ''; renderPitches = () => {};
+      const toasts = []; showToast = m => toasts.push(m);
+      let n = 0; const antw = [];
+      const basis = callProvider; callProvider = async () => { n++; const a = antw.shift(); if (a instanceof Error) throw a; await new Promise(res => setTimeout(res, 60)); return a; };
+      antw.push('Tut mir leid', '{"cards":[{"title":"Neu 1","teaser":"t","cast":["Mia"],"scene":"s","voice":[{"name":"Mia","text":"Hallo"}]}]}');
+      await openPitches(true, 1); o.versuche = n; o.nach = pitchesToday().cards.map(c => c.title); o.stimme = pitchesToday().cards[0].voice;
+      n = 0; antw.push('{"cards":[{"title":"Neu 1","cast":["Mia"],"scene":"s"}]}', new Error('Zeit um')); await openPitches(true, 1); o.fehl = toasts.slice(); o.bleibt = pitchesToday().cards.length;
+      n = 0; antw.push('{"cards":[{"title":"Neu 2","cast":["Mia"],"scene":"s"}]}'); await Promise.all([openPitches(true, 1), openPitches(true, 1)]); o.doppelt = n; o.am = pitchesToday().cards.map(c => c.title);
+      callProvider = basis; return o;
+    });
+    expect(r.heil === 'A' && r.zitat && r.zitat.cards[0].teaser.includes('sagt sie') && r.zitat.cards[0].scene.includes('zwei') && r.zitatEnde && r.zitatEnde.title.includes('Tor'), 'Reparatur: ' + JSON.stringify(r));
+    expect(r.schnitt.join() === 'A,B', 'abgeschnitten: ' + r.schnitt);
+    expect(r.versuche === 2 && r.nach[0] === 'Neu 1' && r.stimme && r.stimme[0].text === 'Hallo', 'zweiter Versuch: ' + JSON.stringify(r));
+    expect(r.bleibt === 1 && r.fehl.some(x => x.includes('Keine neuen Karten')), 'Meldung: ' + JSON.stringify(r));
+    expect(r.doppelt === 1 && r.am.join() === 'Neu 2,Neu 1', 'Doppeltippen: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.35: Urlaub - Tabuzeit ruht bis zum Datum und gilt danach wieder', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

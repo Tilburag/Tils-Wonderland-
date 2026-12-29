@@ -580,6 +580,7 @@ function pitchSave(P) {
 }
 async function openPitches(force, count) {
   els.pitchView.style.display = 'block';
+  if (pitchMaking) { if (force) showToast('Neue Karten entstehen gerade schon - einen Moment'); return; }   // 5.36: Doppeltippen überschrieb die erste Runde
   let P = pitchesToday();
   if (!P || !P.cards.length || force) {
     if (P && P.cards.length) renderPitches(P);
@@ -587,7 +588,8 @@ async function openPitches(force, count) {
     wait.style.cssText = 'display:flex; align-items:center; justify-content:center;';
     wait.innerHTML = `<div style="text-align:center;"><div class="sp-dice" style="font-size:40px;">🎲</div><p class="hint">Deine Figuren überlegen sich ${count === 1 ? 'eine neue Karte' : 'neue Karten'} …</p></div>`;
     els.ptList.insertBefore(wait, els.ptList.firstChild); els.ptList.scrollTop = 0;
-    const NP = await makePitches(count || 3);
+    pitchMaking = true;
+    let NP = null; try { NP = await makePitches(count || 3); } catch (e) { quietErr(e); showToast('Karten: ' + e.message, true); } finally { pitchMaking = false; }
     if (!NP) { wait.remove(); if (P && P.cards.length) renderPitches(P); return; }
     P = NP;
   }
@@ -641,6 +643,16 @@ function pitchWildBlock(count) {
 ${mix}
 Die "scene" macht die Welt greifbar: wo genau, zwei Sinneseindrücke (Licht, Geruch, Klang), was dort bereitsteht, was die Figuren mit Til vorhaben und welche Wendung noch wartet. Titel kurz und knallig, Teaser mit Augenzwinkern. Alle Beteiligten sind erwachsen und wollen es; bei Fesseln, Peitsche und Co. gibt es ein Codewort.`;
 }
+function pitchCards(raw) {
+  const j = parseJsonLoose(raw); if (j && Array.isArray(j.cards)) return j.cards;
+  const t = String(raw || ''), a = t.indexOf('{'); if (a < 0) return [];
+  const cut = {};
+  try { const k = JSON.parse(repairJson(t.slice(a), cut)); const c = Array.isArray(k.cards) ? k.cards : []; return cut.was ? c.slice(0, -1) : c; } catch (e) { /* unten einzeln versuchen */ }
+  const out = [], re = /\{\s*"title"/g; let m; const at = []; while ((m = re.exec(t))) at.push(m.index);
+  at.forEach((p, i) => { const c = parseJsonLoose(t.slice(p, at[i + 1] || t.length)); if (c && c.scene) out.push(c); });
+  return out;
+}
+let pitchMaking = false;
 async function makePitches(count) {
   count = Math.max(1, Math.min(5, count || 3));
   const pool = surprisePool();
@@ -664,16 +676,30 @@ ${recent.length ? 'Diese Karten gab es schon - mach etwas anderes (anderer Ort, 
 Regeln: ${count === 1 ? 'ein frischer, überraschender Vorschlag' : 'deutlich verschiedene Vorschläge - verschiedene Orte (von Fantasy bis Alltag, von zärtlich bis SM), verschiedene Konstellationen (allein, zu zweit, zu dritt), verschiedene Stimmungen'}. Jede Figur höchstens auf einer Karte. Wählt Konstellationen mit Spannung: Gegensätze (die Zarte mit der Strengen, die Erfahrene mit der Neugierigen), zwei, die sich necken oder heimlich anziehend finden, eine, die eine andere zu etwas überredet. Lasst die Vorlieben und Motive der Figuren die Idee tragen - z. B. eine Figur will heute ihren Fetisch mit Til ausleben, oder sie will vorsichtig etwas zum ersten Mal ausprobieren (langsam, mit viel Gefühl, dann mutiger). Nicht nur „immer wilder": eine Karte darf auch eine kleine Geschichte mit Wendung sein. Jede Karte: "title" (2-5 Wörter), "teaser" (ein verführerischer Satz, den eine der Figuren zu Til sagt, mit Namen davor), "cast" (Namen aus der Liste, 1-3), "scene" (3 Sätze Szenenbeschreibung für das Rollenspiel, Til mit „du" ansprechen). Genau ${count} Karte${count === 1 ? '' : 'n'}.
 ${pitchWildBlock(count)}
 Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "..."}]}`;
-  let j = null;
-  try { j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 1.1, taskBudget('draft', 600 + 400 * count), { task: 'draft' })); } catch (e) { addMsg('system', 'Karten: ' + e.message); return null; }
   const names = pool.map(x => x.v.name);
   const batch = Date.now().toString(36);
-  const fresh = ((j && j.cards) || []).slice(0, count).map((c, i) => ({ key: batch + '_' + i, batch, made: Date.now(), isNew: true, title: String(c.title || ''), teaser: String(c.teaser || ''), scene: String(c.scene || ''), cast: (c.cast || []).map(n => matchSpeakerName(n, names)).filter(Boolean) })).filter(c => c.scene && c.cast.length);
-  if (!fresh.length) return null;
+  const known = new Set((old ? old.cards : []).map(c => String(c.title || '').toLowerCase().trim()));
+  // 5.36: bis zu zwei Versuche; was schiefgeht, steht im Protokoll und auf dem Bildschirm (vorher kamen still die alten Karten)
+  let fresh = [], why = '';
+  for (let v = 1; v <= 2 && !fresh.length; v++) {
+    let raw = '';
+    try { raw = await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], v === 1 ? 1.1 : 0.9, taskBudget('draft', 1200 + 900 * count), { task: 'draft' }); }
+    catch (e) { why = e.message; logEvent('msg', { role: 'system', text: `🃏 Karten: Versuch ${v} fehlgeschlagen - ${why}` }); continue; }
+    const got = pitchCards(raw);
+    fresh = got.slice(0, count).map((c, i) => {
+      const card = { key: batch + '_' + i, batch, made: Date.now(), isNew: true, title: String(c.title || ''), teaser: String(c.teaser || ''), scene: String(c.scene || ''), cast: (Array.isArray(c.cast) ? c.cast : [c.cast]).filter(Boolean).map(n => matchSpeakerName(String(n), names)).filter(Boolean) };
+      if (Array.isArray(c.voice)) card.voice = pvClean(c.voice, card);
+      return card;
+    }).filter(c => c.scene && c.cast.length && !known.has(c.title.toLowerCase().trim()));
+    logEvent('msg', { role: 'system', text: `🃏 Karten: Versuch ${v} - ${got.length} gelesen, ${fresh.length} neu${fresh.length ? ': ' + fresh.map(c => c.title).join(' · ') : ''}` });
+    if (!fresh.length) { why = got.length ? 'nur bekannte Karten oder unbekannte Figuren' : 'die Antwort der KI war nicht lesbar'; if (!got.length) logEvent('msg', { role: 'system', text: '🃏 Antwort begann mit: ' + String(raw).slice(0, 160).replace(/\s+/g, ' ') + ' … endete mit: ' + String(raw).slice(-120).replace(/\s+/g, ' ') }); }
+  }
+  if (!fresh.length) { showToast('Keine neuen Karten: ' + why + ' - bitte noch einmal versuchen', true); return null; }
   Object.keys(seen).forEach(k => seen[k] *= 0.85);   // langsam vergessen
   fresh.forEach(c => c.cast.forEach(n => seen[n] = (seen[n] || 0) + 1)); safeSet('companion_pitchCast', JSON.stringify(seen));
-  const rest = old ? old.cards.map(c => Object.assign(c, { isNew: false })) : [];
-  const P = { day: dayKeyLocal(), set: 'deck', cards: fresh.concat(rest), refreshes: (old ? old.refreshes || 0 : 0) + 1 };
+  const now = pitchesToday();   // frisch lesen: inzwischen können Karten gespielt oder Bilder vermerkt worden sein
+  const rest = now ? now.cards.map(c => Object.assign(c, { isNew: false })) : [];
+  const P = { day: dayKeyLocal(), set: 'deck', cards: fresh.concat(rest), refreshes: (now ? now.refreshes || 0 : 0) + 1 };
   pitchSave(P);
   return P;   // die Bilder holt renderPitches nach und nach
 }

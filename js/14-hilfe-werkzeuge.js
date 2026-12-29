@@ -1372,7 +1372,7 @@ const pv = { token: 0, added: [], obs: null, cur: -1, auto: localStorage.getItem
       if (typeof sys === 'string' && sys.includes(sysMark)) {
         sys = sys.replace(sysMark, `Dazu je Karte "voice": Die Figuren der Karte stellen sie Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. 1 bis 3 Zeilen, jede von einer Figur dieser Karte (bei mehreren Figuren gern abwechselnd, auch mal frech übereinander), zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
 Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "...", "voice": [{"name": "...", "text": "..."}]}]}`);
-        budget = Math.max(budget || 0, taskBudget('draft', 2400));
+        budget = Math.max(budget || 0, taskBudget('draft', 3900));
       }
       return origCall.call(this, prov, sys, msgs, temp, budget, opts);
     };
@@ -1381,26 +1381,7 @@ Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..
     return P;
   };
 }
-// Die Rohantwort steckt in der Karte nicht mehr drin - deshalb die Vorstellung
-// aus der Antwort fischen, bevor makePitches sie verwirft
-{
-  const origParse = parseJsonLoose;
-  parseJsonLoose = function (raw) {
-    const j = origParse(raw);
-    try { if (j && Array.isArray(j.cards) && j.cards.some(c => c && c.voice)) pv.lastVoices = j.cards.map(c => c && Array.isArray(c.voice) ? c.voice : null); } catch (e) { quietErr(e); }
-    return j;
-  };
-  const origMake = makePitches;
-  makePitches = async function (...args) {
-    pv.lastVoices = null;
-    const P = await origMake(...args);
-    if (P && pv.lastVoices) {
-      P.cards.forEach((c, i) => { const v = pv.lastVoices[i]; if (v) c.voice = pvClean(v, c); });
-      safeSet('companion_pitches', JSON.stringify(P));
-    }
-    return P;
-  };
-}
+// 5.36: Die Vorstellung („voice") übernimmt makePitches jetzt direkt je Karte - vorher ging sie nach Position und konnte verrutschen.
 function pvClean(lines, c) {
   const names = c.cast.length ? c.cast : [];
   return (lines || []).map(l => ({ name: (matchSpeakerName(String(l.name || ''), names) || names[0] || ''), text: String(l.text || '').trim() })).filter(l => l.name && l.text).slice(0, 3);

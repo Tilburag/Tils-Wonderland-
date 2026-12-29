@@ -2928,7 +2928,41 @@ function sinceLastBlock() {
   return '';
 }
 function figureByName(name) { return figureArchive.find(f => (latestVersion(f) || {}).name === name); }
-function parseJsonLoose(raw) { const m = String(raw || '').match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch (e) { return null; } }
+// 5.36: Reparatur für fast richtiges JSON: „Wort" mit geradem Schlusszeichen mitten im Text, echte Zeilenumbrüche im Text,
+// Komma vor der Klammer. Mit cut wird auch eine abgeschnittene Antwort sauber geschlossen (cut.was = true).
+function repairJson(text, cut) {
+  let out = '', inStr = false, low = 0; const stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!inStr) {
+      if (ch === '"') { inStr = true; low = 0; }
+      else if (ch === '{') stack.push('}'); else if (ch === '[') stack.push(']');
+      else if (ch === '}' || ch === ']') { out = out.replace(/,\s*$/, ''); stack.pop(); }
+      out += ch; if (!stack.length && (ch === '}' || ch === ']')) return out;
+      continue;
+    }
+    if (ch === '\\') { out += ch + (text[i + 1] || ''); i++; continue; }
+    if (ch === '\n') { out += '\\n'; continue; } if (ch === '\r') continue; if (ch === '\t') { out += ' '; continue; }
+    if (ch === '„') low++; else if (ch === '“' || ch === '”') low = Math.max(0, low - 1);
+    if (ch === '"') {
+      const rest = text.slice(i + 1);
+      const ends = /^\s*(?:[:}\]]|,\s*["{\[\]}]|$)/.test(rest);
+      if (low > 0 && !/^\s*(?:\}|\]|,\s*"[\w]+"\s*:)/.test(rest)) { low--; out += '\\"'; continue; }
+      if (!ends) { out += '\\"'; continue; }
+      inStr = false;
+    }
+    out += ch;
+  }
+  if (!cut) return out;
+  cut.was = true;
+  if (inStr) out += '"';
+  return out.replace(/[,:]\s*$/, '') + stack.reverse().join('');
+}
+function parseJsonLoose(raw) {
+  const m = String(raw || '').match(/\{[\s\S]*\}/); if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (e) { /* dann reparieren */ }
+  try { return JSON.parse(repairJson(m[0])); } catch (e) { return null; }
+}
 
 // ======================= LAGERFEUER =======================
 const cf = { running: false, lines: [], cast: [], target: 24, read: false, origCast: null, topic: '', ended: false };
