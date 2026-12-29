@@ -1560,8 +1560,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.31';
+const APP_VERSION = '5.32';
 const CHANGELOG = [
+  { v: '5.32', date: '2026-12-29', items: [
+    '🌍 Wisch-Rausch mit Live-Daten: Erdbeben weltweit, Wind auf der Zugspitze, Wellen der Nordsee, Sonnensturm-Index und Wikipedia-Änderungen steuern das Gerät. Ohne Netz läuft ein Ersatzmuster.',
+    '🧬 Zucht-Muster: ❤ macht ein Muster zum Elternteil, die Kinder werden gekreuzt und verändert - so entsteht Neues.',
+    '💭 Neu: „Einfach quatschen“ (Spielen → Geführt) - erst mal nur reden, nichts Intimes, kein Gerät. Lenkst du es selbst woanders hin, geht es normal weiter.'
+  ] },
   { v: '5.31', date: '2026-12-29', items: [
     '🌀 Neues Spiel „Wisch-Rausch“ (Spielen → Mit Gerät): nach oben wischen für das nächste Muster - Schmetterlings-Chaos, Doppelpendel, Pendelwelle, π, goldene Spirale, Mandelbrot-Zoom, Morsen, Glitch, Drop, Geisterzittern, dein Herzschlag und Schnipsel aus deinen FapTap-Stellen. Mit Farbpuls, Wildheits-Regler und ❤ für mehr davon.'
   ] },

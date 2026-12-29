@@ -344,6 +344,7 @@ function memoryText(v) {
 const TEST_CONV_RE = /(test ?gespr[äa]ch|testlauf|testrunde|nur (ein|zum|als) test|(das|dies) ist (nur )?ein test|wir testen nur)/i;
 function testConvOn() { try { return window.__testConvId != null && typeof convId !== 'undefined' && window.__testConvId === convId; } catch (e) { return false; } }
 function noteTestConv(text) {
+  try { noteFreeTalk(text); } catch (e) { quietErr(e); }
   if (testConvOn() || !TEST_CONV_RE.test(String(text || ''))) return;
   window.__testConvId = typeof convId !== 'undefined' ? convId : 0;
   logEvent('msg', { role: 'system', text: '🧪 Testgespräch erkannt - die Figuren merken sich nichts aus diesem Gespräch (bis zum nächsten neuen Gespräch).' });
@@ -518,7 +519,7 @@ Schreibe die Zeilen meiner Figur mit, als kurze Reaktionen von höchstens einem 
 WICHTIG zu meiner Figur: Erfinde für sie kein Zögern, kein Unbehagen, keine Ablehnung und keinen Themenwechsel. Wenn ich etwas davon will, schreibe ich es selbst. Meine Figur geht mit dem mit, was geschieht, und sagt höchstens, was ihr gefällt. Sie ergreift auch nicht die Initiative und schlägt nichts Neues vor.` : ''}
 ${others ? `Die übrigen Figuren (${others}) sprechen eigenständig, auch miteinander und nicht nur zu mir.` : ''}
 
-Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${climaxRuleBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freedomBlock()}${wellBlock()}\n\n${accentTextRule()}${userStyleBlock()}${memoryBlock()}`;
+Wer im Mittelpunkt steht: Die Szene dreht sich um mich. Die anderen Figuren wenden sich mir zu, berühren mich und reagieren auf mich - das ist der rote Faden. Untereinander dürfen sie reden, sich necken und auch mal kurz miteinander beschäftigt sein, aber nicht über längere Strecken, und nie so, dass ich zum Zuschauer werde. In jedem Ausschnitt soll mindestens eine Handlung vorkommen, die mich unmittelbar betrifft.${togetherBlock()}${absentBlock()}${relationsBlock()}${sinceLastBlock()}${twistBlock()}${conductorBlock()}${edgeBlock()}${guidedBlock()}${hostBlock()}${spaceBlock()}${placeMoveBlock()}${secretGoalsBlock()}${ringSulkBlock()}${duelOfferBlock()}${climaxRuleBlock()}${hsBlock()}${coupleBlock()}${talkBlock()}${freeTalkBlock()}${freedomBlock()}${wellBlock()}\n\n${accentTextRule()}${userStyleBlock()}${memoryBlock()}`;
 }
 
 // Nothing steers register as reliably as the user's own sample lines: words like

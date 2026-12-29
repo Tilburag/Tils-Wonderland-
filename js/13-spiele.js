@@ -1797,13 +1797,82 @@ const WR_PATTERNS = {
     make() { const L = lmLoad(); const item = L[Math.floor(Math.random() * L.length)]; let i = 0; return () => { const [p, ms] = item.strokes[i++ % item.strokes.length]; return { p: wrClamp(p / 999), ms }; }; } },
 };
 
+// 5.32: 🌍 Live-Daten - echte, öffentliche Messwerte steuern das Gerät. Ohne Netz läuft ein Ersatz (in der Anzeige vermerkt).
+// Es wird nichts über dich mitgeschickt: feste Messpunkte (Zugspitze, Nordsee), kein Standort, kein Schlüssel.
+function wrLive(url, pick, play) {
+  let data = null, fail = false;
+  const load = () => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))).then(j => { const d = pick(j); if (d == null) throw new Error('leer'); data = d; fail = false; }).catch(e => { fail = true; quietErr(e); });
+  load();
+  const gen = play(); let n = 0, up = false;
+  return () => {
+    if (++n % 400 === 0) load();
+    if (data != null) return gen(data);
+    up = !up; return { p: up ? 0.7 : 0.3, ms: 700, txt: fail ? 'keine Daten - Ersatzmuster' : 'lade Daten…' };
+  };
+}
+Object.assign(WR_PATTERNS, {
+  beben: { titles: ['Erdbeben weltweit', 'Die Erde bebt', 'Seismograph'], info: 'die echten Beben der letzten 24 Stunden - je stärker, desto wuchtiger', hue: 20, live: true,
+    make: () => wrLive('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
+      j => { const L = (j.features || []).map(f => ({ mag: +f.properties.mag, ort: String(f.properties.place || '') })).filter(q => q.mag > 0).reverse(); return L.length ? L : null; },
+      () => { let i = 0, k = 0, up = false; return L => { const q = L[i % L.length], s = wrClamp((q.mag - 2.5) / 4.5); up = !up;
+        const shakes = 6 + Math.round(s * 14); if (++k >= shakes) { k = 0; i++; return { p: 0.1, ms: 900, txt: `M ${q.mag.toFixed(1)} · ${q.ort}` }; }
+        const amp = (0.15 + 0.35 * s) * (1 - 0.6 * k / shakes); return { p: wrClamp(0.5 + (up ? amp : -amp)), ms: 140 + (1 - s) * 160, txt: `M ${q.mag.toFixed(1)} · ${q.ort}` }; }; }) },
+  wind: { titles: ['Sturm auf der Zugspitze', 'Gipfelwind', 'Böen'], info: 'echter Wind auf dem höchsten Berg Deutschlands', hue: 205, live: true,
+    make: () => wrLive('https://api.open-meteo.com/v1/forecast?latitude=47.421&longitude=10.985&current=wind_speed_10m,wind_gusts_10m',
+      j => j.current && j.current.wind_speed_10m != null ? { w: +j.current.wind_speed_10m, g: +j.current.wind_gusts_10m || +j.current.wind_speed_10m } : null,
+      () => { let t = 0, up = false; return d => { t += 0.21; up = !up; const gust = Math.max(0, Math.sin(t) * Math.sin(t * 0.37)); const v = d.w + (d.g - d.w) * gust; const s = wrClamp(v / 70);
+        return { p: up ? 0.55 + 0.45 * Math.max(0.15, s) : 0.45 - 0.45 * Math.max(0.15, s), ms: 620 - 470 * s, txt: Math.round(v) + ' km/h' }; }; }) },
+  wellen: { titles: ['Nordsee', 'Seegang', 'Brandung live'], info: 'echte Wellen auf der Nordsee: Höhe = Hub, Abstand = Tempo', hue: 185, live: true,
+    make: () => wrLive('https://marine-api.open-meteo.com/v1/marine?latitude=54.5&longitude=6.5&current=wave_height,wave_period',
+      j => j.current && j.current.wave_height != null ? { h: +j.current.wave_height, t: +j.current.wave_period || 6 } : null,
+      () => { let t = 0; return d => { const dt = 0.17; t += dt; const big = 0.75 + 0.25 * Math.sin(t / 3.3); const a = (0.2 + 0.3 * wrClamp(d.h / 3)) * big;
+        return { p: wrClamp(0.5 - a * Math.cos(2 * Math.PI * t / Math.max(2, d.t * 0.5))), ms: dt * 1000, txt: `${d.h.toFixed(1)} m · alle ${Math.round(d.t)} s` }; }; }) },
+  sonne: { titles: ['Sonnensturm', 'Polarlicht', 'Weltraumwetter'], info: 'die Unruhe im Erdmagnetfeld (Kp-Index) der letzten Tage', hue: 140, live: true,
+    make: () => wrLive('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json',
+      j => { const L = (Array.isArray(j) ? j : []).map(r => +(Array.isArray(r) ? r[1] : r.Kp != null ? r.Kp : r.kp)).filter(v => v >= 0 && v <= 9); return L.length ? L : null; },
+      () => { let n = 0; return L => { const i = Math.floor(n / 14) % L.length, k = L[i], s = wrClamp(k / 7), phase = (n++ % 14) / 14;
+        return { p: wrClamp(0.5 - (0.2 + 0.3 * s) * Math.cos(phase * Math.PI * 2 * (1 + Math.round(s * 2)))), ms: 260 - 110 * s, txt: 'Kp ' + k.toFixed(1) }; }; }) },
+  wiki: { titles: ['Wikipedia live', 'Die Welt tippt', 'Geprassel'], info: 'jede Änderung an Wikipedia weltweit ist ein Stoß - große Änderungen gehen tiefer', hue: 265, live: true,
+    make() { const q = []; let es = null, last = Date.now(), up = false;
+      return () => {
+        if (!es && typeof EventSource !== 'undefined') {
+          try { es = new EventSource('https://stream.wikimedia.org/v2/stream/recentchange');
+            es.onmessage = e => { if (!wr.on || !wr.cards[wr.at] || wr.cards[wr.at].key !== 'wiki' || Date.now() - last > 5000) { es.close(); es = null; return; }
+              try { const d = JSON.parse(e.data); if (d.length && q.length < 6) q.push({ n: Math.abs((d.length.new || 0) - (d.length.old || 0)), w: String(d.wiki || '') }); } catch (x) {} };
+          } catch (x) { quietErr(x); }
+        }
+        last = Date.now(); up = !up;
+        const c = q.shift(); if (!c) return { p: up ? 0.55 : 0.45, ms: 300, txt: '…' };
+        const s = wrClamp(Math.log10(c.n + 1) / 4);
+        return { p: up ? 0.5 + 0.5 * s : 0.5 - 0.5 * s, ms: 150 + 250 * s, txt: `${c.w} · ${c.n} Zeichen` };
+      }; } },
+});
+// 5.32: 🧬 Zucht-Muster - jedes Muster hat „Gene" (Folge aus Ziel und Zeit). ❤ macht es zum Elternteil, neue Karten sind
+// gekreuzte und leicht veränderte Kinder der gelikten. So entstehen Bewegungen, die niemand programmiert hat.
+const WR_GENE_KEY = 'companion_wrGenes';
+function wrPool() { try { const L = JSON.parse(localStorage.getItem(WR_GENE_KEY) || '[]'); return Array.isArray(L) ? L.filter(x => x && Array.isArray(x.g) && x.g.length >= 4) : []; } catch (e) { return []; } }
+function wrGene(r) { return [Math.round(r() * 100) / 100, 130 + Math.round(Math.pow(r(), 2) * 700)]; }
+function wrBreed(pool, rnd) {
+  const r = rnd || Math.random;
+  if (!pool.length) return { gen: 1, g: Array.from({ length: 6 + Math.floor(r() * 6) }, () => wrGene(r)) };
+  const a = pool[Math.floor(r() * pool.length)], b = pool[Math.floor(r() * pool.length)];
+  const g = a.g.slice(0, 1 + Math.floor(r() * (a.g.length - 1))).concat(b.g.slice(Math.floor(r() * (b.g.length - 1))));
+  for (let i = 0; i < g.length; i++) if (r() < 0.18) g[i] = wrGene(r);                 // Mutation
+  if (r() < 0.25 && g.length < 16) g.splice(Math.floor(r() * g.length), 0, wrGene(r));
+  return { gen: Math.max(a.gen || 1, b.gen || 1) + 1, g: g.slice(0, 16) };
+}
+WR_PATTERNS.zucht = { titles: ['Neuzüchtung', 'Mutant', 'Nachwuchs'], info: 'gezüchtet: ❤ = darf sich fortpflanzen', hue: 80, zucht: true,
+  make() { const kid = wrBreed(wrPool()); let i = 0; const next = () => { const [p, ms] = kid.g[i++ % kid.g.length]; return { p, ms, txt: 'Generation ' + kid.gen }; }; next.genome = kid; return next; } };
+
 const wr = { on: false, cards: [], at: -1, timer: null, token: 0, wake: null, p: 0.3, from: 0.3, t0: 0, ms: 500, pt: null, startAt: 0, cardAt: 0, raf: 0 };
 function wrLikes() { try { return JSON.parse(localStorage.getItem('companion_wrLikes') || '{}') || {}; } catch (e) { return {}; } }
 function wrWild() { const v = parseInt(localStorage.getItem('companion_wrWild'), 10); return (v >= 0 && v <= 100 ? v : 40) / 100; }
 // nächstes Muster: Gelikte kommen öfter, nie zweimal hintereinander dasselbe
+function wrMode() { const v = localStorage.getItem('companion_wrMode'); return v === 'live' || v === 'zucht' ? v : 'alle'; }
 function wrPick(prev, rnd) {
-  const likes = wrLikes(), bag = [];
-  Object.keys(WR_PATTERNS).forEach(k => { if (k === prev || (WR_PATTERNS[k].need && !WR_PATTERNS[k].need())) return; for (let i = 0; i <= Math.min(4, likes[k] || 0); i++) bag.push(k); });
+  const likes = wrLikes(), bag = [], mode = wrMode();
+  if (mode === 'zucht') return 'zucht';
+  Object.keys(WR_PATTERNS).forEach(k => { if (mode === 'live' && !WR_PATTERNS[k].live) return; if (k === prev || (WR_PATTERNS[k].need && !WR_PATTERNS[k].need())) return; for (let i = 0; i <= Math.min(4, likes[k] || 0); i++) bag.push(k); });
   return bag[Math.floor((rnd || Math.random)() * bag.length)];
 }
 function wrCard(key) { const P = WR_PATTERNS[key]; return { key, title: P.titles[Math.floor(Math.random() * P.titles.length)], next: P.make() }; }
@@ -1828,6 +1897,7 @@ function wrSheet() {
     <button type="button" class="wr-like" style="position:absolute;right:14px;bottom:150px;width:60px;height:60px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:28px;">🤍</button>
     <button type="button" class="wr-next" style="position:absolute;right:14px;bottom:220px;width:60px;height:60px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:26px;">⬆</button>
     <div style="position:absolute;left:16px;right:16px;bottom:18px;">
+      <div class="wr-modes" style="display:flex;gap:6px;justify-content:center;margin-bottom:8px;">${[['alle', '🌀 Alle'], ['live', '🌍 Live-Daten'], ['zucht', '🧬 Zucht']].map(([k, l]) => `<button type="button" data-mode="${k}" style="padding:7px 12px;border-radius:20px;border:1px solid #fff6;background:#0006;color:#fff;font-size:13px;">${l}</button>`).join('')}</div>
       <div style="display:flex;justify-content:space-between;font-size:12px;opacity:.75;"><span>zahm</span><span>Wildheit</span><span>wild</span></div>
       <input type="range" class="wr-wild" min="0" max="100" step="5" style="width:100%;">
       <p style="text-align:center;font-size:12px;opacity:.6;margin:2px 0 8px;">nach oben wischen: nächstes · nach unten: zurück · nach rechts: ❤</p>
@@ -1836,6 +1906,7 @@ function wrSheet() {
   document.body.appendChild(m);
   m.querySelector('.wr-wild').oninput = e => safeSet('companion_wrWild', e.target.value);
   m.querySelector('.wr-stop').onclick = () => wrStop();
+  m.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { safeSet('companion_wrMode', b.dataset.mode); wrModeUI(); wr.cards = wr.cards.slice(0, wr.at + 1); wrGo(1); }; });
   m.querySelector('.wr-like').onclick = () => wrLike();
   m.querySelector('.wr-next').onclick = () => wrGo(1);
   let down = null;
@@ -1845,8 +1916,9 @@ function wrSheet() {
     if (dy < -50 && Math.abs(dy) > Math.abs(dx)) wrGo(1); else if (dy > 50 && Math.abs(dy) > Math.abs(dx)) wrGo(-1); else if (dx > 60) wrLike(); });
   return m;
 }
+function wrModeUI() { wrSheet().querySelectorAll('[data-mode]').forEach(b => { b.style.background = b.dataset.mode === wrMode() ? '#c0334d' : '#0006'; }); }
 function openScrollGame() {
-  const m = wrSheet(); m.style.display = 'block';
+  const m = wrSheet(); m.style.display = 'block'; wrModeUI();
   m.querySelector('.wr-wild').value = Math.round(wrWild() * 100);
   Object.assign(wr, { on: true, cards: [], at: -1, p: 0.3, from: 0.3, startAt: Date.now() });
   try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
@@ -1907,6 +1979,7 @@ function wrLike() {
   const card = wr.cards[wr.at]; if (!card || card.liked) return;
   card.liked = true; const L = wrLikes(); L[card.key] = (L[card.key] || 0) + 1; safeSet('companion_wrLikes', JSON.stringify(L));
   wrSheet().querySelector('.wr-like').textContent = '❤️';
+  if (card.next.genome) safeSet(WR_GENE_KEY, JSON.stringify(wrPool().concat(card.next.genome).slice(-12)));
   logEvent('msg', { role: 'system', text: `🌀 ❤ ${card.title} (${card.key}) - davon kommt öfter etwas.` });
 }
 function wrStop() {

@@ -189,6 +189,24 @@ function startTalk(cfg) {
   try { els.liveStartBtn.click(); } catch (e) { enterLive({}); }
   setTimeout(() => { cpBar(); if (talk.active && history.length === 0) askActive('(Beginnt die Situation: die Partnerin ist einfach da, ahnt nichts, ein, zwei alltägliche Sätze. Der Coach sagt vorher in EINEM Satz, worum es geht und dass Til jetzt anfangen kann.)', { silent: true, speak: true }).catch(quietErr); }, 2500);
 }
+// 5.32: 💭 Einfach quatschen - freies Gespräch, erst einmal nicht intim, kein Gerät. Lenkt Til selbst dorthin, endet der Modus
+// und es geht ganz normal weiter. Gilt nur für das laufende Gespräch.
+const freeTalk = { conv: null };
+const FREE_TALK_END_RE = /(intim|erotisch|sexy|geil|erregt|küss|kuss|fass mich|berühr|streichel|zieh dich|ausziehen|ins bett|mach mich|das gerät|beweg (es|das))/i;
+function freeTalkOn() { return freeTalk.conv != null && typeof convId !== 'undefined' && freeTalk.conv === convId; }
+function noteFreeTalk(text) {
+  if (!freeTalkOn() || !FREE_TALK_END_RE.test(String(text || ''))) return;
+  freeTalk.conv = null;
+  logEvent('msg', { role: 'system', text: '💭 Quatschen beendet - du lenkst es woanders hin, ab jetzt ganz normal.' });
+}
+function freeTalkBlock() {
+  if (!freeTalkOn()) return '';
+  return `\n\nEINFACH QUATSCHEN (hat Vorrang vor allem oben): Kein erotisches Gespräch, keine Berührungen, keine Gerätebewegung und keine Bewegungsmarken. Ihr unterhaltet euch einfach - wie zwei, die sich gern mögen und spät noch zusammensitzen. Bring selbst etwas mit: einen verrückten Gedanken, eine überraschende Tatsache, eine Frage, über die man nachdenken will, eine Geschichte aus deinem Leben, eine kleine Idee zum Ausprobieren. Frag neugierig nach, widersprich auch mal, sei witzig. Keine Ratschläge-Vorträge, kurze Beiträge, dann ist Til dran. Erst wenn Til es selbst in eine andere Richtung lenkt, darfst du mitgehen.`;
+}
+function startFreeTalk() {
+  startEvening({ quatschen: true, greeting: '(Til möchte heute einfach nur quatschen - nichts Intimes. Begrüße ihn locker in deiner Art und wirf gleich etwas Überraschendes in die Runde: einen Gedanken, eine Frage oder etwas Witziges, das dir heute durch den Kopf ging.)' });
+}
+
 function talkBlock() {
   if (!talk.active || currentMode !== 'live') return '';
   const c = talk.cfg, P = aiCast().find(x => x.name !== talk.coachName), co = talk.coachName;

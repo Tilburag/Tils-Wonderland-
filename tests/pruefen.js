@@ -880,6 +880,35 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.32: Live-Daten, Zucht-Muster und Einfach quatschen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const antwort = url => url.includes('usgs') ? { features: [{ properties: { mag: 5.6, place: 'Testort' } }] }
+        : url.includes('marine') ? { current: { wave_height: 2, wave_period: 7 } } : url.includes('open-meteo') ? { current: { wind_speed_10m: 40, wind_gusts_10m: 70 } }
+        : [{ time_tag: 'x', Kp: 4.3 }];
+      const echt = window.fetch; window.fetch = async url => ({ ok: true, json: async () => antwort(String(url)) });
+      const live = {};
+      for (const k of ['beben', 'wind', 'wellen', 'sonne']) { const next = WR_PATTERNS[k].make(); await new Promise(res => setTimeout(res, 60)); const a = []; for (let i = 0; i < 40; i++) a.push(next()); live[k] = { txt: a[5].txt, ok: a.every(s => s.p >= 0 && s.p <= 1 && s.ms > 0) }; }
+      window.fetch = async () => { throw new Error('kein Netz'); };
+      const offline = WR_PATTERNS.wind.make(); await new Promise(res => setTimeout(res, 60)); const off = offline().txt;
+      window.fetch = echt;
+      const kind = wrBreed([]); const enkel = wrBreed([kind, wrBreed([])]);
+      localStorage.setItem('companion_wrMode', 'zucht'); openScrollGame(); wrLike(); const pool = wrPool().length; wrStop();
+      localStorage.setItem('companion_wrMode', 'live'); const picks = new Set(Array.from({ length: 60 }, () => wrPick(null)));
+      freeTalk.conv = convId; const block = freeTalkBlock().includes('QUATSCHEN'); const geraet = deviceAware(); noteTestConv('erzähl mir was'); const bleibt = freeTalkOn(); noteTestConv('küss mich'); const ende = !freeTalkOn();
+      return { live, off, gen: enkel.gen, len: enkel.g.length, pool, picks: [...picks], block, geraet, bleibt, ende };
+    });
+    expect(r.live.beben.txt.includes('Testort') && r.live.wind.txt.includes('km/h') && r.live.wellen.txt.includes(' m ') && r.live.sonne.txt === 'Kp 4.3', 'Live-Daten: ' + JSON.stringify(r.live));
+    expect(Object.values(r.live).every(x => x.ok), 'gültige Punkte');
+    expect(r.off.includes('Ersatzmuster'), 'ohne Netz: ' + r.off);
+    expect(r.gen >= 2 && r.len >= 4 && r.len <= 16 && r.pool === 1, 'Zucht: ' + JSON.stringify(r));
+    expect(r.picks.every(k => ['beben', 'wind', 'wellen', 'sonne', 'wiki'].includes(k)), 'Live-Auswahl: ' + r.picks);
+    expect(r.block && !r.geraet && r.bleibt && r.ende, 'Quatschen: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, Stopp', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
@@ -887,6 +916,7 @@ test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, 
       const bad = [], flat = [];
       for (const k of Object.keys(WR_PATTERNS)) {
         if (WR_PATTERNS[k].need && !WR_PATTERNS[k].need()) continue;
+        if (WR_PATTERNS[k].live) continue;   // Live-Daten prüft 5.32 mit Attrappe
         const next = WR_PATTERNS[k].make(); let lo = 1, hi = 0;
         for (let i = 0; i < 1500; i++) { const s = wrShape(next(), 1, 9999); if (!(s.p >= 0 && s.p <= 1 && s.ms >= 130 && s.ms < 8000)) { bad.push(k + ' ' + s.p + ' ' + s.ms); break; } lo = Math.min(lo, s.p); hi = Math.max(hi, s.p); }
         if (hi - lo < 0.4) flat.push(k);

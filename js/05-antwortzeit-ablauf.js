@@ -308,6 +308,7 @@ function logMotionChoice(deviceNum, motion) {
 // er entscheidet nur, ob die Figuren das Gerät kennen und ansprechen dürfen.
 function deviceAware() {
   if (typeof couple !== 'undefined' && (couple.active || talk.active)) return false;   // zu zweit / Ansprechen üben: kein Gerät
+  if (typeof freeTalkOn === 'function' && freeTalkOn()) return false;   // Einfach quatschen: kein Gerät
   if (typeof hsp !== 'undefined' && hsp.active && !hsp.joined) return false;   // im Hörspiel spielt das Gerät erst nach dem Einsteigen eine Rolle
   return (localStorage.getItem('companion_deviceAware') ?? 'true') === 'true';
 }
