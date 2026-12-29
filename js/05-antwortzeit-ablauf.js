@@ -18,7 +18,7 @@ function warmConnections() {
   if (Date.now() - warmAt < 40000) return;
   warmAt = Date.now();
   const hosts = ['https://api.venice.ai'];
-  try { if (apiKeyFor('companion_apiKey_elevenlabs')) hosts.push('https://api.elevenlabs.io'); } catch (e) { quietErr(e); }
+  try { if (apiKeyFor('companion_elevenKey')) hosts.push('https://api.elevenlabs.io'); } catch (e) { quietErr(e); }
   hosts.forEach(h => {
     const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = 'anonymous';
     document.head.appendChild(l); setTimeout(() => l.remove(), 30000);

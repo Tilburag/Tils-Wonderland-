@@ -165,6 +165,7 @@ function applyAnchor(cue) {
   if (high - low < 60) { const c = (low + high) / 2; low = Math.round(Math.max(0, Math.min(999 - 300, c - 150))); high = low + 300; }
   let bpm = Number(st.bpm) || 0, tex = st.texture || 'smooth';
   const idle = tex === 'stop' || tex === 'hold' || bpm <= 0;
+  if (idle && Date.now() - (quickRep.stopAt || 0) < 45000) return;   // 5.40: Til hat gerade „Stopp" gesagt - ein einzelnes Wort startet das Gerät nicht wieder
   if (idle) { bpm = cue.slow ? 16 : 26; tex = 'sine'; }
   if (tex === 'tremor' || tex === 'zitterhub' || tex === 'wellenhub') tex = 'sine';
   if (cue.slow) { bpm = Math.min(bpm, 30); if (tex === 'pulse') tex = 'sine'; }

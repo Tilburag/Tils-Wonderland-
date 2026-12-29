@@ -743,7 +743,7 @@ function renderPitches(P) {
   P.cards.forEach((c, i) => {
     const card = document.createElement('div'); card.className = 'pt-card'; card.dataset.key = c.key;
     const firstOld = !c.isNew && (i === 0 || P.cards[i - 1].isNew);
-    card.innerHTML = `<img id="ptImg_${c.key}" alt=""><div class="pt-info">
+    card.innerHTML = `<img id="ptImg_${c.key}" alt="" loading="lazy" decoding="async"><div class="pt-info">
       <div style="font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold);">${c.isNew ? '✨ Neu · ' : ''}${i + 1} von ${P.cards.length} · ${pitchWhen(c)} · ${esc(c.cast.map(n => n.split(' ')[0]).join(', '))}</div>
       <h2 style="margin:6px 0; font-size:32px; font-weight:600;">${esc(c.title)}</h2>
       <p style="margin:0 0 8px; font-family:var(--font-display); font-style:italic; font-size:19px; line-height:1.4;">${esc(c.teaser)}</p>
@@ -757,7 +757,7 @@ function renderPitches(P) {
     // Bis das Szenenbild da ist: das Porträt der ersten Figur statt Schwarz
     const f0 = figureByName(c.cast[0]); if (f0) hiResUrl(latestVersion(f0)).then(u => { if (u && !img.dataset.scene) img.src = u; });
     dbGet(STORE_IMAGES, 'pitch_' + c.key).then(b => {
-      if (b) { img.dataset.scene = '1'; img.src = URL.createObjectURL(b); }
+      if (b) { img.dataset.scene = '1'; const u = URL.createObjectURL(b); img.addEventListener('load', () => { if (img.src === u) URL.revokeObjectURL(u); }); img.src = u; }   // 5.40: wieder freigeben
       else if (!c.imgTried && (c.isNew || i < 3)) pitchImage(P, i);   // nur für frische Karten automatisch - ältere auf Tipp (↻ Bild)
       else { const w = document.getElementById('ptWait_' + c.key); if (w) w.textContent = ''; }
     }).catch(quietErr);
@@ -1067,7 +1067,7 @@ async function refreshNavStories() {
         row.querySelector('.ss-n').textContent = entry.name || 'Geschichte';
         const load = () => { els.savedStorySelect.value = key; els.loadStoryBtn.click(); };
         row.querySelector('.ss-open').onclick = () => { load(); showToast('Geschichte geladen - unten auf „Abspielen"'); };
-        row.querySelector('.ss-play').onclick = () => { load(); setTimeout(() => { try { if (!els.playStoryBtn.disabled) els.playStoryBtn.click(); } catch (e) { quietErr(e); } }, 700); };
+        row.querySelector('.ss-play').onclick = async () => { els.playStoryBtn.disabled = true; els.savedStorySelect.value = key; try { await els.loadStoryBtn.onclick(); if (!els.playStoryBtn.disabled) els.playStoryBtn.click(); } catch (e) { quietErr(e); } };   // 5.40: erst laden, dann abspielen - sonst lief manchmal die vorige
         shelf.appendChild(row);
       }); } } catch (e) { quietErr(e); }
     saved.slice(-8).reverse().forEach((entry, i) => {
@@ -2251,7 +2251,7 @@ async function prepareTimedSpeech(text, role, timed, ctx) {
   const handle = {
     durationMs: estimateSpeechMs(text, role),
     timeline: null,
-    play: () => speakBrowser(stripAudioTags(text), role, null, (at) => { if (handle.timeline && handle.timeline.reach) handle.timeline.reach(at); })
+    play: () => (story.audio = null, story.resolveCurrent = null, speakBrowser)(stripAudioTags(text), role, null, (at) => { if (handle.timeline && handle.timeline.reach) handle.timeline.reach(at); })
   };
   return handle;
 }
@@ -2414,9 +2414,9 @@ els.toLiveBtn.onclick = () => {
   // Als Gedächtnis für die KI reicht der Text der letzten Zeit - alles davor
   // würde nur unnötig Budget kosten, ohne den nächsten Zug zu beeinflussen.
   const lines = story.chunks.map(storyLineText).filter(Boolean);
-  let full = lines.join('\\n');
+  let full = lines.join('\n');
   const MAX = 6000;
-  if (full.length > MAX) full = '[...]\\n' + full.slice(-MAX);
+  if (full.length > MAX) full = '[...]\n' + full.slice(-MAX);
   history = full ? [{ role: 'assistant', content: full }] : [];
 
   els.transcript.innerHTML = '';
@@ -2434,10 +2434,13 @@ els.playStoryBtn.onclick = () => {
     story.paused = false;
     story.playing = true;
     story.audio.play().catch(quietErr);
+    if (story.held && device1.getState().texture === 'hold') device1.setMotion(story.held);   // 5.40: Bewegung läuft nach der Pause gleich weiter
+    story.held = null;
     els.pauseStoryBtn.disabled = false;
     return;
   }
   if (story.playing) return;
+  try { speechSynthesis.resume(); } catch (e) { quietErr(e); }   // 5.40: Android-Stimme blieb nach „Pause" stumm
   story.playing = true;
   story.paused = false;
   if (story.index >= story.chunks.length) story.index = 0;
@@ -2454,6 +2457,7 @@ els.pauseStoryBtn.onclick = () => {
   setAmbience(null);
   if (story.audio) story.audio.pause();
   speechSynthesis.pause();
+  const st = device1.getState(); story.held = st && st.bpm > 0 && !/stop|hold/.test(st.texture) ? Object.assign({}, st) : null;
   device1.setMotion({ texture: 'hold' });
   device2.setMotion({ texture: 'hold' });
   setStoryStatus('Pausiert - "Abspielen" setzt an derselben Stelle fort.');

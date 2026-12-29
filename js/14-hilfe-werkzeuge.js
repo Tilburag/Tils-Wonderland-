@@ -418,7 +418,7 @@ function wbDb() {
     r.onerror = () => rej(r.error);
   });
 }
-function wbTx(mode, fn) { return wbDb().then(db => new Promise((res, rej) => { const tx = db.transaction('sessions', mode); const st = tx.objectStore('sessions'); const out = fn(st); tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); tx.onerror = () => rej(tx.error); })); }
+function wbTx(mode, fn) { return wbDb().then(db => new Promise((res, rej) => { const tx = db.transaction('sessions', mode); const st = tx.objectStore('sessions'); const out = fn(st); tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); tx.onerror = tx.onabort = () => rej(tx.error); })); }
 function wbAllSessions() { return wbTx('readonly', st => st.getAll()).then(a => (a || []).sort((x, y) => y.id - x.id)).catch(() => []); }
 function wbGetSession(id) { return wbTx('readonly', st => st.get(id)).catch(() => null); }
 function wbPutSession(rec) { return wbTx('readwrite', st => { st.put(rec); }).catch(quietErr); }
@@ -492,6 +492,7 @@ Antworte NUR als JSON:
 
 REGELN
 - Nur echte Auffälligkeiten mit Beleg aus dem Protokoll: Fehlermeldungen, Abbrüche, Bilder ohne Vorlage, Gerät tat nicht, was die Bewegung sagte, lange Stille, Spiele, die nicht wie gedacht liefen, Programmfehler. Keine Vermutungen ohne Beleg. Lieber 0 als erfundene Punkte.
+- KEINE Fehler sind: Sitzungen ohne Gespräch oder nur mit Systemmeldungen (Til hat die App nur geöffnet, etwas eingestellt oder FapTap-Videos aufgenommen); getrennte Geräte, solange niemand sie verbinden wollte (FapTap lässt sich ohne Gerät mitschneiden); ein einzelnes „Stopp" beim Start; Entwurfsmodelle für Karten, Vorschläge oder Bilder im Hintergrund; die FapTap-Brücke, die einmal neu verbindet oder nach dem Ausschalten von Intiface nicht mehr erreichbar ist.
 - Inhalte des Gesprächs bewertest du nicht moralisch; es geht um Technik und Ablauf.
 - Einstellungen nur vorschlagen, wenn das Protokoll es klar nahelegt, und nur diese Schlüssel: ${Object.entries(WB_SETTINGS).map(([k, S]) => `${k} (${S.label}, jetzt ${wbShow(k, wbGet(k))}${S.vals ? ', erlaubt ' + S.vals.join('/') : S.bool ? ', an/aus' : `, ${S.min} bis ${S.max}`})`).join('; ')}.
 
@@ -508,9 +509,12 @@ ${wbShorten(fresh)}`;
   try {
     const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const raw = await callProvider(provider, sys, [{ role: 'user', content: user }], 0.2, taskBudget('draft', 1400), { task: 'draft' });
-    const m = String(raw || '').match(/\{[\s\S]*\}/);
-    parsed = m ? JSON.parse(m[0]) : null;
-  } catch (e) { parsed = null; }
+    parsed = parseJsonLoose(raw); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = null;
+  } catch (e) {
+    parsed = null;
+    // 5.40: Keine Verbindung zur KI: später noch einmal versuchen - vorher galt die Sitzung trotzdem als ausgewertet
+    if (!errs.length) return { added: 0, merged: 0, note: 'KI nicht erreichbar' };
+  }
   // Ohne Antwort der KI: wenigstens die harten Fehler eintragen
   if (!parsed) parsed = { findings: errs.slice(-3).map(e => ({ title: 'Programmfehler: ' + e.replace(/^\S+ /, '').slice(0, 80), sev: 'hoch', detail: '', evidence: [e], cause: '', fix: '' })), good: [], settings: [] };
   let added = 0, merged = 0;
@@ -632,7 +636,7 @@ async function wbReport(opts) {
   if (good.length) { lines.push('## Lief gut', ...good, ''); }
   // Kennzahlen aus der App
   lines.push('## Kennzahlen');
-  try { const L = dlLogList().slice(-8); if (L.length) lines.push('Auf die Minute: ' + L.map(x => `${x.min} Min ${x.diffSec > 0 ? '+' : ''}${x.diffSec}s (${x.edgesDone}/${x.edgesPlan} Kanten${x.finalTookMs ? ', Finale ' + Math.round(x.finalTookMs / 1000) + 's' : ''})`).join(' · ')); } catch (e) { quietErr(e); }
+  try { const L = dlLogList().filter(x => !x.silent).slice(-8); if (L.length) lines.push('Auf die Minute: ' + L.map(x => `${x.min} Min ${x.diffSec > 0 ? '+' : ''}${x.diffSec}s (${x.edgesDone}/${x.edgesPlan} Kanten${x.finalTookMs ? ', Finale ' + Math.round(x.finalTookMs / 1000) + 's' : ''})`).join(' · ')); } catch (e) { quietErr(e); }
   try { const r = recentGames(); if (r.length) lines.push('Zuletzt gespielt: ' + r.join(', ')); } catch (e) { quietErr(e); }
   lines.push('Sitzungen: ' + all.slice(0, 12).map(s => `${fmt(s.start)} ${Math.round((s.end - s.start) / 60000)} Min, ${s.msgs || 0} Meldungen${s.errs && s.errs.length ? ', ' + s.errs.length + ' Fehler' : ''}`).join(' · '));
   try { const ev = spEvenings().slice(-3).reverse(); if (ev.length) lines.push('Kosten je Abend: ' + ev.map(e => new Date(e.start).toLocaleDateString('de-DE') + ' ' + spEveningLine(e)).join(' | ')); const pw = precogWin(); if (pw.length) lines.push(`Vorausdenken: ${pw.filter(r => r.h).length} Treffer in ${pw.length} Runden`); } catch (e) { quietErr(e); }
@@ -1197,6 +1201,7 @@ const vq = { last: {}, ownWishAt: 0 };
   const origWish = quickTempoWish;
   quickTempoWish = function (text) {
     const t = ' ' + String(text || '').toLowerCase() + ' ';
+    if (/\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören)\b/.test(t) && origWish(text) === 'stop') return 'stop';   // 5.40: „Stopp, noch mal von vorn" galt als „weiter"
     if (/\b(nicht aufhören|hör nicht auf|bloß nicht aufhören|nur nicht aufhören|weitermachen|mach weiter|weiter so|nochmal|noch mal)\b/.test(t)) return 'resume';
     if (/^\s*(weiter|weiter bitte|bitte weiter)\s*[!.]*\s*$/.test(String(text || '').toLowerCase())) return 'resume';
     const w = origWish(text);

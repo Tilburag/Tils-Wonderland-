@@ -432,7 +432,7 @@ function gameSub(key) {
     if (key === 'quatschen') return 'erst mal nur reden';
     if (key === 'scroll') return 'wilde Muster, Live-Daten, Zucht';
     if (key === 'silent') { const l = owLogList().slice(-1)[0]; return l && l.came ? `zuletzt ${l.min} min, ${Math.abs(l.diffSec)} s ${l.diffSec >= 0 ? 'drüber' : 'früher'}` : 'nur das Gerät, Zeit einstellen, Augen zu'; }
-    if (key === 'deadline') { const L = dlLogList(); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
+    if (key === 'deadline') { const L = dlLogList().filter(x => !x.silent); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'foyer') return 'sag, worauf du Lust hast';
     if (key === 'breath') return 'das Gerät atmet mit dir';
@@ -768,7 +768,7 @@ async function foyerSay(text) {
   foyer.speaking = false; foyerStatus();
   if (!foyer.open || tk !== foyer.token) return;
   if (foyer.call) { if (foyer.pending) { const p = foyer.pending; foyer.pending = ''; foyerHear(p); } return; }
-  if (foyer.wantMic && !foyer.plan) foyerListen();
+  if (foyer.wantMic && !foyer.goTimer) foyerListen();
 }
 // 4.90: Anruf am Empfang - wie im Live-Gespräch hört ElevenLabs Scribe über das Handy-Mikrofon zu, immer offen.
 // Fällst du ihr ins Wort, hört sie auf; was du sagst, geht nach der Sprechpause an sie.
@@ -818,7 +818,7 @@ function foyerListen() {
   if (!foyer.rec) {
     const r = new SR(); r.lang = (localStorage.getItem('companion_lang') === 'en') ? 'en-US' : 'de-DE'; r.continuous = false; r.interimResults = false;
     r.onresult = (ev) => { const x = ev.results[ev.results.length - 1]; const t = x && x[0] && x[0].transcript.trim(); if (t) { foyer.heard = true; foyerHear(t); } };
-    r.onend = () => { foyer.listening = false; foyerStatus(); if (foyer.open && foyer.wantMic && !foyer.busy && !foyer.heard && !foyer.plan) setTimeout(() => { if (foyer.open && !foyer.busy && !foyer.listening) foyerListen(); }, 300); foyer.heard = false; };
+    r.onend = () => { foyer.listening = false; foyerStatus(); if (foyer.open && foyer.wantMic && !foyer.busy && !foyer.heard && !foyer.goTimer) setTimeout(() => { if (foyer.open && !foyer.busy && !foyer.listening) foyerListen(); }, 300); foyer.heard = false; };
     r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { foyer.wantMic = false; foyerStatus(); } };
     foyer.rec = r;
   }
@@ -828,6 +828,7 @@ function foyerListen() {
 function foyerStopListen() { foyer.listening = false; try { foyer.rec && foyer.rec.abort(); } catch (e) { quietErr(e); } }
 async function foyerHear(text) {
   if (foyer.busy) return;
+  clearTimeout(foyer.goTimer); foyer.goTimer = 0;
   foyerAdd('me', text); foyer.msgs.push({ role: 'user', content: text });
   foyer.busy = true; foyerStopListen(); foyerStatus();
   const tk = foyer.token;
@@ -851,8 +852,8 @@ async function foyerHear(text) {
     j = parseJsonLoose(raw);
     if (!j || !j.sagt) j = { sagt: String(raw || '').replace(/[{}"]/g, '').slice(0, 220), fertig: false };
   } catch (e) { j = { sagt: 'Verzeih, da ist mir etwas dazwischengekommen. Sag es mir bitte noch einmal?', fertig: false }; }
-  foyer.busy = false;
   if (tk !== foyer.token || !foyer.open) return;
+  foyer.busy = false;
   foyer.msgs.push({ role: 'assistant', content: JSON.stringify(j) });
   if (j.fertig && j.plan) foyerShowPlan(j.plan);
   foyerSay(String(j.sagt || '').trim());
@@ -875,7 +876,9 @@ function foyerShowPlan(plan) {
   logEvent('msg', { role: 'system', text: `🛎️ Plan: ${P.ids.map(id => latestVersion(getFigure(id)).name).join(', ')}, ${P.min ? P.min + ' Min, ' + P.edges + ' Kanten' : 'ohne Zeitziel'} - ${P.scene}` });
   // Nach ihrem letzten Satz geht es von selbst los - oder sofort mit dem Knopf
   const tk = foyer.token;
-  setTimeout(() => { if (foyer.open && tk === foyer.token && foyer.plan) foyerLaunch(); }, 12000);
+  // 5.40: Sagst du danach noch etwas („nein, lieber mit …"), wird der Start abgeblasen; spricht sie noch, wird gewartet
+  const los = () => { foyer.goTimer = 0; if (!foyer.open || tk !== foyer.token || !foyer.plan) return; if (foyer.speaking) { foyer.goTimer = setTimeout(los, 1000); return; } foyerLaunch(); };
+  clearTimeout(foyer.goTimer); foyer.goTimer = setTimeout(los, 12000);
 }
 function foyerLaunch() {
   const P = foyer.plan; if (!P || !P.ids.length) return;
@@ -915,7 +918,8 @@ function openFoyer() {
 }
 function closeFoyer() {
   try { foyerHangUp(); } catch (e) { quietErr(e); }
-  foyer.open = false; foyer.token++; foyerStopListen();
+  clearTimeout(foyer.goTimer); foyer.goTimer = 0;
+  foyer.open = false; foyer.token++; foyer.busy = false; foyerStopListen();
   try { interruptPlayback(); } catch (e) { quietErr(e); }
   const w = document.getElementById('foyerSheet'); if (w) w.style.display = 'none';
 }
@@ -950,7 +954,7 @@ function brUi() {
   document.body.appendChild(v);
   v.querySelector('.br-x').onclick = brStop;
   v.querySelectorAll('.br-m').forEach(b => b.onclick = () => { br.mode = b.dataset.m; br.lastAdjust = 0; brPaint(); logEvent('msg', { role: 'system', text: `🌬️ Atem führen: ${br.mode}` }); });
-  v.querySelector('.br-mic').onclick = () => { safeSet('companion_micSense', 'true'); try { startMicSense(); } catch (e) { quietErr(e); } brPaint(); };
+  v.querySelector('.br-mic').onclick = () => { safeSet('companion_micSense', 'true'); br.micByUs = !micSense.ctx; try { startMicSense(); } catch (e) { quietErr(e); } brPaint(); };
   br.v = v; return v;
 }
 function brPaint() {
@@ -991,7 +995,8 @@ function brBeat() {
 function openBreathLead() {
   try { const r = blockedReason(); if (r) { showLimitScreen(r); return; } } catch (e) { quietErr(e); }
   const v = brUi();
-  if (micSenseEnabled()) { try { startMicSense(); } catch (e) { quietErr(e); } }
+  br.micByUs = false;
+  if (micSenseEnabled() && !micSense.ctx) { br.micByUs = true; try { startMicSense(); } catch (e) { quietErr(e); } }
   br.measured = brMeasure(); br.rate = br.measured || 12; br.target = br.rate; br.lastAdjust = Date.now();
   br.on = true; br.startedAt = Date.now(); br.phaseUp = false;
   v.style.display = 'flex'; brPaint();
@@ -1000,6 +1005,7 @@ function openBreathLead() {
 }
 function brStop() {
   br.on = false; clearTimeout(br.timer);
+  try { if (br.micByUs && !callActive && !inSession()) stopMicSense(); br.micByUs = false; } catch (e) { quietErr(e); }   // 5.40: sonst blieb das Mikrofon nach dem Schließen offen
   try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   if (br.v) br.v.style.display = 'none';
   logEvent('msg', { role: 'system', text: `🌬️ Atem führen beendet nach ${Math.round((Date.now() - br.startedAt) / 60000)} Min, zuletzt ${br.rate.toFixed(1)}/Min (Atem ${br.measured || '?'})` });

@@ -182,13 +182,16 @@ function scribeOnMessage(raw) {
 async function scribeStart() {
   if (scribe.open || scribe.connecting || !scribeWanted()) return;
   scribe.connecting = true;
+  const gen = scribe.gen || 0, alt = () => gen !== (scribe.gen || 0);   // 5.40: inzwischen aufgelegt? Dann nichts mehr öffnen
   try {
     if (!scribe.stream || !scribe.stream.getAudioTracks().some(tr => tr.readyState === 'live')) {
       const pick = await scribePickDevice();
       // Mit Kopfhörern gibt es kein Echo vom Lautsprecher - die Echounterdrückung bleibt dann aus. Sie schaltet
       // Android in den Gesprächsmodus, und der zieht Bluetooth-Kopfhörer ebenfalls ins Telefon-Profil.
       scribe.aec = !(headphoneMode() && scribeMicPref() === 'phone');
-      scribe.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: scribe.aec, noiseSuppression: true, autoGainControl: true }, pick ? { deviceId: { exact: pick.deviceId } } : {}) });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: scribe.aec, noiseSuppression: true, autoGainControl: true }, pick ? { deviceId: { exact: pick.deviceId } } : {}) });
+      if (alt() || !scribeWanted()) { got.getTracks().forEach(t => t.stop()); if (!alt()) scribe.connecting = false; return; }   // vorher blieb das Mikrofon nach schnellem Auflegen offen
+      scribe.stream = got;
       const tr = scribe.stream.getAudioTracks()[0];
       scribe.label = (tr && tr.label) || 'Standard';
       try { const g = tr.getSettings(); scribe.trackInfo = `${g.sampleRate ? Math.round(g.sampleRate / 1000) + ' kHz' : '? kHz'}, Echo ${g.echoCancellation ? 'an' : 'aus'}, Rauschen ${g.noiseSuppression ? 'an' : 'aus'}`; } catch (e) { scribe.trackInfo = ''; }
@@ -202,7 +205,8 @@ async function scribeStart() {
     if (!scribe.ctx) {
       scribe.ctx = new (window.AudioContext || window.webkitAudioContext)();
       const url = URL.createObjectURL(new Blob([SCRIBE_WORKLET], { type: 'application/javascript' }));
-      await scribe.ctx.audioWorklet.addModule(url);
+      const ctx = scribe.ctx; await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      if (alt()) { try { ctx.close(); } catch (e) { quietErr(e); } return; }
       scribe.src = scribe.ctx.createMediaStreamSource(scribe.stream);
       scribe.node = new AudioWorkletNode(scribe.ctx, 'scribe-pcm');
       scribe.node.port.onmessage = (e) => scribeSend(e.data);
@@ -210,7 +214,8 @@ async function scribeStart() {
     }
     if (scribe.ctx.state === 'suspended') { try { await scribe.ctx.resume(); } catch (e) { quietErr(e); } }
     const token = await scribeToken();
-    if (!scribeWanted()) { scribe.connecting = false; return; }
+    if (alt()) return;
+    if (!scribeWanted()) { scribeStop(); return; }
     const q = new URLSearchParams({ model_id: scribeModel(), token, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: String(Math.max(0.5, Math.min(1.2, speechGapMs() / 1000 * 0.55))) });
     if (!scribe.langOff) q.set('language_code', localStorage.getItem('companion_lang') === 'en' ? 'en' : 'de');
     // 3.94: Namen der Figuren und meiner als Stichwörter - Scribe hörte „Hoi"/„Nein" statt „Hi Katja"
@@ -223,6 +228,7 @@ async function scribeStart() {
     }
     const ws = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + q.toString());
     scribe.ws = ws;
+    setTimeout(() => { if (scribe.ws === ws && ws.readyState === 0) scribeDrop('keine Verbindung nach 10 s'); }, 10000);
     ws.onopen = () => {
       if (scribe.ws !== ws) return;
       scribe.open = true; scribe.connecting = false; scribe.connectedAt = Date.now();
@@ -244,6 +250,7 @@ async function scribeStart() {
       if (scribe.fails === 3 && !scribe.langOff) { scribe.langOff = true; micLog('Scribe: versuche es ohne Sprachvorgabe'); }
     };
   } catch (e) {
+    if (alt()) return;
     scribe.connecting = false; scribe.fails++;
     scribe.nextTryAt = Date.now() + Math.min(30000, 2000 * scribe.fails);
     mic.errors.scribe = (mic.errors.scribe || 0) + 1;
@@ -251,7 +258,14 @@ async function scribeStart() {
     if (Date.now() - (mic.shownErr.scribe || 0) > 30000) { mic.shownErr.scribe = Date.now(); addMsg('system', 'Eigene Spracherkennung (ElevenLabs) ging nicht: ' + (e && e.message) + '. Du kannst oben bei 🎧 auf „Android/Google" zurückstellen.'); }
   }
 }
+// 5.40: Tote Verbindung (WLAN weg) sofort als getrennt behandeln - der Browser meldet das Ende sonst erst nach Minuten
+function scribeDrop(why) {
+  const ws = scribe.ws; if (!ws) return;
+  const h = ws.onclose; ws.onclose = null; try { ws.close(); } catch (e) { quietErr(e); }
+  if (h) h({ code: 0, reason: why });
+}
 function scribeStop() {
+  scribe.gen = (scribe.gen || 0) + 1;
   // 4.89: Beim gewollten Beenden zählt das Ende mit - onclose ignoriert die Verbindung danach (W-24: „Starts 1, Enden 0“)
   if (scribe.open) { mic.ends++; mic.running = false; try { setMicStatus(false); } catch (e) { quietErr(e); } }
   const ws = scribe.ws; scribe.ws = null; scribe.open = false; scribe.connecting = false;
@@ -267,6 +281,7 @@ function foyerCallOn() { return typeof foyer !== 'undefined' && !!foyer.call && 
 function scribeWanted() { return callActive || foyerCallOn(); }
 function scribeTick() {
   // 4.25: auch bei ausgeschaltetem Bildschirm neu verbinden - vorher blieb die Erkennung nach einer Trennung bis zum Einschalten stumm
+  if (scribeWanted() && scribe.open && scribe.ws && scribe.ws.bufferedAmount > 500000) scribeDrop('Ton staut sich, neue Verbindung');   // gut 10 s Ton nicht losgeworden
   if (!scribeWanted() || scribe.open || scribe.connecting) return;
   if (Date.now() < scribe.nextTryAt) return;
   scribeStart();

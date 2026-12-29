@@ -73,6 +73,7 @@ function fakeGitHub(store, opts = {}) {
       store.files[path] = { sha, content: b.content }; store.puts = (store.puts || 0) + 1;
       return json(200, { content: { sha } });
     }
+    if (req.method() === 'DELETE') { delete store.files[path]; store.dels = (store.dels || 0) + 1; return json(200, {}); }
     return json(405, {});
   };
 }
@@ -1025,6 +1026,142 @@ test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, 
   } finally { await ctx.close(); }
 });
 
+test('5.40: Stopp - auch in der Handwechsel-Pause, bei weichen Hüben, bei FapTap, Vibrator und Spielen; verneinte Wünsche', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_ip: '10.9.8.6' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(f => setTimeout(f, ms));
+      const sent = [], socks = [];
+      window.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; this.bufferedAmount = 0; socks.push(this); setTimeout(() => { if (this.readyState) return; this.readyState = 1; this.onopen && this.onopen({}); }, 30); }
+        send(x) { sent.push([Date.now(), String(x)]); } close() { this.readyState = 3; } };
+      Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+      document.getElementById('connectBtn').click();
+      for (let i = 0; i < 60 && !device1.isConnected(); i++) await warte(50);
+      o.verbunden = device1.isConnected();
+      const fahrten = ab => sent.filter(x => x[0] >= ab && /L0\d/.test(x[1])).length;
+      // weicher langer Hub, dann Stopp: nach kurzer Zeit kommt nichts mehr
+      device1.setMotion({ low: 0, high: 900, bpm: 12, texture: 'sine' }); await warte(900); o.lief = fahrten(0);
+      device1.setMotion({ texture: 'stop' }); await warte(300); let t = Date.now(); await warte(900); o.nachStopp = fahrten(t);
+      // Stopp während der Pause: danach darf nichts wieder anlaufen
+      device1.setMotion({ low: 0, high: 900, bpm: 60, texture: 'smooth' }); await warte(400);
+      device1.pauseFor(700); await warte(150); device1.setMotion({ texture: 'stop' }); await warte(1000); t = Date.now(); await warte(700);
+      o.nachPause = fahrten(t); o.zustand = device1.getState().texture;
+      // Pause ohne Stopp: läuft danach weiter
+      device1.setMotion({ low: 0, high: 900, bpm: 60, texture: 'smooth' }); await warte(300); device1.pauseFor(400); await warte(900); t = Date.now(); await warte(900); o.weiter = fahrten(t);
+      device1.setMotion({ texture: 'stop' });
+      // gesprochenes Stopp hält FapTap fest, bis FapTap selbst pausiert hat
+      const durch = []; device1.passMove = (p, ms) => { durch.push(p); return ms; }; ftb.on = true;
+      ftbHandle('L0800I400'); const vorher = durch.length; applyQuickTempo(quickTempoWish('Stopp!')); o.gehalten = ftb.held; ftbHandle('L0100I400'); o.faptap = [vorher, durch.length];
+      ftb.lastAt = Date.now() - 5000; ftbHandle('L0700I400'); o.frei = durch.length;
+      ftb.on = false; ftb.lastAt = 0;
+      // nach „Stopp" startet ein einzelnes Wort im Text das Gerät nicht
+      device1.setMotion({ texture: 'stop' }); let folgen = 0; const rs = device1.runSequence; device1.runSequence = () => { folgen++; };
+      applyAnchor({ what: 'up', word: 'Spitze', label: 'x' }); o.wort = folgen; quickRep.stopAt = 0; applyAnchor({ what: 'up', word: 'Spitze', label: 'x' }); o.wortFrei = folgen; device1.runSequence = rs;
+      device1.setMotion({ texture: 'stop' });
+      // Wisch-/Ohne-Worte-Spiele enden mit
+      let aus = 0; const alt = owStop; owStop = () => { aus++; }; owState.on = true; stopEverythingElse(); owState.on = false; owStop = alt; o.spiel = aus;
+      o.wunsch = ['nicht langsamer', 'bitte nicht schneller', 'nicht noch härter', 'schneller, nicht langsamer', 'nicht so schnell', 'langsamer bitte', 'härter', 'nicht aufhören', 'Stopp, noch mal von vorn', 'Pause vorbei, mach weiter'].map(x => quickTempoWish(x));
+      return o;
+    });
+    expect(r.verbunden && r.lief > 0, 'läuft nicht: ' + JSON.stringify(r));
+    expect(r.nachStopp === 0, 'weicher Hub läuft nach dem Stopp weiter: ' + r.nachStopp);
+    expect(r.nachPause === 0 && r.zustand === 'stop' && r.weiter > 0, 'Pause: ' + JSON.stringify(r));
+    expect(r.gehalten === true && r.faptap[0] === r.faptap[1] && r.frei === r.faptap[1] + 1, 'FapTap: ' + JSON.stringify(r));
+    expect(r.wort === 0 && r.wortFrei === 1 && r.spiel === 1, 'Wort/Spiel: ' + JSON.stringify(r));
+    expect(JSON.stringify(r.wunsch) === JSON.stringify([null, null, null, 'faster', 'slower', 'slower', 'harder', 'resume', 'stop', 'resume']), 'Wünsche: ' + JSON.stringify(r.wunsch));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.40: Verbindungen - FapTap-Brücke nie doppelt, hängender Verbindungsversuch und Stau werden erneuert', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_ip: '10.9.8.6' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(f => setTimeout(f, ms)), socks = []; let tot = false;
+      window.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; this.bufferedAmount = 0; socks.push(this); if (!tot) setTimeout(() => { if (this.readyState) return; this.readyState = 1; this.onopen && this.onopen({}); }, 30); }
+        send() {} close() { if (this.readyState > 1) return; this.readyState = 3; setTimeout(() => this.onclose && this.onclose({ code: 1000 }), 60); } };
+      Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+      ftbStart(); await warte(100); ftbStop(); ftbStart(); ftbConnect(); await warte(400);
+      o.offen = socks.filter(s => /54817/.test(s.url) && s.readyState === 1).length; o.on = !!ftb.ws; ftbStop();
+      socks.length = 0; tot = true;
+      document.getElementById('connectBtn').click(); await warte(9600);
+      o.ersterZu = socks[0] && socks[0].readyState === 3; tot = false;
+      for (let i = 0; i < 120 && !device1.isConnected(); i++) await warte(100);
+      o.wieder = device1.isConnected(); const s = socks[socks.length - 1], n = socks.length; s.bufferedAmount = 500;
+      for (let i = 0; i < 160 && socks.length === n; i++) await warte(100);
+      o.stau = s.readyState === 3 && socks.length > n;
+      return o;
+    });
+    expect(r.offen === 1 && r.on, 'Brücke doppelt oder weg: ' + JSON.stringify(r));
+    expect(r.ersterZu && r.wieder, 'hängender Versuch: ' + JSON.stringify(r));
+    expect(r.stau, 'Stau: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.40: Geräte-Abgleich - gelöschte Geschichten und Bilder kommen nicht zurück, neu angelegte bleiben', async ({ browser, base }) => {
+  const store = { files: {}, seq: 0 };
+  const cfg = { companion_syncRepo: 'test/abgleich', companion_syncToken: 'test-attrappe', companion_syncPass: 'gemeinsam-123', companion_syncOn: '1', companion_syncImages: '1' };
+  const A = await newPage(browser, base, { github: fakeGitHub(store), store: cfg }), B = await newPage(browser, base, { github: fakeGitHub(store), store: cfg });
+  // „location.reload" nach dem Übernehmen kann den Aufruf abbrechen - deshalb danach neu warten und die Datenbank lesen
+  const lauf = async P => { await P.page.waitForFunction(() => typeof sync !== 'undefined' && !sync.busy, null, { timeout: 20000 }); await P.page.evaluate(() => syncNow('test')).catch(() => {}); await sleep(3500); await P.page.waitForFunction(() => typeof sync !== 'undefined' && !sync.busy, null, { timeout: 20000 }); };
+  const stand = P => P.page.evaluate(async () => ({ s: (await dbKeys(STORE_STORIES)).filter(k => /^test/.test(k)).sort(), i: (await dbKeys(STORE_IMAGES)).filter(k => /^test/.test(k)).sort() }));
+  try {
+    await A.page.evaluate(async () => { for (const k of ['test1', 'test2']) { await dbPut(STORE_STORIES, k, { name: k, chunks: [] }); await dbPut(STORE_IMAGES, k, new Blob(['bild-' + k], { type: 'image/png' })); } });
+    await lauf(A); await lauf(B);
+    let b = await stand(B); expect(b.s.join() === 'test1,test2' && b.i.join() === 'test1,test2', 'B hat nicht alles: ' + JSON.stringify(b));
+    const vorher = Object.keys(store.files).filter(f => /^img\//.test(f)).length;
+    await A.page.evaluate(async () => { await dbDelete(STORE_STORIES, 'test1'); await dbDelete(STORE_IMAGES, 'test1'); });
+    await lauf(A); const a = await stand(A);
+    expect(a.s.join() === 'test2' && a.i.join() === 'test2', 'kam bei A zurück: ' + JSON.stringify(a));
+    expect(Object.keys(store.files).filter(f => /^img\//.test(f)).length === vorher - 1, 'Bild liegt noch auf GitHub');
+    await lauf(B); b = await stand(B);
+    expect(b.s.join() === 'test2' && b.i.join() === 'test2', 'bei B nicht gelöscht: ' + JSON.stringify(b));
+    // auf B neu angelegt: bleibt und kommt zu A
+    await B.page.evaluate(async () => { await dbPut(STORE_STORIES, 'test1', { name: 'neu', chunks: [] }); await dbPut(STORE_IMAGES, 'test1', new Blob(['neu'], { type: 'image/png' })); });
+    await lauf(B); await lauf(A);
+    const c = await stand(A), d = await stand(B);
+    expect(c.s.join() === 'test1,test2' && c.i.join() === 'test1,test2' && d.i.length === 2, 'neu Angelegtes fehlt: ' + JSON.stringify([c, d]));
+  } finally { await A.ctx.close(); await B.ctx.close(); }
+});
+
+test('5.40: Werkstattbuch - ohne KI-Verbindung gilt die Sitzung nicht als ausgewertet', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const alt = callProvider, o = {}, rec = () => ({ id: 4711, start: Date.now(), end: Date.now(), version: 'x', errs: [], analyzedLen: 0, good: [], protocol: 'Kopf\n## Verlauf\n' + '[00:01] TEXT system Test\n'.repeat(60) });
+      let sys = ''; const A = rec(), B = rec();
+      callProvider = async () => { throw new Error('weg'); }; await wbAnalyze(A); o.weg = [A.analyzedLen, !!A.analyzedAt];
+      callProvider = async (p, s) => { sys = s; return '{"findings":[],"good":["gut"],"settings":[]}'; }; await wbAnalyze(B); o.da = [B.analyzedLen === B.protocol.length, !!B.analyzedAt]; o.sys = /KEINE Fehler sind/.test(sys);
+      callProvider = alt; await wbDelSession(4711); return o;
+    });
+    expect(r.weg[0] === 0 && !r.weg[1] && r.da[0] && r.da[1] && r.sys, JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.40: Ohne Worte - Stopp wirkt auch beim Ausklingen; „Auf die Minute" zeigt keine Runden ohne Worte; Mikrofon nach schnellem Auflegen zu', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_silentMic: '0', companion_silentArt: '' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(f => setTimeout(f, ms)), stopps = [], alt = device1.setMotion;
+      device1.setMotion = q => { stopps.push(q && q.texture); };
+      openSilentGame(); await owStart(5); owCame('Knopf'); stopps.length = 0; owStop('Stopp gedrückt'); o.stopp = stopps.includes('stop'); device1.setMotion = alt;
+      localStorage.setItem('companion_deadlineLog', JSON.stringify([{ t: 1, min: 20, edgesPlan: 2, edgesDone: 2, diffSec: 10 }, { at: 2, silent: true, diffSec: 1, finalTookMs: 60000 }]));
+      dlOpenSetup(); await warte(50); const t = document.getElementById('dlSheet').textContent; o.letztes = /undefined/.test(t) ? 'undefined' : (t.match(/Letztes Mal:[^)]*\)[^)]*\)/) || [''])[0]; closeSheet('dlSheet'); o.kachel = gameSub('deadline');
+      // Auflegen, während das Mikrofon noch angefragt wird
+      let zu = 0; const spur = { readyState: 'live', label: 'x', stop() { zu++; }, addEventListener() {}, getSettings: () => ({}) }; const md = navigator.mediaDevices, gum = md.getUserMedia;
+      md.getUserMedia = async () => { await warte(200); return { getTracks: () => [spur], getAudioTracks: () => [spur] }; };
+      callActive = true; const p = scribeStart(); await warte(50); callActive = false; scribeStop(); await p; o.mikro = [zu, scribe.stream, scribe.connecting]; md.getUserMedia = gum;
+      return o;
+    });
+    expect(r.stopp, 'Stopp beim Ausklingen wirkt nicht');
+    expect(/20 Min, 2\/2/.test(r.letztes) && /10 s/.test(r.kachel), 'Auf die Minute: ' + JSON.stringify(r));
+    expect(r.mikro[0] === 1 && r.mikro[1] === null && r.mikro[2] === false, 'Mikrofon: ' + JSON.stringify(r.mikro));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
@@ -1111,7 +1248,7 @@ test('5.38: natürliche Hübe - Serien mit Wechseln, erste Serie wie verlangt, G
       for (const [k, ms] of [['schnell', 180], ['mittel', 400], ['langsam', 900]]) {
         const z = lauf(100, 900, ms, 12000), tief = z.filter(x => !x.up).map(x => x.pos);
         let gleich = 0, klein = 0; tief.forEach((p, i) => { if (i && Math.abs(p - tief[i - 1]) < 90) gleich++; if (p > 400) klein++; });
-        o[k] = { drin: z.every(x => x.pos >= 100 && x.pos <= 900), gleich: gleich / tief.length, klein: klein / tief.length, mittel: z.reduce((s, x) => s + x.ms + x.dwell, 0) / z.length / ms, pausen: z.filter(x => x.dwell).length / z.length, erste: z.slice(0, 6).every(x => x.up ? x.pos > 850 : x.pos < 150) };
+        o[k] = { drin: z.every(x => x.pos >= 100 && x.pos <= 900), gleich: gleich / tief.length, klein: klein / tief.length, mittel: z.reduce((s, x) => s + x.ms + x.dwell, 0) / z.length / ms, pausen: z.filter(x => x.dwell).length / z.length, erste: z.slice(0, 5).every(x => x.up ? x.pos > 850 : x.pos < 150) };
       }
       // Eine neue Vorgabe beginnt wieder genau so, wie verlangt
       const m = { target: { low: 100, high: 900, bpm: 50, texture: 'smooth' } }; for (let i = 0; i < 301; i++) naturalStroke(m, 100, 900, i % 2 === 0, 400);

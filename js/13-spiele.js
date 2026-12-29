@@ -1321,7 +1321,7 @@ function dlOpenSetup() {
     const maxEdges = Math.max(0, Math.floor((c.min * 60000 - dlFinalMs(c.min * 60000)) / 150000));
     if (c.edges > maxEdges) { c.edges = maxEdges; dlSaveCfg(c); }
     const figs = dl.cast.map(getFigure).filter(Boolean);
-    const last = dlLogList().slice(-1)[0];
+    const last = dlLogList().filter(x => !x.silent).slice(-1)[0];   // 5.40: Runden aus „Ohne Worte" zählen nur fürs Lernen
     body.innerHTML = `
       <p class="hint" style="margin-top:0;">Du stellst die Zeit ein - genau dann sollst du kommen. Die Figuren kennen den Plan, die Restzeit und (mit Pulsgurt oder Kopfhörer) deinen Zustand und steuern Worte und Tempo so, dass es auf die Minute passt.</p>
       <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:14px;"><b>Zeit</b><span style="font-size:22px; font-weight:700; font-variant-numeric:tabular-nums;">${c.min} Min <span style="font-size:13px; font-weight:400; color:var(--text-dim);">→ Ziel ${dlClock(target)}</span></span></div>
@@ -1527,7 +1527,7 @@ function dlFinish() {
   const list = dlLogList(); list.push(entry);
   try { safeSet(DL_LOG, JSON.stringify(list.slice(-60))); } catch (e) { quietErr(e); }
   const a = Math.abs(diffSec);
-  const best = list.filter(x => x !== entry).reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity);
+  const best = list.filter(x => x !== entry && !x.silent).reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity);
   addMsg('system', `⏱ ${dlVerdict(diffSec)} · ${done}/${D.edges} Kanten${a < best && list.length > 1 ? ' · neuer Bestwert' : ''}${D.finalAt ? ` · Finale dauerte ${fmtTime(now - D.finalAt)}` : ''}.`);
   logEvent('msg', { role: 'system', text: `Auf die Minute: gekommen ${dlVerdict(diffSec)}, Kanten ${done}/${D.edges}.` });
   autoPlaying = false; setAutoStatus(false);
@@ -1652,7 +1652,7 @@ async function owStart(min) {
   if (orig) min = Math.max(0.5, flPoints(orig).reduce((s, x) => s + x.gap, 0) / 60000);   // Original: so lange, wie der Mitschnitt ist
   const T = orig ? min * 60000 : Math.max(1, Math.min(30, min)) * 60000;
   let F = T * 0.3; try { F = Math.min(T * 0.45, Math.max(T * 0.2, dlFinalMs(T))); } catch (e) { quietErr(e); }
-  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0, hist: [], segAt: 0, art });
+  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0, hist: [], segAt: 0, art, orig: !!orig });
   const m = owSheet(); m.querySelector('.owState-setup').style.display = 'none'; m.querySelector('.owState-run').style.display = '';
   logEvent('msg', { role: 'system', text: `🤫 Ohne Worte${art ? ' · ' + OW_ARTS.find(x => x[0] === art)[1] + (orig ? ' · Original „' + orig.titel + '"' : ' · ähnlich') : ''}: ${Math.round(min * 10) / 10} min, Finale etwa ${Math.round(F / 1000)} s vor Schluss${hr.connected ? ', mit Puls' : ''}.` });
   // wach bleiben: Bildschirm an (gedimmt) + leiser Hintergrundton, damit das Handy die Steuerung nicht schlafen legt
@@ -1800,14 +1800,14 @@ function owCame(how) {
   const entry = { at: now, min: Math.round(owState.T / 60000), came: true, how, diffSec, finalTookMs: owState.finalAt ? now - owState.finalAt : null, peak: owState.peak || null };
   const L = owLogList(); L.push(entry); safeSet(OW_LOG, JSON.stringify(L.slice(-50)));
   // dieselbe Lernkurve wie „Auf die Minute": wie lange das Finale bei mir dauert
-  try { if (entry.finalTookMs) { const D = dlLogList(); D.push({ at: now, silent: true, diffSec, finalTookMs: entry.finalTookMs }); safeSet(DL_LOG, JSON.stringify(D.slice(-50))); } } catch (err) { quietErr(err); }
+  try { if (entry.finalTookMs && !owState.orig) { const D = dlLogList(); D.push({ at: now, silent: true, diffSec, finalTookMs: entry.finalTookMs }); safeSet(DL_LOG, JSON.stringify(D.slice(-50))); } } catch (err) { quietErr(err); }
   logEvent('msg', { role: 'system', text: `🤫 Ohne Worte: gekommen (${how}) ${diffSec >= 0 ? diffSec + ' s nach' : -diffSec + ' s vor'} der Zielzeit - klingt jetzt aus.` });
 }
 function owStop(why) {
   if (!owState.on) return;
   owState.on = false; clearInterval(owState.timer); owState.timer = null;
   ows.token++; clearTimeout(ows.timer); ows.queue = [];
-  try { if (!owState.cameAt) device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }   // 5.40: auch beim Ausklingen - vorher lief es nach „Stopp" bis zu 38 s weiter
   try { if (edgeConnected()) edgeCommand('edge aus'); } catch (e) { quietErr(e); }
   try { if (owState.wake) owState.wake.release(); } catch (e) { quietErr(e); } owState.wake = null;
   try { if (owState.audio) owState.audio.pause(); } catch (e) { quietErr(e); }
@@ -1840,7 +1840,7 @@ const WR_PATTERNS = {
         const d = a - b, den = 2 * (2 - Math.cos(d) * Math.cos(d));
         const aa = (-19.62 * Math.sin(a) - 9.81 * (Math.sin(a - 2 * b)) - 2 * Math.sin(d) * (vb * vb + va * va * Math.cos(d))) / den;
         const ab = (4 * Math.sin(d) * (va * va + 9.81 * Math.cos(a) + vb * vb * Math.cos(d) / 2)) / den;
-        va += aa * 0.01; vb += ab * 0.01; a += va * 0.01; b += vb * 0.01;
+        va = Math.max(-14, Math.min(14, va + aa * 0.01)); vb = Math.max(-14, Math.min(14, vb + ab * 0.01)); a += va * 0.01; b += vb * 0.01;   // 5.40: Tempo begrenzt - die Rechnung lief sonst nach einigen Minuten ins Unendliche
       }
       return { p: wrClamp(0.5 + (Math.sin(a) + Math.sin(b)) / 4), ms: 160 }; }; } },
   pendelwelle: { titles: ['Pendelwelle', 'Drei Schaukeln', 'Zusammen und auseinander'], info: 'drei Pendel, die sich treffen und wieder trennen', hue: 170,

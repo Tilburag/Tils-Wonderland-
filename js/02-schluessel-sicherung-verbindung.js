@@ -85,7 +85,12 @@ function dbRun(store, mode, action, retried) {
       reject(e); return;
     }
     const request = action(tx.objectStore(store));
-    if (request) {
+    if (mode === 'readwrite') {
+      // 5.40: Erst wenn der Vorgang ganz abgeschlossen ist, gilt es als gespeichert - bei vollem Speicher bricht er noch danach ab
+      tx.oncomplete = () => resolve(request ? request.result : undefined);
+      tx.onabort = () => reject(tx.error || (request && request.error) || new Error('Speichern abgebrochen'));
+      tx.onerror = () => reject(tx.error || (request && request.error) || new Error('Speichern ging nicht'));
+    } else if (request) {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     } else {
@@ -96,8 +101,18 @@ function dbRun(store, mode, action, retried) {
 }
 
 const dbGet = (store, key) => dbRun(store, 'readonly', s => s.get(key));
-const dbPut = (store, key, value) => { if (store === STORE_IMAGES && !window.__syncApplying) { try { const m = JSON.parse(localStorage.getItem('syncmeta_img') || '{}'); m[key] = Date.now(); localStorage.setItem('syncmeta_img', JSON.stringify(m)); window.__syncDirtyAt = Date.now(); } catch (e) { quietErr(e); } } return dbRun(store, 'readwrite', s => s.put(value, key)); };
-const dbDelete = (store, key) => dbRun(store, 'readwrite', s => s.delete(key));
+const dbPut = (store, key, value) => { if (store === STORE_IMAGES && !window.__syncApplying) { try { const m = JSON.parse(localStorage.getItem('syncmeta_img') || '{}'); m[key] = Date.now(); localStorage.setItem('syncmeta_img', JSON.stringify(m)); window.__syncDirtyAt = Date.now(); } catch (e) { quietErr(e); } } syncGoneMark(store, key, false); return dbRun(store, 'readwrite', s => s.put(value, key)); };
+const dbDelete = (store, key) => { syncGoneMark(store, key, true); return dbRun(store, 'readwrite', s => s.delete(key)); };
+// 5.40: Gelöschte Geschichten und Bilder merken - sonst holte der Geräte-Abgleich sie vom anderen Gerät wieder zurück.
+// Wert = Zeitpunkt, positiv: gelöscht, negativ: danach wieder angelegt. Der spätere Vermerk gewinnt.
+function syncGone() { try { return JSON.parse(localStorage.getItem('syncmeta_gone') || '{}') || {}; } catch (e) { return {}; } }
+function syncGoneSave(g) { try { localStorage.setItem('syncmeta_gone', JSON.stringify(Object.fromEntries(Object.entries(g).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 800)))); } catch (e) { quietErr(e); } }
+function syncGoneMark(store, key, gone) {
+  if (window.__syncApplying || (store !== STORE_STORIES && store !== STORE_IMAGES)) return;
+  const g = syncGone(), k = (store === STORE_STORIES ? 'S|' : 'I|') + key; if (!gone && !(g[k] > 0)) return;
+  g[k] = gone ? Date.now() : -Date.now(); syncGoneSave(g); window.__syncDirtyAt = Date.now();
+}
+function syncGoneMerge(a, b) { const o = Object.assign({}, a); Object.entries(b || {}).forEach(([k, t]) => { if (!o[k] || Math.abs(t) > Math.abs(o[k])) o[k] = t; }); return o; }
 const dbKeys = (store) => dbRun(store, 'readonly', s => s.getAllKeys());
 const dbAll = (store) => dbRun(store, 'readonly', s => s.getAll());
 
@@ -530,13 +545,17 @@ async function syncNow(reason) {
     let stories = [], ws = [];
     try { const ks = await dbKeys(STORE_STORIES), vs = await dbAll(STORE_STORIES); stories = ks.map((k, i) => ({ k, v: vs[i] })); } catch (e) { quietErr(e); }
     try { ws = await wbAllSessions(); } catch (e) { quietErr(e); }
-    const rStories = remote ? remote.stories || [] : [], rWs = remote ? remote.ws || [] : [];
+    const rGone = remote ? remote.gone || {} : {}, gone = syncGoneMerge(syncGone(), rGone); syncGoneSave(gone);
+    if (Object.keys(gone).some(k => gone[k] !== rGone[k]) && Object.keys(gone).length <= 800) pushed++;
+    for (const x of stories.filter(x => gone['S|' + x.k] > 0)) { window.__syncApplying = true; try { await dbDelete(STORE_STORIES, x.k); applied++; } catch (e) { quietErr(e); } finally { window.__syncApplying = false; } }
+    stories = stories.filter(x => !(gone['S|' + x.k] > 0));
+    const rStories = (remote ? remote.stories || [] : []).filter(x => !(gone['S|' + x.k] > 0)), rWs = remote ? remote.ws || [] : [];
     for (const e of rStories) if (!stories.some(x => x.k === e.k)) { try { await dbPut(STORE_STORIES, e.k, e.v); stories.push(e); applied++; } catch (er) { quietErr(er); } }
     for (const r of rWs) if (!ws.some(x => x.id === r.id)) { try { await wbPutSession(r); ws.push(r); } catch (er) { quietErr(er); } }
     if (stories.length > rStories.length || ws.length > rWs.length) pushed++;
     try { window.__syncReloadTimes && window.__syncReloadTimes(); } catch (e) { quietErr(e); }
     localStorage.setItem('syncmeta_times', JSON.stringify(times));
-    sync.stage = 'Daten hochladen'; if (pushed || !remote) { await syncPutJson('core.bin', Object.assign(merged, { stories, ws, t: Date.now() }), 'Abgleich ' + new Date().toISOString().slice(0, 16)); }
+    sync.stage = 'Daten hochladen'; if (pushed || !remote) { await syncPutJson('core.bin', Object.assign(merged, { stories, ws, gone, t: Date.now() }), 'Abgleich ' + new Date().toISOString().slice(0, 16)); }
     localStorage.setItem('companion_syncDone', '1');
     // 3. Bilder: jedes einzeln, verschlüsselt, nur was fehlt oder neuer ist (höchstens 30 je Durchgang)
     let imgUp = 0, imgDown = 0, imgLeft = 0, imgBad = 0, imgFail = 0, failRun = 0;
@@ -545,12 +564,24 @@ async function syncNow(reason) {
       const keys = await dbKeys(STORE_IMAGES).catch(() => []);
       const localSet = new Set(keys);
       for (const [hk, m] of Object.entries(man)) {
+        if ((gone['I|' + m.k] || 0) >= (m.t || 1)) {   // auf einem der Geräte gelöscht
+          if (budget <= 0) { imgLeft++; continue; }
+          if (localSet.has(m.k)) { window.__syncApplying = true; try { await dbDelete(STORE_IMAGES, m.k); localSet.delete(m.k); } catch (e) { quietErr(e); } finally { window.__syncApplying = false; } }
+          try { const p = 'img/' + hk + '.bin', f = await ghApi(p); if (f) await ghApi(p, { method: 'DELETE', body: { message: 'Bild gelöscht', sha: (await f.json()).sha } }); } catch (e) { quietErr(e); }
+          delete man[hk]; delete it[m.k]; manChanged = true; budget--; continue;
+        }
         if (budget <= 0) { imgLeft++; continue; }
         if (failRun >= 3) { imgLeft++; continue; }
         if (!localSet.has(m.k) || (m.t > (it[m.k] || 0) && m.t > 1)) { sync.stage = 'Bild holen'; let b = null; try { b = await ghGet('img/' + hk + '.bin'); failRun = 0; } catch (er) { if (er.conflict || er.status === 401 || er.status === 403) throw er; imgFail++; failRun++; continue; } if (b) { let dec = null; try { dec = await syncDec(b, 'img/' + hk + '.bin'); } catch (er) { if (er.wrongPass) throw er; imgBad++; continue; } if (!dec) continue; window.__syncApplying = true; await dbPut(STORE_IMAGES, m.k, new Blob([dec], { type: m.type || 'image/jpeg' })); window.__syncApplying = false; it[m.k] = m.t; imgDown++; budget--; } }
       }
       for (const k of keys) {
-        const hk = await sha256hex(String(k)), m = man[hk], lt = it[k] || 1;
+        if (!localSet.has(k)) continue;
+        const lt = it[k] || 1;
+        if ((gone['I|' + k] || 0) >= lt) {   // woanders gelöscht und schon aus der Liste - hier auch weg; hier neuer angelegt: behalten
+          window.__syncApplying = true; try { await dbDelete(STORE_IMAGES, k); delete it[k]; } catch (e) { quietErr(e); } finally { window.__syncApplying = false; }
+          continue;
+        }
+        const hk = await sha256hex(String(k)), m = man[hk];
         if (m && m.t >= lt) continue;
         if (budget <= 0) { imgLeft++; continue; }
         const skip = syncImgSkip(); if (skip[k] && Date.now() - skip[k] < 6 * 3600000) continue;   // ging zuletzt nicht - später nochmal
@@ -1260,6 +1291,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       return;
     }
     state.socket = ws;
+    // 5.40: Kommt in 9 s keine Verbindung zustande (Gerät schläft, WLAN weg), abbrechen und neu versuchen - der Browser wartet sonst bis zu 2 Minuten
+    if (!handyKey) setTimeout(() => { if (state.socket === ws && ws.readyState === 0) dropSocket(ws); }, 9000);
 
     ws.onopen = () => {
       // Ein überholter Socket darf den Zustand nicht mehr anfassen.
@@ -1329,6 +1362,13 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     ws.onerror = () => { /* onclose handles the retry; avoids a duplicate message */ };
   }
 
+  // Eine tote Verbindung sofort als getrennt behandeln, statt auf das Ende-Signal zu warten
+  function dropSocket(ws) {
+    const h = ws.onclose; ws.onclose = null;
+    try { ws.close(); } catch (e) { quietErr(e); }
+    if (h) h({ code: 0 });
+  }
+
   function disconnect() {
     state.wantConnected = false;
     clearTimeout(state.reconnectTimer);
@@ -1386,6 +1426,10 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   // Lebenszeichen und sofortiges Wiederverbinden, wenn das Handy aufwacht.
   setInterval(() => {
     if (!isOpen() || !state.socket) return;
+    // 5.40: Stauen sich Befehle über 6 s, ist die Verbindung tot, auch wenn sie noch als offen gilt (WLAN weg)
+    const buf = state.socket.bufferedAmount, less = buf < (state.lastBuf || 0); state.lastBuf = buf;
+    if (buf > 0 && !less) { state.stuckAt = state.stuckAt || Date.now(); if (Date.now() - state.stuckAt > 6000) { state.stuckAt = 0; logEvent('msg', { role: 'system', text: label + ': Befehle kommen nicht mehr an - verbinde neu.' }); dropSocket(state.socket); return; } }
+    else state.stuckAt = 0;
     // nach einem Abbruch verbreiterter Befehlsabstand: bei stabiler Verbindung langsam wieder zurück (vorher blieb er für immer breit)
     if (state.sendGapMs > WS_SEND_GAP_START_MS && Date.now() - (state.openAt || 0) > 60000 && Date.now() - (state.gapEasedAt || 0) > 30000) { state.sendGapMs = Math.max(WS_SEND_GAP_START_MS, state.sendGapMs - 20); state.gapEasedAt = Date.now(); }
     if (Date.now() - (state.lastSendAt || 0) < WS_KEEPALIVE_MS) return;
@@ -1653,7 +1697,11 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // Ein Stopp ist endgültig: Danach darf nichts (Kante überstanden, Steuerfläche,
     // Spiel-Stufe) die alte Bewegung von selbst wieder anwerfen.
     if (req && req.texture !== 'stop') state.lastRawReq = Object.assign({}, req);
-    else if (req && req.texture === 'stop') state.lastRawReq = null;
+    else if (req && req.texture === 'stop') {
+      state.lastRawReq = null;
+      // 5.40: Ein Stopp während der Handwechsel-Pause gilt auch danach - vorher lief die alte Bewegung nach der Pause wieder an
+      clearTimeout(state.pauseTimer); state.pauseUntil = 0; state.pausedReq = null;
+    }
     req = edgeCapRequest(wishRequest(gameRequest(req), getSettings()));
     const m = state.motion;
     // 5.39: Körpermodell - passt die Vorgabe zur Stellung aus dem Text (Trägheit, Hublänge)?
@@ -1768,6 +1816,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
 
   function stopMotion() {
     const m = state.motion; const gw = fwRelease();
+    stopEase();   // 5.40: Teilstücke eines weichen Hubs nicht mehr nachlaufen lassen
     clearTimeout(m.timer);
     m.timer = null;
     state.vibeLast = null;   // nächste Zeile schaltet die Vibration sofort aus
@@ -1916,7 +1965,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   const setPos = (p) => { state.motion.lastPos = clampPos(Math.round(p)); };          // Lage nach dem Generator (Umkehrpunkt) übernehmen
   const passMove = (pos, ms) => { try { return sendMove(pos, ms, 1); } catch (e) { return ms; } };   // 4.44: FapTap-Brücke - Fahrten 1:1 durchreichen
   const tcodeVersion = () => state.tcodeVersion || '';   // 4.86: was die Firmware auf D1 gemeldet hat
-  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, tcodeVersion, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
+  return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, tcodeVersion, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil && !(steps && steps[0] && steps[0].type === 'stop')) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
 }
 
 try { const ef = document.getElementById('edgeFollow'); if (ef) ef.value = localStorage.getItem('companion_edgeFollow') || 'takt'; } catch (e) { quietErr(e); }
@@ -1957,24 +2006,27 @@ function ftbHost() { const h = (localStorage.getItem('companion_ftbHost') || '')
 function ftbUrl() { let h = ftbHost(); if (h === '127.0.0.1' && (ftb.tries || 0) % 2 === 1) h = 'localhost'; return 'ws://' + (/:\d+$/.test(h) ? h : h + ':54817'); }
 function ftbName() { return (localStorage.getItem('companion_ftbName') || 'notizen-ssr1').trim() || 'notizen-ssr1'; }
 function ftbSetStatus(t) { ftb.status = t; document.querySelectorAll('.ftb-status').forEach(el => { el.textContent = t; }); }
-function ftbStart() { ftb.on = true; safeSet('companion_ftbOn', '1'); ftbConnect(); }
+function ftbStart() { ftb.on = true; ftb.held = false; safeSet('companion_ftbOn', '1'); ftbConnect(); }
 function ftbStop() { try { ftbFullFinish('Brücke aus'); } catch (e) { quietErr(e); } ftb.on = false; safeSet('companion_ftbOn', '0'); clearTimeout(ftb.timer); try { if (ftb.ws) ftb.ws.close(); } catch (e) { quietErr(e); } ftb.ws = null; ftb.lastAt = 0; ftbSetStatus('aus'); logEvent('msg', { role: 'system', text: '📺 FapTap-Brücke aus.' }); }
 function ftbConnect() {
-  if (!ftb.on) return; clearTimeout(ftb.timer);
+  if (!ftb.on || (ftb.ws && ftb.ws.readyState <= 1)) return; clearTimeout(ftb.timer);
   let ws;
   ftb.tries = (ftb.tries || 0) + 1; const url = ftbUrl(), t0 = Date.now(); let opened = false;
   try { ws = new WebSocket(url); } catch (e) { ftbSetStatus('Fehler: ' + e.message); ftb.timer = setTimeout(ftbConnect, 4000); return; }
   ws.binaryType = 'arraybuffer'; ftb.ws = ws; ftbSetStatus('suche Intiface Central …');
   ws.onopen = () => {
+    if (ftb.ws !== ws) { try { ws.close(); } catch (e) { quietErr(e); } return; }
     opened = true;
     try { ws.send(JSON.stringify({ identifier: ftbName(), address: ftbName(), version: 0 })); /* 5.00: Name und Adresse gleich - Intiface fragt im Formular nur nach der „Device Address“ */ } catch (e) { quietErr(e); }
     ftbSetStatus('mit Intiface verbunden - in FapTap jetzt „Intiface" verbinden');
     logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: mit Intiface Central verbunden (Gerätename „${ftbName()}").` });
   };
-  ws.onmessage = (ev) => { try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) { quietErr(e); } };
+  ws.onmessage = (ev) => { if (ftb.ws !== ws) return; try { ftbHandle(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch (e) { quietErr(e); } };
   ws.onclose = (ev) => {
-    if (ftb.ws === ws) ftb.ws = null;
+    if (ftb.ws !== ws) return;   // 5.40: überholte Verbindung (schnell aus/an) - sonst entstand eine zweite
+    ftb.ws = null;
     if (!ftb.on) return;
+    if (opened) ftb.tries = 1;
     const why = opened ? `Verbindung stand, dann von Intiface getrennt (Code ${ev.code}${ev.reason ? ', ' + ev.reason : ''})` : `keine Verbindung nach ${Math.round((Date.now() - t0) / 100) / 10} s (Code ${ev.code})`;
     if (ftb.tries % 5 === 1) logEvent('msg', { role: 'system', text: `📺 FapTap-Brücke: ${url} - ${why}` });
     ftbSetStatus(`Intiface nicht erreichbar (${url.slice(5)}, ${why}) - läuft Intiface Central mit eingeschaltetem Websocket-Geräteserver${ftbHost() !== '127.0.0.1' ? ' und „auf allen Netzwerk-Schnittstellen lauschen"' : ''}? Neuer Versuch …`);
@@ -1994,12 +2046,15 @@ function ftbHandle(txt) {
     ftb.lastAt = Date.now(); ftb.n++; if (ftb.n === 1) safeSet('companion_ftbSeen', '1');
     ftb.rec.push({ t: Date.now(), p: Math.round(frac * 999), ms }); if (ftb.rec.length > 1500) ftb.rec.splice(0, ftb.rec.length - 1500);   // 4.46: zum Lernen
     ftbFullAdd(Math.round(frac * 999), ms);   // 5.03: vollständiger Mitschnitt
+    // 5.40: Nach „Stopp" bleibt das Gerät stehen, bis FapTap selbst pausiert oder die Brücke neu eingeschaltet wird
+    if (ftb.held && freshStart) ftb.held = false;
+    if (ftb.held) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus('Gestoppt - zum Weitermachen das Video kurz anhalten oder die Brücke aus- und einschalten'); } continue; }
     if (!device1.isConnected()) { if (Date.now() - ftb.warnAt > 5000) { ftb.warnAt = Date.now(); ftbSetStatus(`FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); } continue; }
-    if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); }
+    if (freshStart) { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } if (Date.now() - (ftb.saidAt || 0) > 300000) { ftb.saidAt = Date.now(); logEvent('msg', { role: 'system', text: '📺 FapTap steuert jetzt Gerät 1.' }); } }
     const L = device1.limits();
     device1.passMove(Math.round(L.minPos + frac * (L.maxPos - L.minPos)), ms);
   }
-  if (Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(device1.isConnected() ? `FapTap steuert - ${ftb.n} Befehle angekommen` : `FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); }
+  if (!ftb.held && Date.now() - ftb.shownAt > 1000) { ftb.shownAt = Date.now(); ftbSetStatus(device1.isConnected() ? `FapTap steuert - ${ftb.n} Befehle angekommen` : `FapTap sendet (${ftb.n} Befehle) - ohne Gerät 1, nur Anzeige`); }
 }
 // ---------- 5.03: Vollständiger Mitschnitt jedes FapTap-Videos ----------
 // Jeder Befehl wird mit Zeit, Position (0-999) und Dauer aufgezeichnet. Pausiert FapTap länger als 20 s oder geht die
@@ -2397,6 +2452,7 @@ function tempoFloorReq(req) {
     return sm.call(this, tempoFloorReq(req));
   };
   dev.runSequence = function (steps) {
+    if (Date.now() - ftb.lastAt < 3000 && !ftb.held && !(steps && steps[0] && steps[0].type === 'stop')) return;   // 5.40: wie bei setMotion - FapTap steuert gerade
     if (Array.isArray(steps) && tempoFloorActive()) {
       steps = steps.map(st => (st && st.type === 'osc') ? Object.assign({}, st, (({ low, high, bpm }) => ({ low, high, bpm }))(tempoFloorReq({ low: st.low, high: st.high, bpm: st.bpm, texture: st.texture || 'smooth' }))) : st);
     }
@@ -2404,7 +2460,16 @@ function tempoFloorReq(req) {
   };
 });
 
+// 5.40: Stopp hält wirklich alles an - auch Vibrator (Edge/Welle), FapTap und die Spiele ohne Gespräch
+function stopEverythingElse() {
+  try { if (Date.now() - ftb.lastAt < 3000) ftb.held = true; } catch (e) { quietErr(e); }
+  try { edge.override = null; if (edgeConnected()) edgeSend(0, 0, true); } catch (e) { quietErr(e); }
+  try { if (owState.on) owStop('Stopp'); } catch (e) { quietErr(e); }
+  try { if (wr.on) wrStop(); } catch (e) { quietErr(e); }
+  try { if (br.on) brStop(); } catch (e) { quietErr(e); }
+}
 els.stopBtn.onclick = () => {
+  stopEverythingElse();
   try { clearTimeout(edgeReleaseTimer); inDanger = false; } catch (e) { quietErr(e); }
   if (game.running) endGame('Stopp');
   // In der Geschichte sauber über die Geschichte stoppen - sonst brachen die

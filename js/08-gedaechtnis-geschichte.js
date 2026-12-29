@@ -1104,7 +1104,8 @@ if (els.thinkingCancel) {
 // Stimme beim ersten passenden Marker ankam - einmal 27 Sekunden lang. Die
 // Antwort der Figur verfeinert es danach.
 function quickTempoWish(text) {
-  const t = ' ' + String(text || '').toLowerCase() + ' ';
+  // 5.40: „nicht langsamer" machte langsamer - verneinte Wünsche zählen nicht (der Rest des Satzes schon)
+  const t = (' ' + String(text || '').toLowerCase() + ' ').replace(/(?<![\p{L}])(nicht|nich) (noch |mehr )?(langsamer|ruhiger|sanfter|schneller|härter|fester|heftiger|kräftiger|wilder)(?![\p{L}])/gu, ' ');
   // 4.28: „nicht aufhören", „hör nicht auf", „ohne Pause" sind das Gegenteil von Stopp - vorher hielt „aufhören" das Gerät an
   const keepOn = /\b(nicht (mehr )?(auf)?hören|hör (bloß |bitte |jetzt )?nicht auf|nicht stopp\w*|kein(e)? (stopp|pause)|ohne (stopp|pause)|nicht anhalten|nicht abbrechen)\b/.test(t);
   if (!keepOn && /\b(stopp|stop|hör auf|hör mal auf|halt an|aufhören|pause)\b/.test(t)) return 'stop';
@@ -1119,6 +1120,7 @@ function quickTempoWish(text) {
 const quickRep = { wish: '', at: 0, n: 0 };
 function applyQuickTempo(wish) {
   if (!wish) return;
+  if (wish === 'stop') { quickRep.stopAt = Date.now(); try { stopEverythingElse(); } catch (e) { quietErr(e); } }   // 5.40: auch Vibrator, FapTap und Spiele
   const devs = [[1, device1], [2, device2]].filter(([, d]) => d && d.isConnected && d.isConnected());
   devs.forEach(([num, dev]) => {
     const st = dev.getState ? dev.getState() : null;

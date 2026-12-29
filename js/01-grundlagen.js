@@ -1560,8 +1560,19 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.39';
+const APP_VERSION = '5.40';
 const CHANGELOG = [
+  { v: '5.40', date: '2026-12-29', items: [
+    '🔍 Großer Fehler-Durchgang, erster Teil. Vieles davon fällt nur selten auf, war aber echt.',
+    '■ Stopp hält jetzt wirklich alles an - auch beim Ausklingen, bei „Ohne Worte“, im Wisch-Rausch, beim Atem führen und wenn FapTap gerade steuert. Ein einzelnes Wort wirft das Gerät danach nicht gleich wieder an.',
+    '🗣 „Nicht so schnell“ und „nicht langsamer“ werden richtig verstanden, vorher zählte nur das letzte Wort.',
+    '📶 Hängt die Verbindung zum Gerät oder zur Spracherkennung, wird sie nach wenigen Sekunden neu aufgebaut.',
+    '🎤 Das Mikrofon bleibt nach schnellem Auflegen und nach „Atem führen“ nicht mehr offen.',
+    '🔄 Geräte-Abgleich: Gelöschte Geschichten und Bilder kommen vom anderen Gerät nicht mehr zurück.',
+    '🛎️ Empfang: Sagst du nach dem Plan noch „nein, lieber …“, startet der Abend nicht einfach trotzdem.',
+    '📖 Geschichte: Nach einer Pause geht auch die Bewegung weiter, und das Regal spielt immer die angetippte Geschichte.',
+    '🌀 Wisch-Rausch: Das Doppelpendel blieb nach einigen Minuten manchmal hängen.'
+  ] },
   { v: '5.39', date: '2026-12-29', items: [
     '🧍 Körpermodell: Die App erkennt aus dem Gesprochenen, wie ihr gerade zusammen seid (Hand, Mund, Brüste, Reiten, von hinten, Missionar, Löffelchen), und passt Tempo, Tiefe und Trägheit an. Ein ganzer Körper kann nicht so schnell sein wie eine Hand. Übernatürliche Figuren sind davon frei. Abschaltbar unter Gerät 1.',
     '🤫 Ohne Worte: Oben wählst du jetzt, wie es sich anfühlen soll. „Wie bisher“ läuft genau wie beim letzten Mal. Sonst fährt die App deine FapTap-Mitschnitte im Original ab oder mischt daraus immer neue, ähnliche Abläufe - auf Wunsch mit übernatürlichen Effekten.',
