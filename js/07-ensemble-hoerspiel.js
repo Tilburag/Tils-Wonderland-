@@ -72,6 +72,12 @@ const PATTERN_INFO = {
   stampfen: 'harte, kurze Stöße nur tief unten am Ansatz',
   beben_mitte: 'feines Beben in der Mitte des Schafts',
   tief_steigern: 'tief unten weich beginnen, dann immer schneller, bis es unten hart stößt',
+  // 5.38: aus den FapTap-Mitschnitten abgeleitet (Tempo, Tiefe, Wechsel und Pausen gemessen)
+  necken_bis_finale: 'ECHTER VERLAUF, etwa 100 Sekunden: langsam necken, kurze Hübe mal oben, mal unten, dann in Stufen schnell und lang, zuletzt ruhig ausklingen',
+  reiten: 'ECHT: schnelle Hübe in der unteren Hälfte, dazwischen kurz innehalten - wie wenn sie auf ihm sitzt',
+  von_hinten: 'ECHT: lange, sehr gleichmäßige Hübe bis ganz unten, die in Stufen schneller werden',
+  umschlossen: 'ECHT: zügige, gleichmäßige Hübe über die ganze Länge mit kurzen Pausen - weich umschlossen, etwa zwischen ihren Brüsten',
+  wechselspiel: 'ECHT: Tiefe und Tempo wechseln ständig - wie zwei, die sich abwechseln, oder Mund und Hand zusammen',
   tief_ueberraschung: 'ruhige weiche Züge tief unten - plötzlich ganz runter, Stille, dann harte Stöße und Zittern am Ansatz',
 };
 
@@ -151,6 +157,12 @@ function expandPattern(name, tempo) {
     stampfen: () => [osc(40, 380, pick(55, 85, 120), 'pulse', 3000), hold(pick(700, 500, 350)), osc(40, 380, pick(55, 85, 120), 'pulse')],
     beben_mitte: () => [osc(450, 560, pick(100, 160, 220), 'tremor')],
     tief_steigern: () => [osc(40, 420, pick(18, 30, 45), 'sine', 3000), osc(40, 420, pick(35, 55, 80), 'accel', 3000), osc(40, 420, pick(60, 90, 120), 'accel', 3000), osc(30, 450, pick(90, 130, 170), 'pulse')],
+    // 5.38: aus den Mitschnitten vom 29.12.
+    necken_bis_finale: () => { const q = n => Math.round(n * pick(0.75, 1, 1.15)); return [osc(500, 960, q(65), 'sine', 9000), osc(40, 900, q(55), 'sine', 8000), osc(650, 960, q(75), 'smooth', 7000), osc(180, 420, q(90), 'smooth', 6000), osc(660, 900, q(105), 'smooth', 6000), osc(100, 780, q(125), 'smooth', 12000), osc(100, 880, q(160), 'smooth', 14000), osc(640, 900, q(95), 'smooth', 4000), osc(80, 780, q(180), 'smooth', 18000), osc(350, 950, q(75), 'sine', 9000), osc(300, 900, q(45), 'sine')]; },
+    reiten: () => { const q = n => Math.round(n * pick(0.6, 0.85, 1)); return [osc(40, 640, q(85), 'sine', 4000), osc(20, 460, q(200), 'smooth', 6000), hold(1500), osc(20, 580, q(175), 'smooth', 8000), osc(150, 700, q(135), 'smooth', 5000), hold(1200), osc(20, 500, q(220), 'smooth', 8000), osc(20, 580, q(135), 'smooth')]; },
+    von_hinten: () => { const q = n => Math.round(n * pick(0.6, 0.85, 1)); return [osc(20, 890, q(88), 'smooth', 5000), osc(20, 880, q(122), 'smooth', 7000), osc(20, 850, q(157), 'smooth', 9000), osc(20, 830, q(183), 'smooth', 9000), osc(20, 880, q(100), 'smooth')]; },
+    umschlossen: () => { const q = n => Math.round(n * pick(0.55, 0.8, 1)); return [osc(10, 960, q(110), 'smooth', 6000), hold(1300), osc(10, 980, q(125), 'smooth', 12000), hold(1800), osc(10, 980, q(135), 'smooth')]; },
+    wechselspiel: () => { const q = n => Math.round(n * pick(0.65, 1, 1.25)); return [osc(560, 920, q(85), 'smooth', 5000), osc(250, 900, q(60), 'sine', 5000), osc(700, 960, q(90), 'smooth', 4000), osc(40, 940, q(80), 'smooth', 7000), hold(900), osc(60, 650, q(100), 'smooth', 6000), osc(20, 780, q(68), 'sine', 6000), osc(420, 940, q(75), 'smooth')]; },
     tief_ueberraschung: () => [osc(60, 360, pick(16, 24, 34), 'sine', 4000), move(30, 600), hold(pick(1600, 1200, 800)), osc(30, 330, pick(110, 150, 190), 'pulse', 1800), osc(40, 140, pick(120, 170, 220), 'tremor', 1500), osc(60, 360, pick(16, 24, 34), 'sine')],
   };
   const key = String(name || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z_]/g, '');
@@ -173,7 +185,8 @@ function vocabBlock(format) {
   const how = format === 'marker'
     ? 'Im Marker so: <<muster welle schnell>> - auch mitten in einer Folge: <<zu 500 in 1s | muster zittern_oben mittel>>.'
     : 'Statt low/high/bpm/texture kannst du dann schreiben: {"muster": "welle", "tempo": "schnell"}.';
-  return `\n\nBEWEGUNGSWORTSCHATZ - Wechselst du Tempo oder Tiefe, dann deutlich spürbar (mindestens ein Viertel mehr oder weniger) - kleinere Änderungen spürt man nicht. Zittern ist ein Akzent: gern kurz und gezielt eingesetzt, nicht dauernd. Dazu fertige, erprobte Abläufe, die du beim Namen abrufen kannst, mit Tempo langsam, mittel oder schnell: ${list}. ${how} Nutze ein Muster, wenn es genau zur Situation passt; sonst beschreibe die Bewegung frei.`;
+  return `\n\nBEWEGUNGSWORTSCHATZ - Wechselst du Tempo oder Tiefe, dann deutlich spürbar (mindestens ein Viertel mehr oder weniger) - kleinere Änderungen spürt man nicht. Zittern ist ein Akzent: gern kurz und gezielt eingesetzt, nicht dauernd. Dazu fertige, erprobte Abläufe, die du beim Namen abrufen kannst, mit Tempo langsam, mittel oder schnell: ${list}. ${how} Nutze ein Muster, wenn es genau zur Situation passt; sonst beschreibe die Bewegung frei.
+SO BEWEGEN SICH ECHTE MENSCHEN (gemessen, als Maßstab für freie Bewegungen): neckend 45-75 Hübe/min, mittlerer Zug 80-110, treibend 120-180. Kurze Hübe (Abstand 200-300) sitzen fast immer am oberen oder unteren Ende, selten in der Mitte, und sind dabei schneller als lange. Beim Wechsel bleibt oft ein Umkehrpunkt gleich, nur der andere wandert. Gesteigert wird in klaren Stufen mit kleinen Rückschritten, nicht gleichmäßig. Einzelne Hübe variierst du nicht selbst, das macht die App. Übernatürliche Muster dürfen davon bewusst abweichen, wenn es zur Figur oder Szene passt. Verlangt der Text ausdrücklich langsam, bleibt es langsam.`;
 }
 
 function patternLabel(item) {

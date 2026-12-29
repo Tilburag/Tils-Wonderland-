@@ -1025,26 +1025,40 @@ test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, 
   } finally { await ctx.close(); }
 });
 
-test('5.28: natürliche Hübe - oben stabil, unten variabel, Tempo gleich', async ({ browser, base }) => {
-  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
-  const r = await page.evaluate(() => {
-    const m = {}; let up = [], dn = [], sum = 0, n = 0, dw = 0;
-    for (let i = 0; i < 4000; i++) {
-      const goingUp = i % 2 === 0;
-      const s = naturalStroke(m, 100, 900, goingUp, 600);
-      (goingUp ? up : dn).push(s.pos); sum += s.ms + s.dwell; n++; if (s.dwell) dw++;
+test('5.38: natürliche Hübe - Serien mit Wechseln, erste Serie wie verlangt, Grenzen und Tempo bleiben', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const lauf = (low, high, ms, n) => {
+        const m = { target: { low, high, bpm: 50, texture: 'smooth' } }, z = [];
+        for (let i = 0; i < n; i++) z.push(Object.assign({ up: i % 2 === 0 }, naturalStroke(m, low, high, i % 2 === 0, ms)));
+        return z;
+      };
+      const o = {};
+      for (const [k, ms] of [['schnell', 180], ['mittel', 400], ['langsam', 900]]) {
+        const z = lauf(100, 900, ms, 12000), tief = z.filter(x => !x.up).map(x => x.pos);
+        let gleich = 0, klein = 0; tief.forEach((p, i) => { if (i && Math.abs(p - tief[i - 1]) < 90) gleich++; if (p > 400) klein++; });
+        o[k] = { drin: z.every(x => x.pos >= 100 && x.pos <= 900), gleich: gleich / tief.length, klein: klein / tief.length, mittel: z.reduce((s, x) => s + x.ms + x.dwell, 0) / z.length / ms, pausen: z.filter(x => x.dwell).length / z.length, erste: z.slice(0, 6).every(x => x.up ? x.pos > 850 : x.pos < 150) };
+      }
+      // Eine neue Vorgabe beginnt wieder genau so, wie verlangt
+      const m = { target: { low: 100, high: 900, bpm: 50, texture: 'smooth' } }; for (let i = 0; i < 301; i++) naturalStroke(m, 100, 900, i % 2 === 0, 400);
+      m.target = { low: 600, high: 950, bpm: 90, texture: 'smooth' }; o.neu = [false, true, false, true].map(u => Math.round(naturalStroke(m, 600, 950, u, 300).pos));
+      const eng = lauf(850, 900, 200, 400); o.eng = Math.max(...eng.filter(x => !x.up).map(x => x.pos)) - 850;
+      o.aus = NATURAL_TEXTURES.includes('tremor') || NATURAL_TEXTURES.includes('pulse') || NATURAL_TEXTURES.includes('wellenhub');
+      o.muster = ['necken_bis_finale', 'reiten', 'von_hinten', 'umschlossen', 'wechselspiel'].map(n => ['langsam', 'mittel', 'schnell'].every(t => { const s = expandPattern(n, t); return PATTERN_INFO[n] && s && s[s.length - 1].type === 'osc' && !s[s.length - 1].ms && s.every(x => x.type === 'hold' || (x.low >= 0 && x.high <= 999 && x.high - x.low >= 200 && x.bpm > 0 && x.bpm <= 230)); }));
+      o.regel = /ECHTE MENSCHEN/.test(vocabBlock('json')) && /ECHTE MENSCHEN/.test(vocabBlock('marker'));
+      return o;
+    });
+    for (const k of ['schnell', 'mittel', 'langsam']) {
+      expect(r[k].drin && r[k].erste, k + ': Grenzen/erste Serie: ' + JSON.stringify(r[k]));
+      expect(r[k].gleich > 0.45 && r[k].gleich < 0.95 && r[k].klein > 0.02, k + ': Serien mit Wechseln: ' + JSON.stringify(r[k]));
+      expect(r[k].mittel > 0.88 && r[k].mittel < 1.12, k + ': Tempo im Schnitt: ' + JSON.stringify(r[k]));
+      expect(r[k].pausen < 0.04, k + ': selten Pausen: ' + JSON.stringify(r[k]));
     }
-    const sd = a => { const mu = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mu) ** 2, 0) / a.length); };
-    return { on: naturalOn(), upSd: sd(up), dnSd: sd(dn), minDn: Math.max(...dn), avg: sum / n, dw: dw / 2000, tex: NATURAL_TEXTURES.includes('tremor') };
-  });
-  expect(r.on, 'Natürlich ist standardmäßig an');
-  expect(!r.tex, 'Zittern wird nicht verändert');
-  expect(r.upSd < 30, 'oben stabil: ' + r.upSd);
-  expect(r.dnSd > r.upSd * 2, 'unten variabler: ' + r.dnSd);
-  expect(r.minDn <= 900 - 800 * 0.35 + 1, 'mindestens 35 % Tiefe');
-  expect(r.avg > 480 && r.avg < 660, 'Tempo im Schnitt etwa gleich: ' + r.avg);
-  expect(r.dw > 0.05 && r.dw < 0.2, 'ab und zu verweilen: ' + r.dw);
-  await ctx.close();
+    expect(r.neu[0] < 640 && r.neu[1] > 910 && r.neu[2] < 640 && r.neu[3] > 910, 'neue Vorgabe: ' + r.neu);
+    expect(r.eng < 20 && !r.aus && r.muster.every(Boolean) && r.regel, 'Rest: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
 });
 
 test('5.27: fertiger FapTap-Mitschnitt wird sofort gesichert (übersteht Neuladen) und nach dem Hochladen entfernt', async ({ browser, base }) => {

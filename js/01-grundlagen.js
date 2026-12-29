@@ -1560,8 +1560,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.37';
+const APP_VERSION = '5.38';
 const CHANGELOG = [
+  { v: '5.38', date: '2026-12-29', items: [
+    '🌊 Natürlichere Bewegungen, gelernt aus deinen FapTap-Mitschnitten: Hübe kommen jetzt in kleinen Serien mit klaren Wechseln, statt dass jeder Hub anders ausgewürfelt wird. Kurze Hübe gehen schneller, schnelle sind gleichmäßiger.',
+    '🎬 Fünf neue Muster aus echten Verläufen: „necken_bis_finale“, „reiten“, „von_hinten“, „umschlossen“ und „wechselspiel“. Die Figuren kennen sie, und du findest sie bei den Bewegungen unter „Muster“.',
+    '🧠 Auch wenn sich die Figuren selbst etwas ausdenken, kennen sie jetzt die gemessenen Werte echter Bewegungen. Die übernatürlichen Muster bleiben unverändert.'
+  ] },
   { v: '5.37', date: '2026-12-29', items: [
     '📺 FapTap-Mitschnitte: Ein bewertetes und kommentiertes Video wird jetzt sofort an Claude geschickt statt erst nach einer Minute. Vorspulen und Pausen werden erkannt und im Mitschnitt vermerkt.'
   ] },

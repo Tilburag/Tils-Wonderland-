@@ -1117,32 +1117,48 @@ class HandySocket {
     if (this.onclose) this.onclose({ code: 1000 });
   }
 }
-// 5.28: „Natürlich" - menschlichere Hübe (Standard an). Werte aus den FapTap-Mitschnitten vom 20.12.:
-// Zeit je halbem Hub schwankt stark, der obere Umkehrpunkt ist stabil, der untere wandert, runter ~15 % schneller.
+// 5.28/5.38: „Natürlich" - menschlichere Hübe (Standard an). Werte aus 11 FapTap-Mitschnitten (rund 5500 Züge):
+// Echte Bewegung würfelt nicht jeden Hub neu. Sie besteht aus Serien fast gleicher Hübe (über die Hälfte aller Hübe
+// liegt in Serien ab 3), dazwischen ein deutlicher Wechsel: Tiefe, Tempo oder beides. Oft bleibt dabei ein Ende stehen.
+// Kurze Hübe gehen schneller (Zeit ~ Hub^0,73), schnelle Hübe sind gleichmäßiger als langsame, Pausen sind selten (1-2 %).
 const NATURAL_TEXTURES = ['smooth', 'sine', 'accel'];
 function naturalOn() { try { return localStorage.getItem('companion_natural') !== '0'; } catch (e) { return true; } }
-// Liefert für einen halben Hub Ziel, Fahrzeit und Verweilzeit. m merkt sich langsam wandernde Werte.
+// Neue Serie. v = 0 (schnell) bis 1 (langsam), wide = 0 bis 1 (in sehr kleinen Bereichen kaum Abweichung)
+function naturalPhrase(prev, v, wide, r) {
+  const x = r(), n = r();
+  let d = x < 0.38 ? 0.92 + r() * 0.08 : x < 0.62 ? 0.68 + r() * 0.24 : x < 0.9 ? 0.32 + r() * 0.3 : prev.depth;
+  d = 1 - (1 - d) * (0.65 + 0.5 * v) * wide;
+  const drift = Math.log(prev.f) * 0.45 + (r() + r() - 1) * 0.6;
+  return {
+    left: n < 0.56 ? 1 : n < 0.78 ? 2 + Math.floor(r() * 2) : 4 + Math.floor(r() * 8),
+    depth: Math.max(0.3, Math.min(1, d)),
+    top: d > 0.9 || r() < 0.6,                 // kürzere Hübe: 60 % am oberen Ende, sonst am unteren
+    f: Math.exp(Math.max(-0.42, Math.min(0.42, drift))),
+  };
+}
+// Liefert für einen halben Hub Ziel, Fahrzeit und Verweilzeit. m merkt sich die laufende Serie.
 function naturalStroke(m, low, high, goingUp, ms, rnd) {
   const r = rnd || Math.random;
   const span = Math.max(0, high - low);
-  // Tempo: je Hub ±35 %, Mittelwert bleibt gleich (symmetrisch um 1)
-  m.nT = (m.nT || 0) * 0.5 + (r() - 0.5) * 0.7;
-  let f = 1 + Math.max(-0.38, Math.min(0.38, m.nT));
-  f *= goingUp ? 1.07 : 0.93;               // hoch etwas langsamer, runter etwas schneller
-  let pos, dwell = 0;
-  if (goingUp) {
-    pos = high - span * r() * 0.05;          // oben fast immer gleich
-    if (r() < 0.12) dwell = Math.round(300 + r() * 600);   // ab und zu kurz oben bleiben
-  } else {
-    // Tiefe 35-100 %: meistens tief, manchmal deutlich flacher; wandert etwas mit
-    m.nD = (m.nD || 0) * 0.3 + Math.pow(r(), 2.2) * 0.65 * 0.7;
-    const depth = Math.max(0.35, Math.min(1, 1 - m.nD));
-    pos = high - span * depth;
-    f *= 0.6 + 0.4 * depth;                  // flache Hübe gehen schneller
+  const t = m.target, key = t ? [Math.round(t.low), Math.round(t.high), Math.round(t.bpm), t.texture].join('|') : '-';
+  const v = Math.max(0, Math.min(1, (ms - 150) / 650)), wide = Math.max(0, Math.min(1, span / 250));
+  let p = m.nPhrase;
+  if (!p || m.nKey !== key) {
+    // Neue Vorgabe: die erste Serie genau so, wie verlangt - sonst passt es nicht zu den Worten
+    m.nKey = key; m.nBack = null;
+    p = m.nPhrase = { left: 3 + Math.floor(r() * 2), depth: 1, top: true, f: 1 };
+  } else if (!goingUp && --p.left <= 0) {      // gewechselt wird oben, vor dem Weg nach unten
+    const back = m.nBack; m.nBack = null;
+    if (back && r() < 0.6) p = Object.assign({}, back, { left: 1 + Math.floor(r() * 4) });   // nach einem einzelnen Ausreißer zurück in den alten Zug
+    else { const old = p; p = naturalPhrase(old, v, wide, r); if (p.left === 1) m.nBack = old; }
+    m.nPhrase = p;
   }
-  // Verweilen geht von der Zeit ab, damit das Tempo im Schnitt stimmt
-  const out = Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * f - dwell * 0.5));
-  return { pos, ms: out, dwell };
+  const lo = p.top ? high - span * p.depth : low, hi = p.top ? high : low + span * p.depth;
+  const jitter = span * 0.03 * (0.5 + v);
+  const pos = goingUp ? hi - r() * jitter : lo + r() * jitter;
+  const f = p.f * Math.pow(p.depth, 0.73) * 1.13 * (goingUp ? 1.05 : 0.95) * (1 + (r() - 0.5) * 0.2);
+  const dwell = goingUp && r() < 0.01 + 0.03 * v ? Math.round(250 + r() * 500) : 0;
+  return { pos: Math.max(low, Math.min(high, pos)), ms: Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * f)), dwell };
 }
 
 function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, label, settingsPrefix) {
@@ -1794,9 +1810,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     const span = Math.max(0, c.high - c.low);
     const dd = m.texture === 'tremor' || m.texture === 'pulse' ? 0 : Math.max(-0.1, Math.min(0.1, m.dD)) * span;
     let pos = m.goingUp ? c.high - Math.max(0, dd) : c.low + Math.max(0, -dd);
-    // 5.28: „Natürlich" - Hübe wie von einer echten Hand/einem Mund (aus den FapTap-Mitschnitten):
-    // oben stabil, unten mal tief, mal flach; Tempo schwankt je Hub, runter etwas schneller als hoch,
-    // ab und zu kurz oben verweilen. Nur für die normalen Hübe - Zittern und Wellen bleiben, wie sie sind.
+    // 5.28/5.38: „Natürlich" - Serien fast gleicher Hübe mit Wechseln dazwischen (siehe naturalStroke).
+    // Nur für die normalen Hübe - Zittern, Stöße und Wellen bleiben, wie sie sind.
     m.natDwell = 0;
     if (naturalOn() && NATURAL_TEXTURES.includes(m.texture)) {
       const n = naturalStroke(m, c.low, c.high, m.goingUp, stepMs);
