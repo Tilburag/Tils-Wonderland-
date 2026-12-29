@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.43';
+const APP_VERSION = '5.44';
 const CHANGELOG = [
+  { v: '5.44', date: '2026-12-29', items: [
+    '🗑 Bilder von Figuren, die du früher gelöscht hast, werden jetzt von selbst aus dem Speicher entfernt (höchstens 150 je App-Start). Bilder, auf denen noch jemand anderes ist oder die eine Geschichte benutzt, bleiben.',
+  ] },
   { v: '5.43', date: '2026-12-29', items: [
     '💬 Wird eine sehr lange Antwort abgeschnitten, endet sie jetzt mit dem letzten ganzen Satz statt mittendrin.',
     '🎵 Fällt die Musik nach einem Fehler aus, versucht die App es von selbst wieder (nach 1, 3 und 10 Minuten). Nach einem Stilwechsel laufen keine zwei Stücke mehr übereinander.',

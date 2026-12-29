@@ -1437,6 +1437,36 @@ test('5.43: Zwei Szenenbilder gleichzeitig nutzen beide die Porträt-Vorlage', a
     expect(r.mit === 2 && r.ohne === 0, 'beide mit Vorlage ' + JSON.stringify(r));
   } finally { await ctx.close(); }
 });
+test('5.44: Bilder früher gelöschter Figuren gehen weg - Lebende, Neues, Benutztes und Unklares bleiben', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      importFigures('=== FIGUR ===\nName: Dora Probe\nGeschlecht: weiblich\nAussehen: 35 Jahre alt\n=== ENDE ===');
+      const id = figureArchive.find(f => latestVersion(f).name === 'Dora Probe').id, alt = Date.now() - 9 * 86400000, neu = Date.now() - 3600000, tot = 'fig_weg1_77';
+      const K = { weg1: `img_${tot}_v2_${alt}`, weg2: `img_${tot}_r${alt}`, frisch: `img_${tot}_${neu}`, lebt: `img_${id}_v1_${alt}`, story: `img_${tot}_v3_${alt}`, unklar: `img_char_5_${alt}`, vom_anderen: `img_fig_fern_8_v1_${alt}`, pitch: 'pitch_x' };
+      const B = new Blob(['x'], { type: 'image/jpeg' });
+      for (const k of Object.values(K).concat('gal_1', 'gal_1_t', 'gal_2', 'gal_3', 'gal_4')) await dbPut(STORE_IMAGES, k, B);
+      await dbPut(STORE_STORIES, 's1', { cast: [{ imageKey: K.story }] });
+      saveGalleryIndex([{ key: 'gal_1', figs: [tot], t: alt }, { key: 'gal_2', figs: [tot, id], t: alt }, { key: 'gal_3', figs: [tot], t: neu }, { key: 'gal_4', figs: [id], t: alt }]);
+      const da = async () => new Set(await dbKeys(STORE_IMAGES));
+      // Abgleich an, aber noch nicht durch: nichts anfassen
+      const on = syncOn; syncOn = () => true; sync.lastAt = 0; await leftoverTick(); const wartet = (await da()).has(K.weg1); syncOn = on;
+      // Figur, die der Abgleich gerade erst in den Speicher geschrieben hat
+      localStorage.setItem('companion_figureArchive', JSON.stringify(figureArchive.concat({ id: 'fig_fern_8', versions: [] })));
+      const erg = await cleanDeletedFigureImages(), s = await da();
+      const bleibt = Object.fromEntries(Object.entries(K).map(([n, k]) => [n, s.has(k)]));
+      const gal = galleryIndex().map(g => g.key + ':' + g.figs.length).join(), files = ['gal_1', 'gal_1_t', 'gal_2', 'gal_3', 'gal_4'].map(k => +s.has(k)).join('');
+      localStorage.setItem('companion_figureArchive', 'kaputt'); const leer = await cleanDeletedFigureImages();
+      return { wartet, n: erg.n, bleibt, gal, files, leer };
+    });
+    expect(r.wartet, 'wartet auf den Abgleich');
+    const b = r.bleibt;
+    expect(!b.weg1 && !b.weg2 && r.n === 4, 'Bilder der gelöschten Figur sind weg ' + JSON.stringify(r));
+    expect(b.frisch && b.lebt && b.story && b.unklar && b.vom_anderen && b.pitch, 'alles andere bleibt ' + JSON.stringify(b));
+    expect(r.gal === 'gal_2:1,gal_3:1,gal_4:1' && r.files === '00111', 'Galerie stimmt ' + JSON.stringify(r));
+    expect(r.leer.skipped, 'unlesbares Archiv: nichts löschen');
+  } finally { await ctx.close(); }
+});
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

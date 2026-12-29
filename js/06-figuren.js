@@ -2171,6 +2171,53 @@ function dropFigureImages(figure) {
   saveGalleryIndex(keep);
 }
 
+// 5.44: Bilder von Figuren, die VOR 5.43 gelöscht wurden, nachträglich entfernen (Tils Wunsch). Läuft einmal je App-Start von selbst.
+// Gelöscht wird nur, was sicher zu einer gelöschten Figur gehört: Die Kennung der Figur steckt im Bildnamen bzw. im Galerie-Eintrag.
+// Alles andere bleibt - auch Bilder, die irgendwo noch benutzt werden (Geschichten, andere Figuren), und alles aus den letzten zwei Tagen.
+const leftover = { done: false, busy: false };
+async function cleanDeletedFigureImages() {
+  // Archiv frisch aus dem Speicher dazu: der Abgleich schreibt dort Figuren vom anderen Gerät hinein, bevor die App neu lädt
+  let stored = null; try { stored = JSON.parse(localStorage.getItem('companion_figureArchive') || 'null'); } catch (e) { quietErr(e); }
+  if (!Array.isArray(stored) || !stored.length || !figureArchive.length) return { skipped: true, n: 0 };
+  const alive = new Set(figureArchive.concat(stored).map(f => f && f.id).filter(Boolean));
+  const old = t => t > 0 && Date.now() - t > 2 * 86400000;
+  let ref = '';
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k !== 'companion_gallery' && !k.startsWith('syncmeta_')) ref += localStorage.getItem(k) + '\n'; }
+  ref += JSON.stringify(await dbAll(STORE_STORIES));   // geht das Lesen schief, wird nichts gelöscht
+  ref += JSON.stringify(characters);
+  const used = k => ref.includes(k);
+  const keys = new Set(await dbKeys(STORE_IMAGES)), drop = [];
+  let room = 150;   // je Start höchstens so viele - der Rest folgt beim nächsten Mal (die Löschliste des Abgleichs ist begrenzt)
+  const keep = [];
+  galleryIndex().forEach(g => {
+    const figs = g.figs || [], rest = figs.filter(id => alive.has(id));
+    if (!figs.length || rest.length === figs.length || !old(g.t)) { keep.push(g); return; }
+    if (rest.length) { keep.push(Object.assign({}, g, { figs: rest })); return; }
+    if (used(g.key) || room < 2) { keep.push(g); return; }
+    drop.push(g.key, g.key + '_t'); room -= 2;
+  });
+  for (const k of keys) {
+    if (room <= 0) break;
+    const m = /^img_(fig_[0-9a-z]+_\d+)_/.exec(String(k)), t = /(\d{13})$/.exec(String(k));
+    if (!m || alive.has(m[1]) || !t || !old(+t[1]) || used(k)) continue;
+    drop.push(k); room--;
+  }
+  const hit = drop.filter(k => keys.has(k));
+  saveGalleryIndex(keep);
+  for (const k of hit) await dbDelete(STORE_IMAGES, k);
+  if (hit.length) logEvent('msg', { role: 'system', text: `Speicher: ${hit.length} Bilder gelöschter Figuren entfernt.` });
+  return { n: hit.length };
+}
+async function leftoverTick() {
+  if (leftover.done || leftover.busy || inSession()) return;
+  // Mit Geräte-Abgleich erst, wenn er in dieser Sitzung durch ist - sonst fehlt hier vielleicht nur eine neue Figur vom anderen Gerät
+  if (syncOn() && (!sync.lastAt || sync.busy || sync.pendingReload)) return;
+  leftover.busy = true;
+  try { const r = await cleanDeletedFigureImages(); leftover.done = true; if (r.n) showToast(`🗑 ${r.n} Bilder gelöschter Figuren entfernt`); }
+  catch (e) { quietErr(e); } finally { leftover.busy = false; }
+}
+setInterval(() => { leftoverTick().catch(quietErr); }, 30000);
+
 // Shows the stored original. Falls back to the thumbnail when there is no full
 // version - older characters from before this existed still have one.
 async function showFullImage(c) {
