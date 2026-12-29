@@ -1218,7 +1218,7 @@ const settingsUi = { mode: 'menu' };
 // 4.77: Einfach / Mehr. „Einfach" blendet Feinschalter aus, die man selten anfasst - ihre Werte gelten weiter.
 // Gekennzeichnet wird der Baustein im Abschnitt, dazu seine Überschrift davor und seine Hinweise danach.
 const SET_ADVANCED = [
-  'motionMode', 'motionVocab', 'taskModels',                                    // KI
+  'motionMode', 'motionVocab', 'shortPrompt', 'taskModels',                                    // KI
   'localSpeechOnly', 'localSpeechInfo~', 'callMode', 'speechGap', 'bodySenseWhen', 'bodyEdge!',     // Stimme
   'liveMusicFollow', 'musicStyle', 'liveOverlap', 'livePrecog', 'liveBestOf',  // Klang
   'liveVoiceMotion', 'liveFillers', 'fillerPreview', 'liveBeatBreath',

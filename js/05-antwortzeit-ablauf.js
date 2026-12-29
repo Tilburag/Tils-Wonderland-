@@ -39,11 +39,11 @@ function latHeard() {
     logEvent('msg', { role: 'system', text: `⏱ Stimme kam erst ${Math.round(c.m.ton / 1000)} s nach deiner Nachricht (Text war nach ${(c.m.text / 1000).toFixed(1)} s da) - zählt nicht als Antwortzeit.` });
     return;
   }
-  const row = { at: Date.now(), kind: c.kind, chars: c.chars, ...c.m };
+  const row = { at: Date.now(), kind: c.kind, chars: c.chars, ...c.m }; if (shortPromptOn()) row.kurz = 1;
   const all = latLoad(); all.push(row); safeSet('companion_latency', JSON.stringify(all.slice(-60)));
   const f = ms => (ms / 1000).toFixed(1);
   const parts = latParts(row).filter(x => x[1] >= 50).map(([k, v]) => `${k} ${f(v)}`);
-  logEvent('msg', { role: 'system', text: `⏱ Erstes Wort nach ${f(row.ton)} s (${c.kind}${parts.length ? ': ' + parts.join(' · ') : ''}${row.fueller != null ? ` · „Hm“ nach ${f(row.fueller)} s` : ''}${row.chars ? ` · Anweisung ${Math.round(row.chars / 1000)}k Zeichen` : ''}).` });
+  logEvent('msg', { role: 'system', text: `⏱ Erstes Wort nach ${f(row.ton)} s (${c.kind}${parts.length ? ': ' + parts.join(' · ') : ''}${row.fueller != null ? ` · „Hm“ nach ${f(row.fueller)} s` : ''}${row.chars ? ` · Anweisung ${Math.round(row.chars / 1000)}k Zeichen${row.kurz ? ' (kurz)' : ''}` : ''}).` });
 }
 function latLoad() { try { const a = JSON.parse(localStorage.getItem('companion_latency') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 // Abschnitte einer Messung in Reihenfolge, jeweils als Dauer

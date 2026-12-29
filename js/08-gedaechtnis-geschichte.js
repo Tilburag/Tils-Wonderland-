@@ -663,12 +663,66 @@ function motionExampleSeq() {
   return `${desc}:\n<<${seq}>>`;
 }
 
-function inlineMotionBlock() {
+// ---------- 5.45: Kürzere Anweisung (Schalter, Standard AUS) ----------
+// Die Anweisung fürs Gespräch hat rund 36.000 Zeichen, ein großer Teil davon sind die Bewegungsregeln. Mit dem Schalter kommen
+// sie in einer knappen Fassung: gleiche Schreibweise, gleiche Musternamen, gleiche Grenzen - nur ohne lange Erklärungen.
+// Aus: Der Text bleibt Zeichen für Zeichen wie vorher. Figuren, Gedächtnis, Wünsche, Altersregel und Vorrang werden nie gekürzt.
+function shortPromptOn() { return localStorage.getItem('companion_shortPrompt') === '1'; }
+const SHORT_PATTERNS = {
+  markenzeichen: 'eigene Bewegung der sprechenden Figur', duett: 'Markenzeichen aller verflochten', spitze_necken: 'kurz, nur oben', tief_langsam: '', ganze_laenge: '',
+  welle: 'Hub wächst und schrumpft', stottern: 'harte Stöße mit Stopps', zittern_oben: '', zittern_unten: '', halbweg_anhalten: 'Mitte, 2 s Stille, weiter', steigern: 'Tempo in Stufen hoch',
+  rampe: 'jeder Hub beschleunigt', hochfahren: 'einmal beschleunigt hoch', zitterhub: 'ganzer Hub mit Zittern', wellenhub: 'langer Hub mit kleinen Wellen', unberechenbar: 'völlig unvorhersehbar',
+  huebchen: 'Gegenhübe mitten im Hub', wellen_hoch: 'Wellen nur hoch', wellen_runter: 'Wellen nur runter', schwebung: 'Hübe schwellen an und ab', uebernatuerlich: 'Mix aus allen Wellen',
+  gestalt_wasser: '', gestalt_nebel: '', gestalt_feuer: '', gestalt_schatten: '', gestalt_licht: '', gestalt_ranken: '',
+  treppe: 'stufenweise tiefer', locken: 'oben necken, plötzlich ganze Hübe', atem: 'sehr ruhig, lang', herzschlag: 'Doppelschlag oben', kaskade: 'jeder Hub tiefer', spirale: 'immer kürzer, höher, schneller',
+  ebbe_flut: 'lang-langsam und kurz-schnell im Wechsel', tauchen: 'ganz hinunter, verharren, auftauchen', verweigern: 'steigern, abrupt stoppen, langsam neu', schaukeln: 'kurz und weich, Mitte',
+  wirbel: 'Stöße und Zittern oben', wiegen: 'runde Bögen, holen immer weiter aus', gleiten: 'einzelne lange weiche Fahrten', brandung: 'lange Wellen, oben bricht eine schnelle', abbremsen: 'schnell hoch, langsam runter',
+  stampfen: 'harte kurze Stöße unten', beben_mitte: '', tief_steigern: 'unten weich bis hart', tief_ueberraschung: 'ruhig unten, Stille, dann hart',
+  necken_bis_finale: 'ganzer Verlauf, 100 s', reiten: 'untere zwei Drittel, gleichmäßig', von_hinten: 'lang und tief, in Stufen schneller', umschlossen: 'zügig, ganze Länge', wechselspiel: 'Tiefe und Tempo wechseln',
+};
+function shortVocab() {
+  if (!motionVocabOn()) return '';
+  // Kommt später ein neues Muster dazu, fehlt es hier nicht, sondern steht mit seiner langen Beschreibung da
+  const list = Object.keys(PATTERN_INFO).map(k => { const t = k in SHORT_PATTERNS ? SHORT_PATTERNS[k] : PATTERN_INFO[k]; return t ? `${k} (${t})` : k; }).join('; ');
+  return `\n\nBEWEGUNGSWORTSCHATZ - fertige Abläufe mit Tempo langsam, mittel oder schnell, im Marker <<muster welle schnell>>, auch in einer Folge <<zu 500 in 1s | muster zittern_oben mittel>>. gestalt_… gehört zu Verwandlungen, Wellen zu Übernatürlichem:\n${list}.
+Nimm ein Muster, wenn es genau passt, sonst freie Werte. Maßstab: neckend 45-75 Hübe/min, mittel 80-110, treibend 120-180. Kurze Hübe sitzen oben oder unten, selten in der Mitte. Steigern in klaren Stufen; Änderungen mindestens ein Viertel, sonst spürt man sie nicht. Zittern nur als kurzer Akzent. Verlangt der Text langsam, bleibt es langsam.`;
+}
+function shortMotionBlock(device, textures, enum_) {
+  const n = exampleName();
+  return `
+
+FÜR DIE BEWEGUNGSWERTE GILT: Die Bewegung passt genau zu dem, was im Text in diesem Moment passiert, und ändert sich mit ihm.
+- Stelle: Spitze etwa 720-950, Schaft und Ansatz etwa 50-450, ganze Länge etwa 50-950.
+- Tempo aus den Verben: streicheln, gleiten = langsam; reiben, reiten, stoßen = schnell; innehalten, warten lassen = hold.
+- Art: smooth fließend, sine weich und rund (Zärtliches, lange Züge), pulse harte Stöße, tremor Beben, zitterhub Hub mit Zittern, wellenhub Wellen auf dem Hub (übernatürlich), accel jeder Hub wird schneller.
+- Jede Handlung fühlt sich eigen an: Hand bis 190/min, wendig; Mund 50-175, Tiefe wechselt ständig; Reiten 0-640, 55-145; von hinten 0-860, 80-185; Missionar lang und tief, 50-150; Löffelchen kurz und ruhig, 40-110; zwischen den Brüsten fast ganze Länge, gleichmäßig, 90-150.
+- Wechsle Stelle, Hublänge, Tempo UND Art; zwei Abschnitte haben fast nie dieselben Werte. Neues beginnt langsam und behutsam und steigert sich erst, wenn es gut ankommt.${shortVocab()}${tempoFloorHint()}${bodyHint()}
+
+BEWEGUNG DES GERÄTS - genauso wichtig wie der Text. Du steuerst es mit Markern <<…>> direkt im Text, VOR den Worten, zu denen die Bewegung gehört; sie startet genau, wenn diese Worte gesprochen werden.
+1. ZUSTAND, läuft bis zum nächsten Marker: <<low-high@bpm art>>, etwa <<200-800@30 smooth>>. low/high = Umkehrpunkte, 0 unten (Ansatz), 999 oben (Spitze); bpm = Hübe pro Minute, 0-230 (über 160 nur mit kurzen Hüben); art = ${enum_}
+2. FOLGE, Schritte mit | getrennt, laufen genau einmal: zu 950 in 2s | halten 1,5s | pendeln 300-800@40 4s (mit pulse dahinter als Stöße)${textures.includes('tremor') ? ' | zittern 880-950@200 3s' : ''} | stopp. Der letzte Schritt gilt weiter. Einmaliges („einmal ganz hoch", „kurz innehalten") ist immer eine Folge.
+Beispiel für die Schreibweise - Werte nie übernehmen: ${motionExampleSeq()}
+${device ? `Das Gerät: ${device.slice(0, 700)}\n` : ''}Der Marker steht in der Zeile, die die Bewegung beschreibt, auch in Erzählzeilen (*…*), hinter dem Namen, nie davor:
+- *<<zu 150 in 3s | 150-700@25 smooth>> Sie gleitet langsam ganz nach unten.*
+- ${n}: Ich fahre ganz langsam <<zu 60 in 3s>> hinunter, <<halten 1s | zu 950 in 1,5s>> und wieder ganz hoch.
+Regeln: Text und Marker sagen dasselbe - „hoch", „zur Spitze" = hohe Zahlen, „runter", „tief" = niedrige, „langsam" = unter 35 bpm, „schneller" = mehr bpm. Zeilen ohne Änderung brauchen keinen Marker. „stopp" nur, wenn ausdrücklich alles aufhört.`;
+}
+// Tauscht im fertigen Text die übrigen langen Bausteine gegen knappe. Was nicht wörtlich gefunden wird, bleibt lang stehen.
+function shortenPrompt(p) {
+  const swap = (long, short) => { const a = String(long || '').trim(); if (a.length > short.length) p = p.split(a).join(short); };
+  swap(SENSUAL_RULE, 'SO KLINGT ES: Erzähle, was du tust und wie es sich anfühlt (Stelle, Atem, Wärme, Geräusche, Blicke), nie, was das Gerät tut. Wörter wie „hoch", „runter", „Hub", „Tempo", „Gerät" kommen im Gesprochenen nicht vor.');
+  swap(spaceBlock(), 'RAUM (Til hört mit Kopfhörern, wo jede ist): Ihr dürft euch bewegen und es dabei sagen - „ich stelle mich links/rechts von dich", „hinter dir", „ich flüstere dir ins linke/rechte Ohr", „ich gehe um dich herum". Die Stimme wandert dorthin und bleibt dort. Bei neuer Stellung kurz sagen, wo ihr seid (über, neben, hinter, vor ihm). Kurze Einwürfe der anderen als eigene kurze Zeile sind erlaubt.');
+  swap(freedomBlock(), 'FREIRAUM: Weniger reden, mehr tun. Oft reicht ein Laut, ein Wort oder ein halber Satz; mindestens jede dritte Antwort besteht fast nur daraus. Laute ausschreiben („Mmmh…") statt beschreiben. Eine Zeile nur mit [Pause] ist echte Stille. Bleibt bei einer Sache und vertieft sie: Stellung oder Ort höchstens alle drei, vier Antworten wechseln.');
+  return p;
+}
+
+function inlineMotionBlock(short) {
   if (!inlineMotionEnabled()) return '';
   if (introPhase(sceneStep) || readyHoldActive()) return '';
   const device = (localStorage.getItem('companion_device1Desc') || '').trim();
   const textures = allowedTexturesFor('d1');
   const enum_ = ['stop', 'hold', ...textures].join('|');
+  if (short) return shortMotionBlock(device, textures, enum_);
 
   return `
 
@@ -980,12 +1034,13 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
   // Venice merkt sich einen gleichbleibenden Anfang und muss ihn dann nicht jedes Mal neu lesen -
   // das verkürzt die Zeit bis zum ersten Wort. Vorher stand der Gerätezustand vor den langen,
   // festen Bewegungsregeln, und alles dahinter musste in jeder Runde neu gelesen werden.
-  return `${buildCastBlock()}
+  const short = shortPromptOn();   // 5.45: Standard aus
+  const full = `${buildCastBlock()}
 
 ${scene ? `Die Szene:\n${scene}\n` : ''}
 Schreibe den nächsten Ausschnitt dieses Gesprächs. Es soll klingen wie in einem gut geschriebenen Buch: Die Figuren reden natürlich miteinander, fallen sich auch mal ins Wort, reagieren aufeinander statt abwechselnd Monologe zu halten. Nicht jede Figur muss in jedem Ausschnitt vorkommen.
 
-${ensembleFormatBlock()}${inlineMotionBlock()}${styleBlock()}
+${ensembleFormatBlock()}${inlineMotionBlock(short)}${styleBlock()}
 
 ${placeRule()}
 
@@ -997,6 +1052,7 @@ Wo ihr im Verlauf steht (Ausschnitt ${sceneStep + 1}): ${arcHint(sceneStep)}
 Die Szene soll sich über viele Ausschnitte hinweg aufbauen, nicht in einem. Jeder Ausschnitt bringt die Handlung einen erkennbaren Schritt weiter - wiederhole nie eine vorherige Zeile wörtlich.${retryNote}
 
 ${photo ? `${PHOTO_INSTRUCTION}\n\n` : autoStep ? '' : `Das hier ist ein Wechselgespräch. Die allererste Zeile eurer Antwort ist kurz (höchstens acht Wörter) - so kann die Stimme sofort einsetzen, der Rest darf danach kommen. UMFANG: ${liveShape().desc} Insgesamt höchstens etwa ${liveShape().words} Wörter. Schreibe NIE eine Zeile für mich - deine Antwort endet, sobald ich dran bin. Schließe so, dass ich antworten kann - mit einer Aufforderung, einer Handlung oder einem offenen Moment. Erzähle die Szene nicht allein weiter.\n\n`}${!photo && autoStep && briskAuto() ? `UMFANG: ${BRISK_AUTO.desc} ` : ''}${photo || (autoStep && !briskAuto()) ? `Umfang: etwa ${photo ? Math.max(8, replyLength().lines) : replyLength().lines} Zeilen insgesamt, Handlung und Rede zusammengezählt, und einzelne Zeilen bis zu ${replyLength().words} Wörter.` : ''} Die Zeilen dürfen unterschiedlich lang sein - eine knappe Erwiderung nach einer ausführlichen Beschreibung wirkt stärker als lauter gleich kurze. Handlungszeilen dürfen ruhig ausgeschrieben sein.${emotionalInstruction}${autoInstruction}${antiRepeat}${addressRule()}${initiativeRule()}${readyBlock()}${arousalBlock()}${wishBlock()}${timeBlock()}${environmentBlock()}${continuityBlock()}${crowdBlock()}${gameBlock()}${heartBlock()}${regieBlock(autoStep)}${castReminderBlock()}${userPriorityBlock(autoStep)}`;   // 5.05: deine letzten Worte ganz ans Ende (Forschung: Modelle folgen dem Ende am stärksten)
+  return short ? shortenPrompt(full) : full;
 }
 
 // Wenn eine Figur als "das bin ich" gesetzt ist, gehört das Geschriebene ihr:
@@ -1881,6 +1937,16 @@ try { safeSet('companion_motionMode', 'einzel'); } catch (e) { quietErr(e); }
 els.motionVocab.checked = motionVocabOn();
 els.localSpeechOnly.checked = localSpeechOnly();
 els.localSpeechOnly.onchange = () => safeSet('companion_localSpeechOnly', els.localSpeechOnly.checked ? 'true' : 'false');
+// 5.45: Schalter „Kürzere Anweisung" samt Vergleich der gemessenen KI-Zeiten (Mitte der Werte, je Fassung ab 5 Antworten)
+function shortPromptInfo() {
+  const L = latLoad().filter(r => Number.isFinite(r.text) && Number.isFinite(r.anfrage) && r.text >= r.anfrage);
+  const mid = l => { const a = l.map(r => r.text - r.anfrage).sort((x, y) => x - y); return a.length >= 5 ? `${(a[Math.floor(a.length / 2)] / 1000).toFixed(1).replace('.', ',')} s (${a.length} Antworten)` : ''; };
+  const lang = mid(L.filter(r => !r.kurz)), kurz = mid(L.filter(r => r.kurz));
+  return lang && kurz ? `Gemessen bis zum ersten Text: lang ${lang}, kurz ${kurz}.` : '';
+}
+{ const sp = document.getElementById('shortPrompt'), si = document.getElementById('shortPromptInfo');
+  if (sp) { sp.checked = shortPromptOn(); sp.onchange = () => { safeSet('companion_shortPrompt', sp.checked ? '1' : '0'); logEvent('msg', { role: 'system', text: `Kürzere Anweisung: ${sp.checked ? 'an' : 'aus'}.` }); }; }
+  if (si) si.textContent = shortPromptInfo(); }
 els.motionVocab.onchange = () => safeSet('companion_motionVocab', els.motionVocab.checked ? 'true' : 'false');
 
 els.storyCastMode.value = localStorage.getItem('companion_storyCastMode') || 'bestehend';

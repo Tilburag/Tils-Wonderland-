@@ -1198,9 +1198,29 @@ function naturalStroke(m, low, high, goingUp, ms, rnd) {
   const lo = p.top ? high - span * p.depth : low, hi = p.top ? high : low + span * p.depth;
   const jitter = span * 0.03 * (0.5 + v), ratio = B ? B.ratio : 1.1;
   const pos = goingUp ? hi - r() * jitter : lo + r() * jitter;
-  const f = p.f * Math.pow(p.depth, 0.73) * 1.13 * (goingUp ? 2 * ratio : 2) / (1 + ratio) * (1 + (r() - 0.5) * 0.2) * naturalTired(m, B, ms, span, r);
+  // 5.45: Zählt der Weg, der wirklich ansteht. Beginnt eine Serie kurzer Hübe am anderen Ende, geht der erste Weg noch über die
+  // ganze Strecke - vorher in der Zeit eines kurzen Hubs, also mitten im Langsamen ein Ruck mit gut zweieinhalbfachem Tempo.
+  const way = span > 0 && Number.isFinite(m.lastPos) ? Math.min(2.6, Math.abs(m.lastPos - pos) / span) : 0;
+  const f = p.f * Math.pow(Math.max(p.depth, way), 0.73) * 1.13 * (goingUp ? 2 * ratio : 2) / (1 + ratio) * (1 + (r() - 0.5) * 0.2) * naturalTired(m, B, ms, span, r);
   const dwell = goingUp && r() < 0.01 + 0.03 * v ? Math.round(250 + r() * 500) : 0;
   return { pos: Math.max(low, Math.min(high, pos)), ms: Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * f)), dwell };
+}
+
+// 5.45: Stöße wiederholten sich hundertfach auf den Punkt genau gleich. Die ersten zwölf Halbhübe bleiben wie verlangt, danach
+// wechseln Serien von 4 bis 11 Stößen leicht in Tiefe (bis 18 %) und Tempo (±10 %). Der harte Anschlag bleibt immer am selben Ende.
+function pulseVary(m, low, high, goingUp, ms, rnd) {
+  const r = rnd || Math.random, t = m.target || {}, key = [t.low, t.high, t.bpm].join('|');
+  if (m.pKey !== key || !m.pVar) { m.pKey = key; m.pVar = { left: 7, depth: 1, f: 1 }; }
+  else if (!goingUp && --m.pVar.left <= 0) m.pVar = { left: 4 + Math.floor(r() * 8), depth: r() < 0.5 ? 1 : 0.82 + r() * 0.18, f: 0.9 + r() * 0.2 };
+  const p = m.pVar;
+  return { pos: goingUp ? high : high - (high - low) * p.depth, ms: Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * p.f)) };
+}
+// 5.45: Zittern und Wellen beginnen an einer festen Stelle. Steht das Gerät weit weg, fährt es erst weich dorthin (höchstens dreiviertel
+// Sekunde) - vorher riss es die Strecke in einer Zehntelsekunde ab, auch bei „langsam" und „zart". Liefert die Fahrzeit oder 0.
+function approachMs(from, to, bpm) {
+  const d = Math.abs(to - from); if (!(d > 130)) return 0;
+  const v = 700 + Math.max(0, Math.min(230, bpm || 0)) / 230 * 1800;   // Einheiten je Sekunde: ruhig 700, treibend bis 2500
+  return Math.round(Math.max(140, Math.min(750, d / v * 1000)));
 }
 
 function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, label, settingsPrefix) {
@@ -1880,6 +1900,17 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     if (naturalOn() && NATURAL_TEXTURES.includes(m.texture) && !(typeof owState !== 'undefined' && owState.on && !owState.art)) {
       const n = naturalStroke(m, c.low, c.high, m.goingUp, stepMs);
       pos = n.pos; stepMs = n.ms; m.natDwell = n.dwell;
+    } else if (m.texture === 'pulse' && naturalOn() && !(typeof owState !== 'undefined' && owState.on && !owState.art)) {
+      const n = pulseVary(m, c.low, c.high, m.goingUp, stepMs); pos = n.pos; stepMs = n.ms;
+    }
+    // 5.45: weiter Weg bis zum Zittern oder zur Welle: erst weich hinfahren
+    if (['tremor', 'zitterhub', 'wellenhub'].includes(m.texture)) {
+      const to = m.texture === 'tremor' ? mid : m.texture === 'zitterhub'
+        ? c.low + (c.high - c.low) * ((m.zhPhase || 0) < 0.5 ? (m.zhPhase || 0) * 2 : 2 - (m.zhPhase || 0) * 2)
+        : wellenAt(m.whB || 0, m.whR || 0, c.low, c.high, 0);
+      const far = m.apFor === m.target ? 0 : approachMs(m.lastPos, to, m.texture === 'tremor' ? m.target.tremorBpm : c.bpm);
+      m.apFor = m.target;
+      if (far) { easedMove(to, far, 'sine'); m.timer = setTimeout(tick, far); return; }
     }
     m.goingUp = !m.goingUp;
 

@@ -1560,8 +1560,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.44';
+const APP_VERSION = '5.45';
 const CHANGELOG = [
+  { v: '5.45', date: '2026-12-29', items: [
+    '🌊 Bewegungen am Rechner geprüft (231 Abläufe): Mitten in langsamen Hüben gab es ab und zu einen Ruck mit gut zweieinhalbfachem Tempo, wenn eine Serie kurzer Hübe am anderen Ende begann. Behoben.',
+    '🎐 Zittern und Wellen fahren jetzt erst weich an ihre Startstelle. Vorher riss das Gerät die Strecke mit voller Kraft ab, auch bei „langsam“ und „zart“.',
+    '👊 Harte Stöße wiederholen sich nicht mehr hundertfach genau gleich: Nach den ersten Stößen wechseln Tiefe und Tempo leicht. (Aus mit „Natürlich“.)',
+    '✂️ Neuer Schalter „Kürzere Anweisung an die KI (Versuch)“ unter Einstellungen → KI-Anbieter & Charakter (Ansicht „Mehr“). Er ist aus; aus bleibt alles wie bisher.',
+  ] },
   { v: '5.44', date: '2026-12-29', items: [
     '🗑 Bilder von Figuren, die du früher gelöscht hast, werden jetzt von selbst aus dem Speicher entfernt (höchstens 150 je App-Start). Bilder, auf denen noch jemand anderes ist oder die eine Geschichte benutzt, bleiben.',
   ] },

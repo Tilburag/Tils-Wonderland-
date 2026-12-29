@@ -99,6 +99,7 @@ async function newPage(browser, base, opts = {}) {
   await page.addInitScript((o) => {
     localStorage.setItem('companion_readyCheck', 'false');
     localStorage.setItem('companion_incomingCalls', '0');
+    localStorage.setItem('companion_pinHint', '1');   // einmalige PIN-Frage beim ersten Start: traf sonst zufällig auf das Schließen der Seite
     // Nur ein Platzhalter für die Attrappe - kein echter Schlüssel.
     if (o.venice) localStorage.setItem('companion_apiKey_venice', 'test-attrappe');
     // Das Test-Chromium stürzt ab, sobald die Spracherkennung startet (auch in alten Versionen) - für Tests aus
@@ -1467,6 +1468,64 @@ test('5.44: Bilder früher gelöschter Figuren gehen weg - Lebende, Neues, Benut
     expect(r.leer.skipped, 'unlesbares Archiv: nichts löschen');
   } finally { await ctx.close(); }
 });
+test('5.45: kürzere Anweisung - aus bleibt alles gleich, an deutlich kürzer und nichts Wichtiges fehlt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      device1.isConnected = () => true;
+      characters = [{ name: 'Vera Lind', gender: 'weiblich', appearance: 'Frau, 34 Jahre', notes: 'ruhig, warm', traits: [] }, { name: 'Til', isUser: true, gender: 'männlich', appearance: 'Mann, 40', notes: '', traits: [] }];
+      history.length = 0; history.push({ role: 'user', content: 'Hallo du.' }, { role: 'assistant', content: 'Vera Lind: Schön, dass du da bist.' }, { role: 'user', content: 'Mach bitte langsamer.' });
+      const o = { std: shortPromptOn(), box: document.getElementById('shortPrompt').checked };
+      const lang = buildEnsemblePrompt(false, false, false);
+      const sp = document.getElementById('shortPrompt'); sp.checked = true; sp.onchange();
+      const kurz = buildEnsemblePrompt(false, false, false);
+      const story = inlineMotionBlock(); sp.checked = false; sp.onchange();
+      o.gleich = buildEnsemblePrompt(false, false, false) === lang; o.voll = lang.includes(MOTION_PRIORITY) && lang.includes(vocabBlock('marker')) && lang.includes(SENSUAL_RULE);
+      o.story = story.includes(MOTION_PRIORITY);
+      o.lang = lang.length; o.kurz = kurz.length;
+      o.muster = Object.keys(PATTERN_INFO).filter(k => !new RegExp('(^|[\\s;])' + k + '($|[ ;.])', 'm').test(shortVocab()));
+      o.unbekannt = Object.keys(SHORT_PATTERNS).filter(k => !(k in PATTERN_INFO));
+      const kern = [buildCastBlock().split('\n\n')[0], 'mindestens ' + MIN_AGE, castReminderBlock().trim(), userPriorityBlock(false).trim(), ensembleFormatBlock(), 'MARKER-DICHTE', '<<low-high@bpm art>>', allowedTexturesFor('d1').join('|')];
+      o.fehlt = kern.filter(k => !k || !lang.includes(k) || !kurz.includes(k)).map(k => String(k).slice(0, 50));
+      // Alles nach den Bewegungsregeln ist bis auf die drei getauschten Bausteine wortgleich
+      o.ende = kurz.slice(-1500) === lang.slice(-1500);
+      return o;
+    });
+    expect(!r.std && !r.box && r.gleich && r.voll, 'aus = unverändert: ' + JSON.stringify(r));
+    expect(r.kurz < r.lang * 0.72 && r.lang - r.kurz > 7000, 'deutlich kürzer: ' + r.lang + ' → ' + r.kurz);
+    expect(!r.fehlt.length && !r.muster.length && !r.unbekannt.length && r.ende && r.story, 'nichts Wichtiges fehlt: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.45: Bewegungen im Zeitraffer - kein Ruck im Langsamen, weicher Beginn bei Zittern und Wellen, Stöße nicht endlos gleich', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const o = {}, rT = window.setTimeout, rC = window.clearTimeout, rD = Date.now; let now = rD(), id = 1e9; const q = new Map(), alt = window.motionHook; let rows = [];
+      try {
+        window.setTimeout = (f, ms) => { const i = id++; q.set(i, { at: now + Math.max(0, Math.round(ms || 0)), f }); return i; }; window.clearTimeout = i => { if (!q.delete(i)) rC(i); }; Date.now = () => now;
+        const run = ms => { const end = now + ms; for (;;) { let bi = null, ba = Infinity; for (const [i, x] of q) if (x.at < ba) { ba = x.at; bi = i; } if (bi == null || ba > end) break; const x = q.get(bi); q.delete(bi); now = Math.max(now, ba); x.f(); } now = end; };
+        window.motionHook = (l, pos, ms) => { if (/1/.test(l)) rows.push([pos, ms]); };
+        const rec = (f, ms) => { device1.setMotion({ texture: 'stop' }); run(3000); rows = [[500, 1]]; f(); run(ms); return rows.map((x, i) => i ? Math.abs(x[0] - rows[i - 1][0]) / x[1] * 1000 : 0); };
+        // Freie langsame Hübe: 30 Minuten je Tempo, kein Weg schneller als gut das Doppelte des Verlangten
+        o.frei = [15, 25, 40].map(bpm => { const v = rec(() => device1.setMotion({ low: 0, high: 999, bpm, texture: 'smooth' }), 1800000); return Math.max(...v) / (900 * bpm / 30); });
+        o.start = ['zittern_oben', 'zittern_unten', 'wellenhub', 'zitterhub', 'gestalt_nebel', 'gestalt_wasser'].map(n => [n, Math.round(Math.max(...rec(() => device1.runSequence(expandPattern(n, 'langsam')), 1000).slice(1, 3)))]);
+        rec(() => device1.setMotion({ low: 100, high: 900, bpm: 80, texture: 'pulse' }), 240000);
+        const z = rows.slice(1), unten = z.filter(x => x[0] < 500).map(x => x[0]); o.erste = new Set(unten.slice(0, 5)).size; o.tiefen = new Set(unten).size; o.oben = new Set(z.filter(x => x[0] > 500).map(x => x[0])).size;
+        let s = 0, mx = 0; unten.forEach((p, i) => { s = i && p === unten[i - 1] ? s + 1 : 0; mx = Math.max(mx, s); }); o.serie = mx; o.n = unten.length;
+        localStorage.setItem('companion_natural', '0'); rec(() => device1.setMotion({ low: 100, high: 900, bpm: 80, texture: 'pulse' }), 60000); o.aus = new Set(rows.slice(1).filter(x => x[0] < 500).map(x => x[0])).size; localStorage.removeItem('companion_natural');
+        device1.setMotion({ texture: 'stop' }); run(2000);
+      } finally { window.setTimeout = rT; window.clearTimeout = rC; Date.now = rD; window.motionHook = alt; }
+      return o;
+    });
+    expect(r.frei.every(x => x > 0.5 && x < 1.7), 'Ruck im Langsamen: ' + r.frei.map(x => x.toFixed(2)));
+    expect(r.start.every(x => x[1] < 1700), 'weicher Beginn: ' + JSON.stringify(r.start));
+    expect(r.erste === 1 && r.tiefen > 5 && r.oben === 1 && r.serie < 120 && r.n > 250 && r.aus === 1, 'Stöße: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
