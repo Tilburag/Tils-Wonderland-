@@ -880,6 +880,23 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.34: Puls-Momente halten die Lage fest, aber nicht bei Testgesprächen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const now = Date.now(); hr.connected = true; hr.bpm = 105;
+      hr.history = []; for (let i = 40; i >= 0; i--) hr.history.push({ t: now - i * 1000, bpm: i <= 8 ? 105 : 80 });
+      wr.on = true; wr.cards = [{ key: 'pi' }]; wr.at = 0;
+      const e = pmCheck(); const n = pmList().length; const nochmal = pmCheck();
+      pm.lastAt = 0; window.__testConvId = convId; const test = pmCheck(); wr.on = false; hr.connected = false;
+      return { e, n, nochmal, test };
+    });
+    expect(r.e && r.e.spiel === 'Wisch-Rausch' && r.e.bewegung === 'pi' && r.e.delta >= 8 && r.n === 1, 'Moment: ' + JSON.stringify(r));
+    expect(!r.nochmal && !r.test, 'Pause und Testgespräch: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.33: Karten-Mischung - jede Karte eigene Welt, Spiel und Wendung', async ({ browser, base }) => {
   const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

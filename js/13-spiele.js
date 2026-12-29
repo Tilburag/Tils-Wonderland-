@@ -1801,7 +1801,7 @@ const WR_PATTERNS = {
 // Es wird nichts über dich mitgeschickt: feste Messpunkte (Zugspitze, Nordsee), kein Standort, kein Schlüssel.
 function wrLive(url, pick, play) {
   let data = null, fail = false;
-  const load = () => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))).then(j => { const d = pick(j); if (d == null) throw new Error('leer'); data = d; fail = false; }).catch(e => { fail = true; quietErr(e); });
+  const load = () => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))).then(j => { const d = pick(j); if (d == null) throw new Error('leer'); data = d; fail = false; }).catch(() => { fail = true; });   // kein Netz ist kein Programmfehler
   load();
   const gen = play(); let n = 0, up = false;
   return () => {
@@ -1993,3 +1993,39 @@ function wrStop() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) wrStop(); });
 OV_DEFS.push(['wrSheet', () => { const v = document.getElementById('wrSheet'); return !!v && v.style.display !== 'none'; }, () => wrStop()]);
+
+// ============================================================
+// 5.34: 📈 Puls-Momente - wenn der Puls deutlich steigt oder fällt, wird die ganze Lage festgehalten (Spiel, Bewegung,
+// letzte Worte), nicht nur die Bewegung. Die App ändert dadurch noch nichts - es wird erst gesammelt und ausgewertet.
+// Nie bei „Zu zweit", „Wünsche ansprechen" oder Testgesprächen.
+// ============================================================
+const PM_KEY = 'companion_pulsMomente';
+const pm = { lastAt: 0 };
+function pmList() { try { const L = JSON.parse(localStorage.getItem(PM_KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
+function pmContext() {
+  let spiel = 'keins', bewegung = '';
+  if (wr.on && wr.cards[wr.at]) { spiel = 'Wisch-Rausch'; bewegung = wr.cards[wr.at].key; }
+  else if (owState.on) { spiel = 'Ohne Worte'; bewegung = owState.segName || ''; }
+  else {
+    try { if (game.running) spiel = 'Spiel ' + (game.type || ''); else if (inSession()) spiel = currentMode === 'live' ? 'Gespräch' : currentMode; } catch (e) { quietErr(e); }
+    try { const s = device1.getState(); if (s && s.texture && s.texture !== 'stop') bewegung = `${s.texture} ${Math.round(s.bpm || 0)}/min ${Math.round(s.low)}-${Math.round(s.high)}`; } catch (e) { quietErr(e); }
+  }
+  let worte = '';
+  try { if (!wr.on && !owState.on) worte = history.slice(-2).map(x => String(x.content || '').replace(/<<[^>]*>>/g, '').replace(/\s+/g, ' ').trim().slice(-160)).join(' / '); } catch (e) { quietErr(e); }
+  return { spiel, bewegung, worte };
+}
+function pmCheck() {
+  try {
+    if (typeof cpPrivate === 'function' && cpPrivate()) return null;
+    if (testConvOn()) return null;
+    const now = Date.now(); if (now - pm.lastAt < 60000) return null;
+    const d = lmHrRise(); if (d == null || Math.abs(d) < 8) return null;
+    const c = pmContext(); if (c.spiel === 'keins' && !c.bewegung) return null;
+    pm.lastAt = now;
+    const e = Object.assign({ t: now, puls: hr.bpm, delta: d }, c);
+    safeSet(PM_KEY, JSON.stringify(pmList().concat(e).slice(-200)));
+    logEvent('msg', { role: 'system', text: `📈 Puls ${d > 0 ? '+' : ''}${d} (${hr.bpm}) · ${c.spiel}${c.bewegung ? ' · ' + c.bewegung : ''}${c.worte ? ' · „' + c.worte + '"' : ''}` });
+    return e;
+  } catch (err) { quietErr(err); return null; }
+}
+setInterval(pmCheck, 5000);
