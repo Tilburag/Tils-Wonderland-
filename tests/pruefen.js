@@ -1162,6 +1162,92 @@ test('5.40: Ohne Worte - Stopp wirkt auch beim Ausklingen; „Auf die Minute" ze
   } finally { await ctx.close(); }
 });
 
+test('5.41: Private Runden bleiben privat - kein Gedächtnis, kein Protokoll, Besetzung und Szene kommen zurück', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 400 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(f => setTimeout(f, ms)); let ki = 0;
+      callProvider = async (p, sys, msgs) => { if (/Gedächtnis als JSON/.test(((msgs || []).slice(-1)[0] || {}).content || '')) ki++; return '{}'; };
+      localStorage.removeItem('companion_memPending');
+      const figs = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
+      characters = [characterFromVersion(figs[0])]; safeSet('companion_sceneDesc', 'Alte Szene');
+      const gespräch = t => { history = [{ role: 'user', content: t }, { role: 'assistant', content: 'Antwort auf ' + t }]; memAuto.n++; memCastNote(); };
+      // private Runde: Schließen der App, neues Gespräch und Spielstart merken nichts
+      privSceneSave(); couple.active = true; couple.cfg = { na: 'A', nb: 'B', min: 30, a: {}, b: {} }; characters = [characterFromVersion(figs[1])]; safeSet('companion_sceneDesc', 'Privat');
+      gespräch('geheim'); memPendingSave(); memAutoCheck(true); memFlush(); o.nichtsAbgelegt = localStorage.getItem('companion_memPending') === null && ki === 0;
+      logEvent('msg', { role: 'user', text: 'geheimer Satz' }); o.protokoll = sessionLog.slice(-1)[0].text;
+      const m0 = currentMode; currentMode = 'story'; logEvent('msg', { role: 'user', text: 'geheimer Satz' }); o.andereAnsicht = sessionLog.slice(-1)[0].text; currentMode = m0;
+      cpEnd(); o.schluss = couple.active && characters[0].figureId === figs[1].id;   // Schlussworte: noch dieselbe Besetzung
+      ki = 0; resetSession('Test'); await warte(50);
+      o.danach = { ki, leer: history.length, aktiv: privOn(), figur: characters[0].figureId === figs[0].id, szene: localStorage.getItem('companion_sceneDesc'), abgelegt: localStorage.getItem('companion_memPending') };
+      // eine Antwort, die beim Beenden noch entsteht, rutscht nicht ins nächste Gespräch
+      { const alt = callProvider; callProvider = async () => { await warte(300); return 'Nele: Noch etwas Privates zum Schluss.'; };
+        talk.active = true; talk.cfg = {}; const p = askActive('geheim', { silent: true }); await warte(60); privEnd(); await Promise.race([p.catch(() => 0), warte(2500)]); await warte(100);
+        o.nachzuegler = history.length; callProvider = alt; }
+      // normales Gespräch: gemerkt wird es bei der Figur, die wirklich gesprochen hat
+      let wer = null; rememberConversation = async op => { wer = (op.figures || []).map(c => c.figureId); };
+      memAuto.done = memAuto.n; memAuto.cast = []; gespräch('normal'); memPendingSave(); o.normal = !!localStorage.getItem('companion_memPending');
+      characters = [characterFromVersion(figs[1])]; memFlush(); o.werGemerkt = JSON.stringify(wer) === JSON.stringify([figs[0].id]);
+      // andere Figur antippen: neues Gespräch, dieselbe Figur: weiter
+      characters = [characterFromVersion(figs[1])]; history = [{ role: 'user', content: 'x' }]; freshTalkFor([figs[1].id]); o.gleich = history.length; freshTalkFor([figs[0].id]); o.anders = history.length;
+      // Testgespräch übersteht ein Spiel
+      window.__testConvId = convId; const b = stageBackup(); o.imSpiel = testConvOn(); stageRestore(b); o.nachSpiel = testConvOn(); window.__testConvId = null;
+      // Sicherungs-Kennwort steht nie im Protokoll
+      const vor = sessionLog.length; document.body.classList.add('in-session'); safeSet('companion_bkPassSaved', 'test-attrappe'); document.body.classList.remove('in-session'); localStorage.removeItem('companion_bkPassSaved');
+      o.kennwort = JSON.stringify(sessionLog.slice(vor)).includes('test-attrappe');
+      return o;
+    });
+    expect(r.nichtsAbgelegt, 'privat landete im Gedächtnis');
+    expect(r.protokoll === '(privat)' && r.andereAnsicht === '(privat)', 'Protokoll: ' + r.protokoll + ' / ' + r.andereAnsicht);
+    expect(r.schluss, 'Besetzung wechselt schon bei den Schlussworten');
+    expect(r.danach.ki === 0 && r.danach.leer === 0 && !r.danach.aktiv && r.danach.figur && r.danach.szene === 'Alte Szene' && r.danach.abgelegt === null, 'nach der Runde: ' + JSON.stringify(r.danach));
+    expect(r.nachzuegler === 0, 'verspätete private Antwort im nächsten Gespräch: ' + r.nachzuegler);
+    expect(r.normal && r.werGemerkt, 'normales Gespräch: ' + JSON.stringify(r));
+    expect(r.gleich === 1 && r.anders === 0, 'Figur gewechselt: ' + r.gleich + '/' + r.anders);
+    expect(!r.imSpiel && r.nachSpiel, 'Testgespräch: ' + r.imSpiel + '/' + r.nachSpiel);
+    expect(!r.kennwort, 'Kennwort im Protokoll');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.41: Versteht richtig - „ich komme aus Berlin", „das ist halt so", „nicht länger", Musikstil, Wesen, Foto-Versprechen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 400 });
+  try {
+    const r = await page.evaluate(() => {
+      const o = {};
+      o.komme = ['Ich komme!', 'oh ja ich komme', 'ich komme gleich', 'ich bin kurz davor', 'ich komme aus Berlin', 'ich komme gleich zu dir', 'ich komme noch nicht'].map(arousalSaid);
+      o.halt = ['Halt!', 'warte', 'stopp', 'das ist halt so', 'im Moment ist es schön', 'ich warte auf dich'].map(hardBargeWords);
+      localStorage.setItem('companion_musicStyle', 'auto');
+      o.musik = ['das macht spaß', 'im spa', 'barfuß laufen wir', 'in der bar', 'am strand'].map(t => { history = [{ role: 'user', content: t }]; localStorage.setItem('companion_sceneDesc', ''); return currentMusicStyle(); }); history = [];
+      o.wunsch = ['ich halte es nicht länger aus', 'ich kann nicht mehr länger warten', 'länger bitte', 'tiefer'].map(t => quickTempoWish(t));
+      o.mensch = ['Sie will allen helfen und trinkt Kaffee', 'Teamgeist', 'Lidschatten', 'elf Jahre Ärztin'].filter(t => MAGIC_RE.test(t));
+      o.wesen = ['Eine Waldelfe', 'eine Fee', 'Wassergeist', 'geformt aus Nebel', 'Dämonin', 'Sternentochter'].filter(t => !MAGIC_RE.test(t));
+      o.merkmale = speciesInfo('Art: Elfe\nHaare: Pferdeschwanz\nGesicht: feine Nasenflügel').traits; o.elfenbein = speciesInfo('elfenbeinfarbener Teint').nonHuman;
+      o.keinFoto = ['Mia: Bild dir nichts ein.', 'Mia: Das Bild in meinem Kopf', 'Mia: Ich zeig dir, wie das geht', 'Mia: Schick mir ein Foto von dir'].filter(t => promisedPhotoLine(t));
+      o.foto = ['Mia: Ich schick dir ein Foto.', 'Mia: Hier, ein Bild für dich'].filter(t => !promisedPhotoLine(t));
+      // eine schon gesagte Zeile fällt weg, ihre Bewegung nicht
+      const t = 'Nova: Ich lehne mich ganz langsam an deine Schulter.\nNova: Bleib noch ein wenig hier bei mir sitzen.';
+      history = [{ role: 'assistant', content: t }, { role: 'user', content: 'ja' }];
+      const d = dedupeLines([{ role: 'Nova', text: 'Ich lehne mich ganz langsam an deine Schulter.', cues: [{ at: 3, m: 1 }] }, { role: 'Nova', text: 'Etwas völlig Neues kommt jetzt.', cues: [] }], 'neu');
+      o.zeilen = d.map(x => [x.text, (x.cues || []).length]);
+      // Erinnerungen bleiben frisch, auch wenn viele Wörter einzeln schon fielen
+      const mem = '- Til und Nova haben am See gewettet, wer länger stillhalten kann, Nova hat verloren\n- Sie schuldet ihm noch eine Massage mit warmem Öl';
+      history = ['Nova lächelt langsam.', 'Komm näher, das Wasser am See ist warm.', 'Länger halte ich das nicht aus.', 'Du hast verloren, sagt sie.', 'Die Massage dauert noch.'].map(content => ({ role: 'assistant', content }));
+      o.gedaechtnis = /gewettet/.test(memFresh('x', mem)); history = [];
+      return o;
+    });
+    expect(JSON.stringify(r.komme) === JSON.stringify(['jetzt', 'jetzt', 'bald', 'bald', '', '', '']), 'komme: ' + JSON.stringify(r.komme));
+    expect(JSON.stringify(r.halt) === JSON.stringify([true, true, true, false, false, false]), 'halt: ' + JSON.stringify(r.halt));
+    expect(r.musik[0] === 'lounge' && r.musik[1] === 'spa' && r.musik[2] === 'lounge' && r.musik[3] === 'jazz' && r.musik[4] === 'strand', 'Musik: ' + r.musik);
+    expect(JSON.stringify(r.wunsch) === JSON.stringify([null, null, 'longer', 'longer']), 'länger: ' + JSON.stringify(r.wunsch));
+    expect(!r.mensch.length && !r.wesen.length && !r.merkmale.length && !r.elfenbein, 'Wesen: ' + JSON.stringify([r.mensch, r.wesen, r.merkmale, r.elfenbein]));
+    expect(!r.keinFoto.length && !r.foto.length, 'Foto: ' + JSON.stringify([r.keinFoto, r.foto]));
+    expect(r.zeilen.length === 1 && r.zeilen[0][1] === 1, 'Zeilen: ' + JSON.stringify(r.zeilen));
+    expect(r.gedaechtnis, 'Erinnerung gilt zu früh als erzählt');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

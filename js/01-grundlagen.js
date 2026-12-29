@@ -1560,8 +1560,19 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.40';
+const APP_VERSION = '5.41';
 const CHANGELOG = [
+  { v: '5.41', date: '2026-12-29', items: [
+    '🔒 Wichtig: „Zu zweit“ und „Wünsche ansprechen“ bleiben jetzt wirklich privat. Bisher konnte das Gespräch danach doch im Gedächtnis der Figuren landen (beim nächsten Spiel, bei einem neuen Gespräch oder beim Schließen der App). Auch die Schlussworte gehören jetzt noch zur privaten Runde.',
+    '🔒 Das Kennwort der Sicherung kann nicht mehr ins Protokoll geraten, wenn du es mitten in einer Sitzung speicherst.',
+    '🧠 Gedächtnis: Gemerkt wird bei der Figur, die wirklich gesprochen hat - auch nach einem Wechsel. Erinnerungen gelten nicht mehr zu früh als „schon erzählt“.',
+    '💬 Tippst du eine andere Figur an, beginnt ein neues Gespräch; das alte wird vorher gemerkt. Dasselbe gilt vor Hörspiel und Abendbegleitung.',
+    '👂 Versteht dich genauer: „ich komme aus Berlin“, „das ist halt so“, „ich warte auf dich“ oder „ich halte es nicht länger aus“ lösen nichts Falsches mehr aus.',
+    '🎵 Musik: Stilwahl fällt nicht mehr auf Wortteile herein („Spaß“ ist kein Spa), und die Lautstärke folgt sofort.',
+    '🔊 Wird eine Stimme mitten im Laden abgeschnitten, speichert die App den halben Satz nicht mehr als fertig ab. Fällt eine doppelte Zeile weg, bleibt ihre Bewegung erhalten.',
+    '🖼 Bilder: Bei Geschichten wird auch das zweite Bild nach dem Porträt gemalt. Aus „Pferdeschwanz“ wird kein Schwanz mehr. „Bild dir nichts ein“ löst kein Foto mehr aus. „Bild weg“ löscht nicht mehr das Bild älterer Versionen.',
+    '🎬 Video: Ein kurzer Aussetzer im Netz bricht das Warten auf ein bezahltes Video nicht mehr ab.',
+  ] },
   { v: '5.40', date: '2026-12-29', items: [
     '🔍 Großer Fehler-Durchgang, erster Teil. Vieles davon fällt nur selten auf, war aber echt.',
     '■ Stopp hält jetzt wirklich alles an - auch beim Ausklingen, bei „Ohne Worte“, im Wisch-Rausch, beim Atem führen und wenn FapTap gerade steuert. Ein einzelnes Wort wirft das Gerät danach nicht gleich wieder an.',

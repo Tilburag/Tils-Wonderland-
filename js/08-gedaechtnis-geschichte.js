@@ -110,7 +110,9 @@ function memUsedAll() { try { return JSON.parse(localStorage.getItem('companion_
 function memFresh(figId, mem) {
   if (!mem) return mem;
   const lines = String(mem).split('\n').map(s => s.trim()).filter(Boolean); if (lines.length < 2) return mem;
-  const said = new Set(memWords((typeof history !== 'undefined' ? history : []).filter(m => m.role === 'assistant').map(m => typeof m.content === 'string' ? m.content : '').join(' ')));
+  // 5.41: je Antwort vergleichen. Vorher zählten alle Wörter des ganzen Gesprächs zusammen - nach einigen Runden galt
+  // fast jede Erinnerung als „schon erzählt", und die Figuren hatten gegen Ende des Abends kaum noch Gedächtnis.
+  const said = (typeof history !== 'undefined' ? history : []).filter(m => m.role === 'assistant').map(m => new Set(memWords(typeof m.content === 'string' ? m.content : '')));
   const lastUser = [...(typeof history !== 'undefined' ? history : [])].reverse().find(m => m.role === 'user');
   const want = new Set(memWords(lastUser && typeof lastUser.content === 'string' ? lastUser.content : ''));
   const used = memUsedAll(), mine = used[figId] || {}, now = Date.now();
@@ -119,8 +121,8 @@ function memFresh(figId, mem) {
   let changed = false;
   lines.forEach(l => {
     const w = memWords(l); if (!w.length) { fresh.push({ l, s: 0 }); return; }
-    const hit = w.filter(x => said.has(x)).length;
-    if (hit >= Math.min(3, Math.ceil(w.length * 0.5))) { if (mine[key(l)] !== now) { mine[key(l)] = now; changed = true; } return; }   // in diesem Gespräch schon erzählt
+    const need = Math.min(4, Math.max(Math.min(2, w.length), Math.ceil(w.length * 0.5)));
+    if (said.some(S => w.filter(x => S.has(x)).length >= need)) { if (mine[key(l)] !== now) { mine[key(l)] = now; changed = true; } return; }   // in diesem Gespräch schon erzählt
     const score = w.filter(x => want.has(x)).length;
     if (mine[key(l)] && now - mine[key(l)] < 4 * 86400000) recent.push({ l, s: score }); else fresh.push({ l, s: score });
   });
@@ -352,11 +354,11 @@ function noteTestConv(text) {
   try { localStorage.removeItem('companion_memPending'); } catch (e) { quietErr(e); }
 }
 async function rememberConversation(opts) {
-  try { if (cpPrivate()) return; } catch (e) { quietErr(e); }
+  try { if (privOn()) return; } catch (e) { quietErr(e); }
   if (testConvOn()) return;
   opts = opts || {};
   const quiet = !!opts.quiet, src = opts.snapshot || history;
-  const figures = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId);
+  const figures = opts.figures && opts.figures.length ? opts.figures : characters.filter(c => !c.isUser && !c.isNarrator && c.figureId);
   if (!figures.length) { if (!quiet) addMsg('system', 'Niemand in der Besetzung, der sich erinnern könnte.'); return; }
   const transcript = opts.transcript || src.slice(-24)
     .map(m => String(m.content || '').replace(/<<[^>]*>>/g, '').trim())
@@ -424,38 +426,44 @@ async function rememberConversation(opts) {
 // dessen Figuren wussten beim nächsten Mal nichts davon. Jetzt: alle paar
 // Antworten still mitschreiben, beim Verlassen der App und bei „Neues Gespräch".
 // Was beim Schließen nicht mehr fertig wurde, holt der nächste Start nach.
-const memAuto = { n: 0, done: 0, busy: false, loadedAt: Date.now() };   // n: Antworten insgesamt (der Verlauf selbst wird gekürzt), done: davon gemerkt
+const memAuto = { n: 0, done: 0, cast: [], busy: false, loadedAt: Date.now() };   // n: Antworten insgesamt (der Verlauf selbst wird gekürzt), done: davon gemerkt
+// 5.41: Wer hat im noch nicht gemerkten Teil wirklich gesprochen? Vorher zählte die Besetzung im Augenblick des Merkens - beim
+// Speed-Dating saß da schon die Nächste, und das Gespräch landete in deren Gedächtnis.
+function memCastNote() {
+  characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).forEach(c => { if (!memAuto.cast.some(x => x.figureId === c.figureId)) memAuto.cast.push(c); });
+}
+function memSpoke() { return memAuto.cast.length ? memAuto.cast.slice() : characters.filter(c => !c.isUser && !c.isNarrator && c.figureId); }
 function memPendingSave() {
   try {
-    if (memAuto.n - memAuto.done < 1) return;
+    if (privOn() || memAuto.n - memAuto.done < 1) return;   // 5.41: privat - auch beim Schließen der App nichts ablegen
     const tr = history.slice(-24).map(m => String(m.content || '').replace(/<<[^>]*>>/g, '').trim()).filter(Boolean).join('\n');
     if (!tr) return;
-    const cast = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
-    if (cast.length && !testConvOn()) safeSet('companion_memPending', JSON.stringify({ t: Date.now(), cast, tr }));
+    const cast = memSpoke().map(c => c.figureId);
+    if (cast.length && !testConvOn()) safeSet('companion_memPending', JSON.stringify({ t: Date.now(), cast, tr, ok: 1 }));
   } catch (e) { quietErr(e); }
 }
 function memAutoCheck(force) {
-  try { if (cpPrivate()) return; } catch (e) { quietErr(e); }   // privat: nichts ins Gedächtnis
+  try { if (privOn()) return; } catch (e) { quietErr(e); }   // privat: nichts ins Gedächtnis
   if (testConvOn()) return;
   if (localStorage.getItem('companion_autoRemember') === 'false' || memAuto.busy) return;
   const open = memAuto.n - memAuto.done;
   memPendingSave();
-  if (open >= (force ? 1 : 6)) { const n0 = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).then(() => { if (!memAuto.failed) memAuto.done = Math.max(memAuto.done, n0); }).catch(quietErr); }
+  if (open >= (force ? 1 : 6)) { const n0 = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice(), figures: memSpoke() }).then(() => { if (!memAuto.failed) { memAuto.done = Math.max(memAuto.done, n0); if (memAuto.n === n0) memAuto.cast = []; } }).catch(quietErr); }
 }
 // vor jedem Wechsel des Verlaufs (Spiele, Zufallsbegegnung, neues Gespräch): Offenes sofort merken - mit der Besetzung von jetzt
 function memFlush() {
-  if (testConvOn()) return;   // 5.05: Testgespräch
+  if (testConvOn() || privOn()) { memAuto.done = memAuto.n; memAuto.cast = []; return; }   // 5.05: Testgespräch, 5.41: privat
   try { fmEvolveCast(); } catch (e) { quietErr(e); }   // 4.53: Markenzeichen wächst mit
   try {
     if (localStorage.getItem('companion_autoRemember') === 'false') return;
-    if (memAuto.n - memAuto.done >= 1 && history.length >= 2) { memAuto.done = memAuto.n; rememberConversation({ quiet: true, snapshot: history.slice() }).catch(quietErr); }
+    if (memAuto.n - memAuto.done >= 1 && history.length >= 2) { memAuto.done = memAuto.n; const figures = memSpoke(); memAuto.cast = []; rememberConversation({ quiet: true, snapshot: history.slice(), figures }).catch(quietErr); }
   } catch (e) { quietErr(e); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') memAutoCheck(true); });
 window.addEventListener('pagehide', () => memPendingSave());
 setTimeout(() => {
   try {
-    const P = JSON.parse(localStorage.getItem('companion_memPending') || 'null'); if (!P || !P.tr || Date.now() - P.t > 7 * 864e5 || P.t >= memAuto.loadedAt) return;   // nur Reste aus einer früheren Sitzung
+    const P = JSON.parse(localStorage.getItem('companion_memPending') || 'null'); if (!P || !P.tr || !P.ok || Date.now() - P.t > 7 * 864e5 || P.t >= memAuto.loadedAt) return;   // nur Reste aus einer früheren Sitzung
     const now = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
     if (!P.cast.every(id => now.includes(id))) return;   // andere Besetzung - nicht falsch zuordnen
     rememberConversation({ quiet: true, transcript: P.tr }).then(() => logEvent('msg', { role: 'system', text: 'Gedächtnis: letzte Sitzung nachgetragen.' })).catch(quietErr);
@@ -1440,7 +1448,7 @@ async function askEnsemble(userText, options) {
       if (couple.active) { const w = replyText.match(/<<\s*warte\s*(\d+)[^>]*>>/i); couple.wait = w ? +w[1] : 45; replyText = replyText.replace(/<<\s*warte[^>]*>>/gi, '').trim(); }
     }
     history.push(Object.assign({ role: 'assistant', content: replyText }, readyHoldActive() && !introNow ? { readyAsk: true } : {}));
-    memAuto.n++; try { setTimeout(() => memAutoCheck(false), 1500); } catch (e) { quietErr(e); }
+    memAuto.n++; memCastNote(); try { setTimeout(() => memAutoCheck(false), 1500); } catch (e) { quietErr(e); }
     sceneStep += 1;
     if (!silent) { try { precogStart(); } catch (e) { quietErr(e); } }
     try { maybeSendPromisedPhoto(replyText); } catch (e) { quietErr(e); }
@@ -1812,7 +1820,7 @@ function duelOnUserText(text) {
 // Routes whatever the user types or says to whichever mode is active, so the
 // input controls at the bottom don't need to know which one that is.
 function askActive(text, options) {
-  try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) setTimeout(() => sigShowAll(), 6000); } catch (e) { quietErr(e); }
+  try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) { clearTimeout(sigShowTimer); sigShowTimer = setTimeout(() => sigShowAll(), 6000); } } catch (e) { quietErr(e); }
   // 4.24: Ja zum Duell-Angebot oder gesprochene Wahl der Siegerin - erst die Antwort darauf, dann läuft das Spiel von selbst weiter
   if (!(options && options.silent) && currentMode === 'live') {
     let go = false; try { go = duelOnUserText(text); } catch (e) { quietErr(e); }
@@ -1822,7 +1830,8 @@ function askActive(text, options) {
 }
 // 3.84: „Zeigt mal eure Markenzeichen" - vorher kam nur Text. Jetzt führt die App sie nacheinander am Gerät vor
 // (jede anwesende Figur mit Markenzeichen, mit ihren Worten dazu), nachdem die Antwort angefangen hat.
-let sigShowRun = 0;
+let sigShowRun = 0, sigShowTimer = 0;
+function sigShowStop() { sigShowRun++; clearTimeout(sigShowTimer); }   // 5.41: „Stopp" beendet auch die Vorführung
 async function sigShowAll() {
   const my = ++sigShowRun;
   const cs = (characters || []).filter(c => !c.isUser && !c.isNarrator && c.sigMotion && parseSigMotion(c.sigMotion));
@@ -2810,6 +2819,7 @@ function wellTick() {
   Object.keys(U).sort().slice(0, -60).forEach(x => delete U[x]);
   safeSet('companion_usage', JSON.stringify(U));
   const c = wellCfg();
+  if (well.windDown && (!c.limit || U[k] < c.limit * 60 - 5 * 60)) well.windDown = false;   // 5.41: neuer Tag oder Limit geändert - sonst verabschiedeten sich die Figuren weiter
   if (c.limit && !well.windDown && U[k] >= c.limit * 60 - 5 * 60) {
     well.windDown = true; well.windDownAt = now;
     addMsg('system', `⏳ Noch etwa 5 Minuten für heute - die Figuren kommen zum Abschluss.`);

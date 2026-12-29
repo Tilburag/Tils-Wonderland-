@@ -310,6 +310,7 @@ function leaveSession() {
   try { interruptPlayback(); } catch (e) { quietErr(e); }
   [device1, device2].forEach(d => { try { d.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } });
   try { lively.base = null; hsp.active = false; } catch (e) { quietErr(e); }
+  try { privEnd(); } catch (e) { quietErr(e); }   // 5.41
   try { stopMicSense(); } catch (e) { quietErr(e); }
   closeSheet('setupSheet');
   showHome();

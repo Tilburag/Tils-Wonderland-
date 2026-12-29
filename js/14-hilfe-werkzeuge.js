@@ -1206,7 +1206,9 @@ const vq = { last: {}, ownWishAt: 0 };
     if (/^\s*(weiter|weiter bitte|bitte weiter)\s*[!.]*\s*$/.test(String(text || '').toLowerCase())) return 'resume';
     const w = origWish(text);
     if (w) return w;
-    if (/\b(tiefer|länger|ganz rein|ganze länge|volle länge|lange züge|längere züge|ganz runter)\b/.test(t)) return 'longer';
+    // 5.41: „Ich halte es nicht länger aus" ist kein Wunsch nach längeren Zügen
+    const lang = !/nicht (?:mehr |viel |noch )*länger|länger (?:\p{L}+ )*(?:aus|durch|warten|bleiben|dauern|zurückhalten)(?!\p{L})/u.test(t);
+    if (lang && /\b(tiefer|länger|ganz rein|ganze länge|volle länge|lange züge|längere züge|ganz runter)\b/.test(t)) return 'longer';
     if (/\b(kürzer|kurze züge|kleinere bewegungen)\b/.test(t)) return 'shorter';
     if (/\b(an der spitze|nur die spitze|nur an der spitze|ganz oben)\b/.test(t)) return 'tip';
     if (/\b(an der basis|ganz unten|unten bleiben|nur unten)\b/.test(t)) return 'base';
@@ -1315,7 +1317,7 @@ setTimeout(function bkCheck() {
   const busy = (typeof inSession === 'function' && inSession()) || (typeof g3 !== 'undefined' && g3.active) || (typeof ar !== 'undefined' && ar.active);
   const snooze = parseInt(localStorage.getItem('companion_bkSnooze') || '0', 10);
   const due = Date.now() - bkLast() > 30 * 86400000 && Date.now() > snooze && figureArchive.length > 0;   // monatlich - der Geräte-Abgleich hält die Geräte täglich gleich, die Datei ist der Rettungsanker
-  if (due && !busy && !document.querySelector('.sheet-wrap[style*="flex"]')) bkOpen('Zeit für die wöchentliche Sicherung.');
+  if (due && !busy && !document.querySelector('.sheet-wrap[style*="flex"]')) bkOpen('Zeit für die monatliche Sicherung.');
   else if (due) setTimeout(bkCheck, 120000);
 }, 40000);
 OV_DEFS.push(['bkSheet', () => { const v = document.getElementById('bkSheet'); return !!v && v.style.display !== 'none'; }, () => closeSheet('bkSheet')]);
@@ -1851,9 +1853,9 @@ setTimeout(function riskCheck() { if (!riskMaybeTalk(false)) { const R = (() => 
 // ---------- 4.84: Geänderte Einstellungen ins Protokoll ----------
 // Wird während eines Abends etwas umgestellt, steht es im Protokoll - sonst lässt sich später nicht
 // erklären, warum sich etwas plötzlich anders anfühlte. Nur kurze Schalterwerte, keine Inhalte,
-// keine Schlüssel; in privaten Runden gar nichts.
+// keine Schlüssel und (5.41) kein Sicherungs-Kennwort; in privaten Runden gar nichts.
 {
-  const SET_LOG_SKIP = /(key|token|pin|sync|latency|spend|precog|quietErr|hsState|lastLive|liveView|pitch|recent|figure|archive|gallery|memory|diary|profile|Evenings|history|session|snapshot|stats|learn|Desc|scene|note|cast|log|cache|seen|tip|draft|story|chat|text|name|prompt|style|lastSeen|_last|At$|Pos$|Count|count)/i;
+  const SET_LOG_SKIP = /(key|token|pass|secret|_ip|pin|sync|latency|spend|precog|quietErr|hsState|lastLive|liveView|pitch|recent|figure|archive|gallery|memory|diary|profile|Evenings|history|session|snapshot|stats|learn|Desc|scene|note|cast|log|cache|seen|tip|draft|story|chat|text|name|prompt|style|lastSeen|_last|At$|Pos$|Count|count)/i;
   const setLogLast = {};
   const orig = safeSet;
   safeSet = function (k, v) {

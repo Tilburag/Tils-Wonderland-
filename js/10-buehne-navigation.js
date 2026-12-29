@@ -43,13 +43,16 @@ function stageView(id, buttons) {
   try { startMicSense(); } catch (e) { quietErr(e); }
   return st;
 }
-function stageBackup() { memFlush(); convId++; return { characters: characters.slice(), history: history.slice(), scene: localStorage.getItem('companion_sceneDesc'), sceneStep, readyGate }; }
+// 5.41: „Testgespräch" und „Einfach quatschen" hängen an der Gesprächsnummer - nach einem Spiel zwischendurch waren sie sonst vergessen
+function stageBackup() { const test = testConvOn(), free = freeTalkOn(); memFlush(); convId++; return { test, free, characters: characters.slice(), history: history.slice(), scene: localStorage.getItem('companion_sceneDesc'), sceneStep, readyGate }; }
 function stageRestore(b) {
   if (!b) return;
   try { interruptPlayback(); } catch (e) { quietErr(e); }
   try { device1.setMotion({ texture: 'stop' }); device2.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   memFlush();
   characters = b.characters; history = b.history; sceneStep = b.sceneStep; readyGate = b.readyGate;
+  if (b.test) window.__testConvId = convId;
+  if (b.free) freeTalk.conv = convId;
   if (b.scene === null) localStorage.removeItem('companion_sceneDesc'); else safeSet('companion_sceneDesc', b.scene);
   try { saveCharacters(); } catch (e) { quietErr(e); }
 }
@@ -485,8 +488,8 @@ async function sdNext() {
   if (spd.i >= spd.list.length) { sdChoose(); return; }
   const f = spd.list[spd.i], v = latestVersion(f), my = spd.token, me = meFigure();
   spd.results[spd.i] = { f, hr: [], heart: false };
+  memFlush();   // 5.41: VOR dem Besetzungswechsel, wie bei der Zufallsbegegnung
   characters = [me ? characterFromVersion(me) : null, characterFromVersion(f)].filter(Boolean);
-  memFlush();
   history = []; sceneStep = INTRO_STEPS + 1; readyGate = 'ready';
   spd.start = Date.now(); spd.lastUser = 0;
   const st = spd.st;
@@ -1107,6 +1110,7 @@ document.querySelectorAll('.drawer-item[data-mode]').forEach(item => {
 // durch resetSession.
 let convId = 0;
 function resetSession(reason) {
+  try { if (privOn()) privEnd(); } catch (e) { quietErr(e); }   // 5.41: private Runde zuerst abschließen
   // vor dem Leeren: was noch nicht im Gedächtnis ist, jetzt merken
   memFlush();
   convId++;

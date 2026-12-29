@@ -1245,7 +1245,7 @@ async function bargeAcknowledge(t) {
     logEvent('msg', { role: 'system', text: `${String(who).split(' ')[0]} hält an und hört zu („Hm?").` });
   } catch (e) { quietErr(e); }
 }
-function hardBargeWords(t) { const s = String(t || ''); return /(^|[^\p{L}])(stopp?|warte|wart mal|halt|moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(s) || /^\W*nein\W*(nein\W*)?$/i.test(s.trim()); }   // 5.05: ein knappes Nein hält auch an
+function hardBargeWords(t) { const s = String(t || ''); return /(^|[^\p{L}])(stopp?|(?<!\bich )warte|wart mal|halt (?:mal )?(?:an|ein|still)|(?<!\b(?:im|jeden|diesem|diesen|den|der|dem|schöner|schönen|letzten) )moment|hör auf|aufhören|pause)($|[^\p{L}])/iu.test(s) || /^\W*halt\W*(halt\W*)?$/i.test(s) || /^\W*halt[,!.]/i.test(s) || /^\W*nein\W*(nein\W*)?$/i.test(s.trim()); }   // 5.05: ein knappes Nein hält auch an
 // 5.05: Zustimmungslaute während sie spricht (mhm, ja, genau) heißen: mach weiter - kein neuer Gesprächszug
 // (Forschungsbericht: 89 % der rohen Unterbrechungen waren solche Laute oder Geräusche)
 const BACKCHANNEL_RE = /^(ja+|jo|jep|mhm+|mh+|m+h*m+|hm+|okay|ok|genau|richtig|stimmt|klar|gut|schön|aha|ah+|oh+|oh ja|ja genau|ja ja|mmh+|super|weiter|mach weiter)$/i;
@@ -2433,7 +2433,7 @@ function accentOf(v) {
   if (!v) return '';
   const en = String(v.voiceDescription || '').match(/\b((?:[A-Z][a-z]+)(?:[ -][A-Z][a-z]+)?)\s+(?:accent|dialect)\b/);
   if (en && !/^(German|Standard|No|Neutral|Foreign|Native)$/.test(en[1])) return en[1];
-  const de = String(v.notes || '').toLowerCase().match(/\b([a-zäöü]+?)(?:e[nrs]?)?\s+(?:akzent|dialekt|einschlag)/);
+  const de = String(v.notes || '').toLowerCase().match(/(?<![a-zäöüß])([a-zäöü]+?)(?:e[nrs]?)?\s+(?:akzent|dialekt|einschlag)/);
   if (de) { const k = Object.keys(ACCENT_DE).find(x => de[1].startsWith(x.slice(0, -1)) || x.startsWith(de[1])); if (k) return ACCENT_DE[k]; }
   return '';
 }
@@ -2641,11 +2641,13 @@ function elevenStreamUrl(res, cacheKey) {
   ms.addEventListener('sourceopen', async () => {
     let sb; try { sb = ms.addSourceBuffer('audio/mpeg'); } catch (e) { elevenStreamBroken = true; try { ms.endOfStream('decode'); } catch (e2) { quietErr(e2); } return; }
     const rd = res.body.getReader(), until = () => new Promise(r => { if (!sb.updating) r(); else sb.addEventListener('updateend', r, { once: true }); });
-    const stall = setTimeout(() => { try { rd.cancel(); } catch (e) { quietErr(e); } }, 30000);
+    // 5.41: 30 s ohne Daten = abgebrochen. Vorher galten 30 s insgesamt, und das halbe Stück wurde als ganzes gespeichert.
+    let stall = 0, cut = false; const watch = () => { clearTimeout(stall); stall = setTimeout(() => { cut = true; try { rd.cancel(); } catch (e) { quietErr(e); } }, 30000); };
+    watch();
     try {
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); await until(); sb.appendBuffer(value); }
+      for (;;) { const { done, value } = await rd.read(); if (done) break; watch(); parts.push(value); await until(); sb.appendBuffer(value); }
       await until(); clearTimeout(stall); if (ms.readyState === 'open') ms.endOfStream();
-      if (audioCacheEnabled() && parts.length) dbPut(STORE_AUDIO, cacheKey, new Blob(parts, { type: 'audio/mpeg' })).catch(quietErr);
+      if (!cut && audioCacheEnabled() && parts.length) dbPut(STORE_AUDIO, cacheKey, new Blob(parts, { type: 'audio/mpeg' })).catch(quietErr);
     } catch (e) { clearTimeout(stall); try { if (ms.readyState === 'open') ms.endOfStream('network'); } catch (e2) { quietErr(e2); } }
   }, { once: true });
   return { url, streaming: true };

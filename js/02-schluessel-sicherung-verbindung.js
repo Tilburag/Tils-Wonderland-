@@ -2467,6 +2467,7 @@ function stopEverythingElse() {
   try { if (owState.on) owStop('Stopp'); } catch (e) { quietErr(e); }
   try { if (wr.on) wrStop(); } catch (e) { quietErr(e); }
   try { if (br.on) brStop(); } catch (e) { quietErr(e); }
+  try { sigShowStop(); } catch (e) { quietErr(e); }
 }
 els.stopBtn.onclick = () => {
   stopEverythingElse();

@@ -20,7 +20,9 @@ function cpLeaderChar(id) {
   if (!f) return null;
   const c = characterFromVersion(f); c.isNarrator = false; return c;
 }
-function cpPrivate() { return (couple.active || talk.active) && currentMode === 'live'; }
+// 5.41: Läuft gerade eine private Runde - egal in welcher Ansicht? Dann kommt nichts davon ins Gedächtnis oder Protokoll.
+function cpPrivate() { return privOn(); }
+function privOn() { return couple.active || talk.active; }
 function cpAllowed(cfg) {
   const ok = [], ask = [], no = [];
   CP_ITEMS.forEach(([k, l]) => { const a = (cfg.a[k] || 'n'), b = (cfg.b[k] || 'n'); if (a === 'n' || b === 'n') no.push(l); else if (a === 'j' && b === 'j') ok.push(l); else ask.push(l); });
@@ -45,10 +47,10 @@ NUR NACH NACHFRAGE (einer hat „vielleicht" gesagt - erst fragen, beide müssen
 TABU (kommt nie vor, auch nicht angedeutet): ${al.no.join(', ') || '-'}.
 So leitest du an: Jede Antwort ist EIN Schritt - 2 bis 4 kurze, klare Sätze in der Du-Form mit Namen („${c.na}, leg dich …, ${c.nb}, setz dich …"), sinnlich und konkret: wer was wo wie tut, wie langsam, worauf achten. Wechsle ab, wer führt und wer genießt. Gelegentlich eine kleine spielerische Aufgabe oder ein Flüstern, das einer dem anderen sagt. Steigere behutsam passend zur Phase.
 Ende JEDE Antwort mit genau einem Zeit-Marker <<warte N>> - N = Sekunden, die die beiden für diesen Schritt brauchen (20-150, längere Massagen und Spiele eher 90-150). Dann schweigst du, bis die Zeit um ist oder sie „weiter" sagen.
-Einverständnis ist immer wichtiger als der Ablauf: Etwa alle vier Schritte kurz fragen, ob es sich gut anfühlt. Sagt jemand „Pause", „Stopp" oder etwas wie „nicht so"/„zu viel": sofort anhalten, freundlich nachfragen, ohne Druck einen sanfteren Schritt oder eine Pause anbieten. „Weiter" = nächster Schritt; „langsamer" = ruhiger; „mehr" = etwas mutiger (nur im Erlaubten); „nochmal" = den letzten Schritt wiederholen.`;
+Einverständnis ist immer wichtiger als der Ablauf: Etwa alle vier Schritte kurz fragen, ob es sich gut anfühlt. Sagt jemand „Pause", „Stopp" oder etwas wie „nicht so"/„zu viel": sofort anhalten, freundlich nachfragen, ohne Druck einen sanfteren Schritt oder eine Pause anbieten. „Weiter" = nächster Schritt; „langsamer" = ruhiger; „mehr" = etwas mutiger (nur im Erlaubten); „nochmal" = den letzten Schritt wiederholen.${couple.ending ? '\nDER ABEND IST ZU ENDE: keine neuen Schritte und kein <<warte>> mehr - nur noch liebevoll ausklingen lassen und kurz antworten.' : ''}`;
 }
 function coupleAfterReply() {
-  if (!couple.active || couple.paused || !inSession()) return;
+  if (!couple.active || couple.paused || couple.ending || !inSession()) return;
   clearTimeout(couple.timer); clearInterval(couple.cdT);
   const ms = Math.round(Math.max(15, Math.min(180, couple.wait || 45)) * 1000 * couple.pace);
   couple.cd = Date.now() + ms; cpBar();
@@ -62,7 +64,8 @@ function cpBar() {
   if (!el) { el = document.createElement('div'); el.id = 'cpBar'; el.style.cssText = 'position:fixed; left:8px; right:8px; bottom:calc(env(safe-area-inset-bottom,0px) + 132px); z-index:1600; display:flex; flex-wrap:wrap; gap:6px; justify-content:center;'; document.body.appendChild(el); }
   const b = (cls, t) => `<button type="button" class="btn-secondary ${cls}" style="height:40px; padding:0 12px; font-size:13.5px; background:rgba(20,12,16,0.94);">${t}</button>`;
   let html;
-  if (couple.active) { const left = couple.cd ? Math.max(0, Math.round((couple.cd - Date.now()) / 1000)) : 0;
+  if (couple.ending) html = b('cp-cont', '▶ Doch weiter') + b('cp-home', '🏠 Fertig');
+  else if (couple.active) { const left = couple.cd ? Math.max(0, Math.round((couple.cd - Date.now()) / 1000)) : 0;
     html = b('cp-next', `⏭ Weiter${left ? ' · ' + left + ' s' : ''}`) + b('cp-pause', couple.paused ? '▶ Fortsetzen' : '⏸ Pause') + b('cp-slow', '🐢 Langsamer') + b('cp-more', '🔥 Mehr') + b('cp-again', '🔁 Nochmal') + b('cp-end', '⏹ Ende'); }
   else html = b('tk-tip', '💡 Tipp') + b('tk-again', '🔁 Neu ansetzen') + b('tk-eval', '📋 Auswertung') + b('tk-end', '⏹ Ende');
   if (el.dataset.h === html) return; el.dataset.h = html; el.innerHTML = html;
@@ -73,12 +76,14 @@ function cpBar() {
   on('cp-more', () => { couple.pace = Math.max(0.7, couple.pace / 1.15); cpSay('Mehr davon - gern etwas mutiger.'); });
   on('cp-again', () => cpSay('Den letzten Schritt bitte nochmal.'));
   on('cp-end', () => cpEnd());
+  on('cp-cont', () => { couple.ending = false; cpSay('Wir möchten doch noch weitermachen.'); });
+  on('cp-home', () => leaveSession());
   on('tk-tip', () => { addUserMsg('(Tipp bitte)'); askActive('(COACH: Gib mir jetzt einen konkreten Tipp und einen Beispielsatz, wie ich weitermachen kann. Die Partnerin wartet so lange.)').catch(quietErr); });
   on('tk-again', () => { history = []; try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); } askActive('(Neuer Anlauf: Die Situation beginnt noch einmal von vorn, die Partnerin weiß von nichts.)', { silent: true, speak: true }).catch(quietErr); });
   on('tk-eval', () => { addUserMsg('(Auswertung)'); askActive('(COACH: Werte das ganze Gespräch aus - was gut war, was du anders machen würdest, drei Sätze, die ich mir merken kann. Kurz und ermutigend.)').catch(quietErr); });
-  on('tk-end', () => { talk.active = false; cpBar(); leaveSession(); });
+  on('tk-end', () => leaveSession());
 }
-setInterval(() => { try { if (!inSession() && (couple.active || talk.active)) { couple.active = false; talk.active = false; clearTimeout(couple.timer); cpBar(); } if (!couple.active && !talk.active) privSceneRestore(); } catch (e) { quietErr(e); } }, 2000);
+setInterval(() => { try { if (!inSession() && privOn()) privEnd(); } catch (e) { quietErr(e); } }, 2000);
 // 3.84: „Zu zweit" und „Wünsche ansprechen" überschrieben Szene und Besetzung - danach stand im nächsten Spiel noch
 // „Til und Sylvara … ansprechen". Beim Ende wird beides wiederhergestellt.
 let privScene = null;
@@ -87,17 +92,30 @@ function privSceneRestore() { if (!privScene) return; const b = privScene; privS
   if (b.scene === null) localStorage.removeItem('companion_sceneDesc'); else safeSet('companion_sceneDesc', b.scene);
   try { if (b.characters && b.characters.length) { characters = b.characters; saveCharacters(); } } catch (e) { quietErr(e); }
   try { if (els.liveScene) els.liveScene.value = localStorage.getItem('companion_sceneDesc') || ''; } catch (e) { quietErr(e); } }
+// 5.41: Private Runde wirklich beenden: Verlauf weg, Anzeige weg, Besetzung und Szene zurück. Vorher blieb der Verlauf stehen und
+// wurde beim nächsten Spiel oder neuen Gespräch doch noch ins Gedächtnis geschrieben.
+function privEnd() {
+  if (!privOn() && !privScene) return;
+  clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0;
+  if (privOn()) { try { interruptPlayback(); } catch (e) { quietErr(e); }   // eine noch entstehende Antwort landet sonst im nächsten Gespräch
+    history = []; memAuto.done = memAuto.n; memAuto.cast = []; try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); } }
+  couple.active = false; couple.ending = false; talk.active = false;
+  cpBar(); privSceneRestore();
+}
+// Die Schlussworte gehören noch zur privaten Runde - vorher galt sie da schon als beendet: Die Besetzung wechselte mitten im
+// Satz zurück, und der Text stand im Protokoll. Jetzt endet sie erst, wenn ihr die Ansicht verlasst.
 function cpEnd() {
   clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0;
+  couple.ending = true;
   askActive('(Wir hören jetzt auf. Sag zum Abschluss etwas Liebevolles, lade zum Kuscheln und kurz zum Austausch ein, was beiden gefallen hat - ohne <<warte>>.)', { silent: true, speak: true }).catch(quietErr);
-  couple.active = false; setTimeout(cpBar, 300);
+  setTimeout(cpBar, 300);
 }
 // Befehle in Tils/euren eigenen Worten
 function cpBefore(userText) {
   if (!couple.active) return; const t = String(userText || '').toLowerCase().trim();
   clearTimeout(couple.timer); clearInterval(couple.cdT); couple.cd = 0;
   if (/^(pause|stopp?|halt|warte mal|moment)\b/.test(t)) { couple.paused = true; }
-  else if (/\b(weiter|fortsetzen|wieder da|los)\b/.test(t)) couple.paused = false;
+  else if (/\b(weiter|fortsetzen|wieder da|los)\b/.test(t)) { couple.paused = false; couple.ending = false; }
   if (/langsamer|ruhiger/.test(t)) couple.pace = Math.min(2.2, couple.pace * 1.35);
   setTimeout(cpBar, 50);
 }
@@ -138,8 +156,9 @@ function openCouple() {
 }
 function startCouple(cfg) {
   const lead = cpLeaderChar(cfg.lead); if (!lead) { showToast('Lege zuerst einen Erzähler oder eine Figur an', true); return; }
+  resetSession('Zu zweit'); try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }   // 5.41: sauber anfangen - vorher stand der alte Verlauf noch da
   privSceneSave();
-  Object.assign(couple, { active: true, cfg, wait: 30, paused: false, pace: 1, startAt: Date.now(), cd: 0 }); talk.active = false;
+  Object.assign(couple, { active: true, ending: false, cfg, wait: 30, paused: false, pace: 1, startAt: Date.now(), cd: 0 }); talk.active = false;
   try { hsp.active = false; host.stage = ''; } catch (e) { quietErr(e); }
   safeSet('companion_guided', '0'); safeSet('companion_conductor', '0');
   switchMode('live'); history = []; characters = [lead]; saveCharacters();
@@ -177,6 +196,7 @@ function startTalk(cfg) {
   const f = getFigure(cfg.fig) || (surprisePool()[0] || {}).f; if (!f) { showToast('Erst eine Figur anlegen', true); return; }
   const partner = characterFromVersion(f); const nid = localStorage.getItem('companion_narratorFigure'); const nf = (nid && getFigure(nid)) || figureArchive.find(x => (latestVersion(x) || {}).isNarrator);
   const coach = nf && nf.id !== f.id ? Object.assign(characterFromVersion(nf), { isNarrator: false }) : null;
+  resetSession('Ansprechen'); try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }
   privSceneSave();
   Object.assign(talk, { active: true, cfg, coachName: coach ? coach.name : '' }); couple.active = false;
   try { hsp.active = false; host.stage = ''; } catch (e) { quietErr(e); }

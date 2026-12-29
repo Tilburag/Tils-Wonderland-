@@ -517,8 +517,9 @@ function hostQueue(hostId) {
 }
 async function startHostEvening(hf) {
   const hv = latestVersion(hf); const meFig = archiveMeFigure();
+  resetSession('Abendbegleitung'); try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }   // 5.41: sonst ging das vorige Gespräch ungemerkt verloren
   safeSet('companion_guided', '1'); safeSet('companion_conductor', '0');   // die Gastgeberin mischt selbst
-  Object.assign(host, { id: hf.id, stage: 'smalltalk', queue: hostQueue(hf.id), current: [], chosen: [], cards: null, chosenCard: -1, note: '', startN: 0, presented: 0 });
+  Object.assign(host, { id: hf.id, stage: 'smalltalk', queue: hostQueue(hf.id), current: [], chosen: [], cards: null, chosenCard: -1, note: '', startN: 0, presented: 0, ideaBusy: false, ideaTries: 0 });
   switchMode('live'); history = [];
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(hf)].filter(Boolean); saveCharacters();
   safeSet('companion_sceneDesc', `Ein elegantes, diskretes Haus am Abend - gedämpftes Licht, Samt, leise Musik. ${hv.name} ist die Gastgeberin, die Madame des Hauses: sie empfängt Til persönlich, plaudert mit ihm und stellt ihm dann nach und nach die Damen des Hauses vor, bis er findet, mit wem er den Abend verbringen will.`);
@@ -579,11 +580,22 @@ async function hostBefore(userText) {
     if (d.mehr_sehen || (d.lehnt_ab || []).length >= cur.length) { hostDismiss(cur.map(c => c.id)); hostPresentNext(2); return; }
     return;   // unklar: die Madame fragt in ihrer Antwort einfach noch einmal nach
   }
+  // 5.41: Kamen keine Ideen (Netz, unlesbare Antwort), hing der Abend hier fest: die Madame überlegte bis zum Schluss
+  if (host.stage === 'scene' && !(host.cards && host.cards.length) && !host.ideaBusy && t) {
+    if ((host.ideaTries || 0) < 2) hostIdeas();
+    else {
+      host.note += '\nDie Madame verabschiedet sich jetzt mit einem letzten Satz und überlässt Til den Gewählten - sie gestalten den Abend selbst.';
+      const hc = characters.find(x => x.figureId === host.id); if (hc && !host.chosen.includes(host.id)) conductorExit(hc, 'überlässt ihn den Damen');
+      host.stage = 'done'; logEvent('msg', { role: 'system', text: '🌙 Keine Ideen bekommen - der Abend geht frei weiter' });
+    }
+    return;
+  }
   if (host.stage === 'scene' && host.cards && t) {
     const i = hostMatch(t); if (i >= 0 || /(überrasch|egal|du entscheidest|such du)/.test(t)) hostTakeIdea(i >= 0 ? i : Math.floor(Math.random() * host.cards.length));
   }
 }
 async function hostIdeas() {
+  host.ideaBusy = true; host.ideaTries = (host.ideaTries || 0) + 1;
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const cast = host.chosen.map(id => latestVersion(getFigure(id))).filter(Boolean);
   const sys = `Erotische Rollenspiel-App für Erwachsene (alle über 21, einvernehmlich). Til hat sich für den Abend entschieden für: ${cast.map(v => v.name + ' (' + figureGist(v) + ((v.core || '').match(/Vorlieben[^\\n]*/) ? ' | ' + v.core.match(/Vorlieben[^\\n]*/)[0].slice(0, 120) : '') + ')').join('; ')}. Schlage drei deutlich verschiedene Ideen vor, was sie heute miteinander erleben (Ort, Stimmung, Spiel). ALLES AUF DEUTSCH.
@@ -591,7 +603,7 @@ Antworte NUR als JSON: {"ideen": [{"titel": "2-4 Wörter", "teaser": "ein verfü
   try { const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.95, Math.max(700, taskBudget('draft', 700)), { task: 'draft' }));
     host.cards = ((j && j.ideen) || []).slice(0, 3).map(x => ({ title: String(x.titel || ''), teaser: String(x.teaser || ''), scene: String(x.szene || ''), cast: cast.map(v => v.name) })).filter(c => c.title && c.scene);
     if (host.cards.length) logEvent('msg', { role: 'system', text: '🌙 Ideen: ' + host.cards.map(c => c.title).join(' · ') });
-  } catch (e) { quietErr(e); }
+  } catch (e) { quietErr(e); } finally { host.ideaBusy = false; }
 }
 function hostTakeIdea(i) {
   const c = host.cards[i]; if (!c) return; host.chosenCard = i; safeSet('companion_sceneDesc', c.scene);
@@ -730,6 +742,7 @@ function hsPickCast(group) {
 function startHoerspiel(world, group) {
   const pool = surprisePool(); if (!pool.length) { showToast('Erst ein paar Figuren anlegen', true); return; }
   try { localStorage.removeItem('companion_hsState'); } catch (e) { quietErr(e); }
+  resetSession('Hörspiel'); try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }   // 5.41
   const cast = hsPickCast(group);
   hsp.world = world || HS_WORLDS[Math.floor(Math.random() * HS_WORLDS.length)];
   Object.assign(hsp, { active: true, joined: false, userStopped: false, invitedAt: 0, startedAt: Date.now(), group: !!group, plot: null, decided: {}, perAct: 5, baseN: 0 });
@@ -1076,7 +1089,7 @@ function matchSpeakerName(raw, names) {
 // direkt hintereinander. Bewegungsmarker der entfernten Zeile wandern in die vorige.
 function dedupeLines(lines, current) {
   const norm = t => String(t || '').replace(/[\uE000-\uF76F]/g, '').replace(/\[[^\]]*\]/g, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
-  const out = []; let dropped = 0;
+  const out = [], carry = []; let dropped = 0;
   // auch: Zeile wörtlich schon in der vorigen Antwort (Modell wiederholt sich über die Runden)
   const asst = history.filter(m => m.role === 'assistant' && m.content !== current);
   // 3.84: die letzten vier Antworten, und auch fast gleiche Zeilen (3/4 der Wörter gleich) - die Erzählung wiederholte
@@ -1086,7 +1099,11 @@ function dedupeLines(lines, current) {
   const prevWords = prevLines.filter(x => x.split(' ').length >= 8).map(x => new Set(x.split(' ').filter(w => w.length > 3)));
   const nearDup = t => { const w = t.split(' ').filter(x => x.length > 3); if (w.length < 6) return false; return prevWords.some(S => w.filter(x => S.has(x)).length / w.length >= 0.75); };
   for (const ln of lines || []) {
-    if (ln && (prevSet.has(norm(ln.text)) || ((lines || []).length > 1 && nearDup(norm(ln.text))))) { dropped++; continue; }
+    if (ln && (prevSet.has(norm(ln.text)) || ((lines || []).length > 1 && nearDup(norm(ln.text))))) {
+      // 5.41: Die Bewegung der weggelassenen Zeile gilt trotzdem - sie wandert ans Ende der vorigen oder an den Anfang der nächsten
+      if (Array.isArray(ln.cues) && ln.cues.length) { const p = out[out.length - 1]; if (p) p.cues = (p.cues || []).concat(ln.cues.map(c => Object.assign({}, c, { at: String(p.text).length }))); else carry.push(...ln.cues.map(c => Object.assign({}, c, { at: 0 }))); }
+      dropped++; continue;
+    }
     // Satz direkt doppelt in derselben Zeile („Komm her. Komm her." bleibt bei sehr kurzen Sätzen erlaubt)
     if (ln && typeof ln.text === 'string') {
       const sents = ln.text.match(/[^.!?…]+[.!?…]+["“”»«)*]*\s*|[^.!?…]+$/g);
@@ -1098,6 +1115,7 @@ function dedupeLines(lines, current) {
     const n = norm(ln && ln.text);
     const dup = n.length >= 14 && out.slice(-4).find(o => { const m = norm(o.text); return m === n || (m.length >= n.length && m.includes(n)); });
     if (dup) { dropped++; if (Array.isArray(ln.cues) && ln.cues.length) { dup.cues = (dup.cues || []).concat(ln.cues.map(c => Object.assign({}, c, { at: String(dup.text).length }))); if (!dup.motion) dup.motion = ln.motion; } continue; }
+    if (carry.length && ln) { ln.cues = carry.splice(0).concat(ln.cues || []); }
     out.push(ln);
   }
   if (dropped) logEvent('msg', { role: 'system', text: `Antwort: ${dropped} doppelte Stelle(n) nicht vorgelesen.` });

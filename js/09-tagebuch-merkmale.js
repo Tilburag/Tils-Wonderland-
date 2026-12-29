@@ -531,7 +531,7 @@ Figur: ${c.name}
 Markenzeichen: ${c.signature}
 Art am Gerät: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)}
 Nicht nur fahren und halten: mindestens ein Schritt mit eigener Art (wiegen, stoßen, zittern, zitterhub oder ein Muster wie wellenhub, huebchen, wellen_hoch, schwebung).
-${/magisch|übernatürlich|nymphe|geist|wesen|fee|\bfae\b|elf|dämon|faun|kristall|nebel|schatten|stern/i.test((c.appearance || '') + ' ' + (c.notes || '') + ' ' + (c.signature || '')) ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+${isMagicalFigure(c) || MAGIC_RE.test(c.signature || '') ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 Antworte NUR als JSON: {"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
   let fallback = null; sigMotionFor.lastWords = '';
@@ -607,7 +607,7 @@ async function refreshAllSignatures(btn) {
   const label = btn.textContent; btn.disabled = true; let ok = 0; const bad = [];
   for (let i = 0; i < list.length; i++) {
     const f = list[i], name = latestVersion(f).name; btn.textContent = `💋 ${i + 1}/${list.length}: ${name} …`;
-    try { const c = characterFromVersion(f); const r = await freshSignature(c, otherSignatures(f.id)); c.signature = r.signature; c.sigMotion = r.motion; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { signature: r.signature, sigMotion: r.motion }) : x); ok++; }
+    try { const c = characterFromVersion(f); const r = await freshSignature(c, otherSignatures(f.id)); c.signature = r.signature; c.sigMotion = r.motion; c.sigWords = r.words || ''; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }) : x); ok++; }
     catch (e) { bad.push(name + ': ' + e.message); }
   }
   btn.disabled = false; btn.textContent = label; try { renderFigureList(); } catch (e) { quietErr(e); }
@@ -1162,11 +1162,18 @@ function flipSwipe(card, f) {
   card.appendChild(back);
 }
 // 4.34: Direkt ins Gespräch mit einer Figur (du + sie, Live-Gespräch startet sofort) - aus dem Durchswipen und der Figurenkarte
+// 5.41: Mit jemand anderem reden = neues Gespräch. Vorher lief der alte Verlauf weiter, und die Neue „erinnerte" sich an Fremdes.
+function freshTalkFor(ids) {
+  const now = characters.filter(c => !c.isUser && !c.isNarrator && c.figureId).map(c => c.figureId);
+  if (!history.length || (now.length === ids.length && ids.every(id => now.includes(id)))) return;
+  resetSession('neue Besetzung'); try { els.transcript.innerHTML = ''; } catch (e) { quietErr(e); }
+}
 function chatWithFigure(f) {
   if (!f) return;
   try { const v = latestVersion(f); const issue = ageIssue(characterFromVersion(f)); if (issue) { showToast(`${v.name} kann nicht mitspielen (${issue})`); return; } } catch (e) { quietErr(e); }
   try { stopSigMoment(true); } catch (e) { quietErr(e); }
   const meFig = archiveMeFigure();
+  freshTalkFor([f.id]);
   switchMode('live');
   characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f)].filter(Boolean);
   saveCharacters(); renderLivePanel();
@@ -1183,7 +1190,7 @@ function swipeAct(kind) {
   setTimeout(() => {
     if (f.pair) {
       if (kind === 'yes') { [f.fa, f.fb].forEach(x => { if (!characters.some(c => c.figureId === x.id)) addFigureToCast(x.id); }); saveCharacters(); showToast(`${latestVersion(f.fa).name.split(' ')[0]} & ${latestVersion(f.fb).name.split(' ')[0]} sind in der Szene`); }
-      if (kind === 'chat') { const meFig = archiveMeFigure(); switchMode('live'); characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f.fa), characterFromVersion(f.fb)].filter(Boolean); saveCharacters(); renderLivePanel(); els.swipeView.style.display = 'none'; els.liveStartBtn.click(); return; }
+      if (kind === 'chat') { const meFig = archiveMeFigure(); freshTalkFor([f.fa.id, f.fb.id]); switchMode('live'); characters = [meFig ? characterFromVersion(meFig) : null, characterFromVersion(f.fa), characterFromVersion(f.fb)].filter(Boolean); saveCharacters(); renderLivePanel(); els.swipeView.style.display = 'none'; els.liveStartBtn.click(); return; }
       sw.i++; renderSwipe(); return;
     }
     if (kind === 'yes') { addFigureToCast(f.id); saveCharacters(); }

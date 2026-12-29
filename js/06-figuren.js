@@ -457,7 +457,9 @@ function deviceStyleAuto(c) {
   };
   return S[top] + (second ? '; dazu ein wenig ' + S[second].split(':')[0] : '');
 }
-const MAGIC_RE = /magisch|übernatürlich|nymphe|geist\b|fee\b|\bfae\b|zauberin|elf|elfe|dämon|faun|kristall|nebel|schatten|sternen|salamander|motte|gestaltwandl|dryade|sirene|succub|wesen aus/i;
+// 5.41: Vorher reichten Wortteile - „helfen" (elf), „Kaffee" (fee), „Teamgeist" oder „Lidschatten" machten eine normale Frau zum
+// Fabelwesen, das sich verwandeln soll. Jetzt zählen nur Wörter, die wirklich ein Wesen meinen.
+const MAGIC_RE = /magisch|übernatürlich|nymphe|zauberin|dämon|(?<!\p{L})(teufelin|hexe|faun(?!a)|salamander|motte|gestaltwandl|dryade|sirene|succub|sukkub|vampir|meerjungfrau|nixe)|(?<!\p{L})(fee|feen\p{L}*|fae|(wald|wasser|hoch|dunkel|nacht|halb|licht|eis)?elf(e|en|in|enfrau|enwesen|enkönigin)|halbelf|\p{L}*elbin|(wald|wasser|feuer|natur|luft|nacht|berg|fluss|nebel|wind|sturm)geist(er)?|geister(frau|wesen))(?!\p{L})|(kristall|nebel|schatten|sternen|licht|feuer|eis|wasser|wald)-?(wesen|gestalt|frau|tochter|königin|kind)|aus (purem |reinem |lebendem |lebendigem )?(nebel|schatten|licht|kristall|sternenstaub|sternenlicht|glut|rauch)(?!\p{L})|(?<!\p{L})(kein|nicht) (ganz )?mensch|wesen aus/iu;
 function isMagicalFigure(c) {
   try { if (speciesInfo(c.appearance).nonHuman) return true; } catch (e) { quietErr(e); }
   return MAGIC_RE.test(String(c.appearance || '') + ' ' + String(c.notes || '').slice(0, 400));
@@ -1051,13 +1053,13 @@ function mainFiguresInMoment(figs, momentText, max) {
   const score = c => {
     const first = String(c.name || '').split(' ')[0];
     const esc = first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const mentions = (text.match(new RegExp(`\\b${esc}\\b`, 'gi')) || []).length;
+    const mentions = (text.match(new RegExp(`(?<![\\p{L}])${esc}(?![\\p{L}])`, 'giu')) || []).length;
     return mentions * 2 + (lastSpeakers.includes(first.toLowerCase()) ? 3 : 0);
   };
   return figs.map((c, i) => ({ c, i, sc: score(c) })).sort((a, b) => b.sc - a.sc || a.i - b.i).slice(0, max).sort((a, b) => a.i - b.i).map(x => x.c);
 }
 async function makeSceneImage(momentText, castOverride) {
-  if (!makeSceneImage._noRef && refOn('scene')) {
+  if (refOn('scene')) {
     const all = (castOverride || characters).filter(c => !c.isUser && !c.isNarrator);
     if (all.length > 3 && all.filter(c => c.figureId && getFigure(c.figureId) && hasRef(latestVersion(getFigure(c.figureId)))).length >= 2) {
       const pick = mainFiguresInMoment(all, momentText, 3);
@@ -1066,7 +1068,9 @@ async function makeSceneImage(momentText, castOverride) {
     }
   }
   // Genau eine Figur mit Porträt im Bild? Dann zuerst über die Vorlage versuchen.
-  if (!makeSceneImage._noRef) {
+  // 5.41: Die frühere Sperre „_noRef" galt für alle Bilder zugleich - bei Geschichten entstehen zwei nebeneinander, und das zweite
+  // wurde dadurch ohne Porträt-Vorlage gemalt (fremdes Gesicht).
+  {
     const figs = (castOverride || characters).filter(c => !c.isUser && !c.isNarrator);
     const f = figs.length === 1 && figs[0].figureId ? getFigure(figs[0].figureId) : null;
     const fv = f && latestVersion(f);
@@ -1075,7 +1079,6 @@ async function makeSceneImage(momentText, castOverride) {
       ? figs.map(c => latestVersion(getFigure(c.figureId))) : null;
     if (multi && multi.every(hasRef) && (multi.some(v => v.anchorKey) || refOn('scene'))) {
       try {
-        makeSceneImage._noRef = true;
         const plain = await makeSceneImage._promptOnly(momentText, castOverride);
         const refs = [];
         for (const mv of multi) refs.push({ url: await refUrl(mv), who: `${mv.name}, a ${/männ/i.test(mv.gender || '') ? 'man' : 'woman'}` });
@@ -1095,12 +1098,11 @@ async function makeSceneImage(momentText, castOverride) {
         }
       } catch (e) {
         logEvent('msg', { role: 'system', text: 'Szenenbild mit mehreren Vorlagen ging nicht (' + e.message + ') - erzeuge aus der Beschreibung.' });
-      } finally { makeSceneImage._noRef = false; }
+      }
     }
     // Mit Stamm-Bild immer über die Vorlage, sonst nur wenn eingeschaltet
     if (fv && (fv.anchorKey || (refOn('scene') && hasRef(fv)))) {
       try {
-        makeSceneImage._noRef = true;
         const plain = await makeSceneImage._promptOnly(momentText, castOverride);
         const ref = await refUrl(fv);
         const me = (castOverride || characters).find(c => c.isUser);
@@ -1122,7 +1124,7 @@ async function makeSceneImage(momentText, castOverride) {
       } catch (e) {
         const t = 'Szenenbild: Vorlage ging nicht (' + e.message + ') - erzeuge aus der Beschreibung.';
         if (fv.anchorKey) addMsg('system', t); else logEvent('msg', { role: 'system', text: t });
-      } finally { makeSceneImage._noRef = false; }
+      }
     }
   }
   return makeSceneImageText(momentText, castOverride);
@@ -1236,8 +1238,11 @@ async function makeSceneImageText(momentText, castOverride) {
 let promisedPhotoAt = 0;
 // „Ich schick dir was", „schau mal her", „hier, ein Foto für dich" …
 const PHOTO_PROMISE_RE = /\b(foto|fotos|bild|bilder|selfie|pic)\b|\b(zeig|schick|send)\w*\s+(dir|ich dir|es dir)\b|\b(schau|guck|sieh)\s+(mal\s+)?(her|hin|genau|das an|dir das)|\bhier(,)?\s+(für dich|bitte|schau)/i;
+// 5.41: „Bild dir nichts ein", „das Bild in meinem Kopf", „ich zeig dir, wie das geht" und „schick mir ein Foto" (sie bittet DICH)
+// lösten auch ein Foto aus - das kostet jedes Mal Bildguthaben.
+const PHOTO_NOT_RE = /(?<!\p{L})(bild (dir|euch)|bild(er)? (in|im|vor|aus) (mein|dein|ihr|sein)?\p{L}* ?(kopf|augen|gedanken|traum|träumen)|(zeig|schick|send)\p{L}* (mir|uns)(?!\p{L})|zeig\p{L}* (ich )?(es )?dir,? ((jetzt|gleich|mal|schon|gern),? )*(wie|wo|wer|warum|dass|was (passiert|geschieht|es heißt)))/iu;
 function promisedPhotoLine(text) {
-  const lines = String(text).split('\n');
+  const lines = String(text).split('\n').filter(l => !PHOTO_NOT_RE.test(l));
   return lines.find(l => PHOTO_PROMISE_RE.test(l) && /(zeig|schick|send|schau|guck|sieh|hier|foto|bild|selfie)/i.test(l)) || '';
 }
 function maybeSendPromisedPhoto(text) {
@@ -1443,12 +1448,16 @@ async function runSceneVideo(imageDataUrl, duration) {
     if (!job.queue_id) throw new Error('Keine Auftragskennung erhalten.');
     logEvent('msg', { role: 'system', text: `Video in Warteschlange: ${job.queue_id}` });
 
-    let blob = null;
+    let blob = null, misses = 0;
     while (!blob) {
       if (Date.now() - started > VIDEO_MAX_WAIT_MS) throw new Error('Nach 15 Minuten noch nicht fertig - abgebrochen.');
       await new Promise(r => setTimeout(r, VIDEO_POLL_MS));
-      const res = await veniceVideoCall('retrieve', { model, queue_id: job.queue_id }, 120000);
-      if (!res.ok) throw new Error(res.status + ' ' + (await readError(res)));
+      // 5.41: Ein kurzer Aussetzer (Funkloch, Server überlastet) brach das Warten ab - das bezahlte Video war dann weg
+      let res = null, bad = '';
+      try { res = await veniceVideoCall('retrieve', { model, queue_id: job.queue_id }, 120000); } catch (e) { bad = e.message || 'keine Verbindung'; }
+      if (res && !res.ok) { bad = res.status + ' ' + (await readError(res)); if (res.status < 500 && res.status !== 429 && res.status !== 408) throw new Error(bad); }
+      if (bad) { if (++misses > 8) throw new Error(bad); holder.textContent = `Video (${duration}): kurz keine Verbindung - versuche es weiter …`; continue; }
+      misses = 0;
       const type = res.headers.get('content-type') || '';
       if (type.includes('video')) { blob = await res.blob(); break; }
       const status = await res.json();
@@ -1610,7 +1619,7 @@ function speciesInfo(appearance) {
   const nonHuman = art
     ? !/^mensch\b/i.test(art)
     : (skin && /(blau|grün|türkis|violett|lila|silber)/i.test(skin)) ? true
-    : /\b(alien|außerirdisch\w*|elf\w*|dämon\w*|fantasiewesen|humanoid\w*|hörner|schwanz)\b|(blau|grün|türkis|violett|lila|silber|gold)häutig/i.test(text);
+    : /\b(alien|außerirdisch\w*|elf(?!enbein)\w*|dämon\w*|fantasiewesen|humanoid\w*|hörner|schwanz)\b|(blau|grün|türkis|violett|lila|silber|gold)häutig/i.test(text);
   let color = null;
   if (nonHuman) {
     const low = (skin + ' | ' + art + ' | ' + text).toLowerCase();
@@ -1634,8 +1643,8 @@ const SPECIES_TRAITS = [
   [/augen\s+ohne\s+([\wäöüß]+\s+)?wei/i, 'solid black eyes without visible whites'],
   [/leucht[\wäöüß]*\s+([\wäöüß]+\s+)?(punkt|muster|mal|streif|fleck)|biolumin/i, 'glowing bioluminescent markings on the skin'],
   [/hörner|\bhorn\b/i, 'horns'],
-  [/schwanz/i, 'a long tail'],
-  [/flügel/i, 'wings'],
+  [/(?<!pferde|ross)schwanz/i, 'a long tail'],   // 5.41: der Pferdeschwanz ist eine Frisur, Nasenflügel sind keine Flügel
+  [/(?<!nasen)flügel/i, 'wings'],
   [/schupp/i, 'scales on the skin'],
 ];
 
@@ -2264,7 +2273,7 @@ function renderCharacters() {
       clearImg.className = 'char-del';
       clearImg.textContent = 'Bild weg';
       clearImg.onclick = () => {
-        dropFullImage(c.imageKey);
+        // 5.41: Die Datei selbst bleibt - ältere Versionen oder das Stamm-Bild zeigen oft auf dasselbe Bild, und vor „Sichern" ist noch nichts entschieden
         delete c.image;
         delete c.imageKey;
         saveCharacters();
@@ -3520,7 +3529,7 @@ function fmEvolveCast() { try { characters.filter(c => !c.isUser && !c.isNarrato
 const FM_VOICE_FIRE = /(genau so|genauso|perfekt|nicht aufhören|hör nicht auf|oh ja|wahnsinn)/i;
 const FM_VOICE_UP = /(das ist gut|das ist schön|gefällt mir|das mag ich|weiter so|so ist gut|ja,? so)/i;
 function fmVoice(text) {
-  const t = String(text || ''); if (/nicht (gut|schön)|gefällt mir nicht|mag ich nicht/i.test(t)) return;
+  if (privOn()) return; const t = String(text || ''); if (/nicht (gut|schön)|gefällt mir nicht|mag ich nicht/i.test(t)) return;
   const q = '„' + t.slice(0, 30) + '"';
   if (FM_VOICE_FIRE.test(t)) fmNote(q, 2); else if (FM_VOICE_UP.test(t)) fmNote(q, 1);
 }

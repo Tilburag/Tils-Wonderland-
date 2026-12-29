@@ -1059,10 +1059,11 @@ async function ambienceBlob(key, fresh) {
 }
 function fadeAudio(a, target, ms, done) {
   const start = a.volume, t0 = Date.now();
-  const iv = setInterval(() => {
+  if (a.__fade) clearInterval(a.__fade);   // zwei Blenden zugleich zogen gegeneinander
+  const iv = a.__fade = setInterval(() => {
     const f = Math.min(1, (Date.now() - t0) / ms);
     try { a.volume = Math.max(0, Math.min(1, start + (target - start) * f)); } catch (e) { quietErr(e); }
-    if (f >= 1) { clearInterval(iv); if (done) done(); }
+    if (f >= 1) { clearInterval(iv); if (a.__fade === iv) a.__fade = 0; if (done) done(); }
   }, 60);
 }
 function stopAmbiencePlayers(ms) {
@@ -1251,16 +1252,16 @@ function currentMusicStyle() {
   for (let i = history.length - 1; i >= 0 && texts.length < 8; i--) if (typeof history[i].content === 'string') texts.push(history[i].content);
   texts.push(localStorage.getItem('companion_sceneDesc') || '');
   const t = texts.join(' ').toLowerCase();
-  if (/\b(elb|elfe|elfen|feen|zauber|magie|verwunschen|zauberwald|mondlicht)/.test(t)) return 'elbenwald';
+  if (/\b(elb(?!e\b)|elfe\b|elfen|feen|zauber|magie|verwunschen|zauberwald|mondlicht)/.test(t)) return 'elbenwald';
   if (/\b(orient|harem|basar|wüste|sultan|palast|bauchtanz|hamam)/.test(t)) return 'orient';
   if (/\b(techno|berghain|kitkat|rave|tanzfläche|darkroom)/.test(t)) return 'techno';
-  if (/\b(spa|massage|sauna|wellness|massageöl|whirlpool|badewanne|wanne|schaumbad|bad\b)/.test(t)) return 'spa';
-  if (/\b(tango|salsa|rio|kuba|latino|bossa)/.test(t)) return 'latin';
+  if (/\b(spa|massage|sauna|wellness|massageöl|whirlpool|badewanne|wanne|schaumbad|bad\b)/.test(t.replace(/\bspa(?=[a-zäöüß])/g, 'x'))) return 'spa';
+  if (/\b(tango|salsa|rio\b|kuba|latino|bossa)/.test(t)) return 'latin';
   if (/\b(neon|retro|achtziger|cyber)/.test(t)) return 'synthwave';
-  if (/\b(salon|kammermusik|cello|ballsaal|oper)/.test(t)) return 'klassik';
-  if (/\b(jazz|bar|kneipe|lounge|whisky|saxophon)/.test(t)) return 'jazz';
+  if (/\b(salon|kammermusik|cello|ballsaal|oper(?:nhaus|nball)?\b)/.test(t)) return 'klassik';
+  if (/\b(jazz|bar\b|kneipe|lounge|whisky|saxophon)/.test(t)) return 'jazz';
   if (/\b(gothic|burg|schloss|vampir|kerker|gruft|kerzen)/.test(t)) return 'gothic';
-  if (/\b(strand|meer|insel|palmen|bucht|wellen)/.test(t)) return 'strand';
+  if (/\b(strand|meer|insel|palmen|bucht\b|brandung)/.test(t)) return 'strand';
   return 'lounge';
 }
 const music = { mood: null, style: null, pending: null, pendingSince: 0, players: [], loopTimer: null, blocked: false, suspended: false };
@@ -1353,6 +1354,9 @@ setInterval(() => {
   if (!musicEnabled() || isMuted || music.suspended) { if (music.mood) setMusic(null); return; }
   const inScene = (typeof story !== 'undefined' && story.playing) || (typeof history !== 'undefined' && history.length > 0);
   if (!inScene) return;
+  // Lautstärke mitziehen (5.40: stand vorher hinter den Rücksprüngen und lief fast nie)
+  const a = music.players[music.players.length - 1];
+  if (a && !a.paused && !a.__fade && Math.abs(a.volume - musicTargetVolume()) > 0.03) fadeAudio(a, musicTargetVolume(), 400);
   const want = moodForNow();
   if (!music.mood) { setMusic(want); return; }
   // Stilwechsel (z. B. Szene wechselt in den Elbenwald) gleich übernehmen
@@ -1360,9 +1364,6 @@ setInterval(() => {
   if (want === music.mood) { music.pending = null; return; }
   if (music.pending !== want) { music.pending = want; music.pendingSince = Date.now(); return; }
   if (Date.now() - music.pendingSince > 20000) { music.pending = null; setMusic(want); }
-  // Ducking mitziehen
-  const a = music.players[music.players.length - 1];
-  if (a && !a.paused && Math.abs(a.volume - musicTargetVolume()) > 0.03) fadeAudio(a, musicTargetVolume(), 400);
 }, 2000);
 
 // ---------- Geräusche zur Handlung ----------
@@ -1484,10 +1485,10 @@ const motionTint = { who: '', style: '', act: '', actAt: 0, logged: '' };
 const TINT_ACTS = [
   ['erstmal', /(zum ersten mal|erstes mal|noch nie|ganz vorsichtig|vorsichtig ausprobieren|langsam herantasten|tastet sich)/],
   ['hinten', /(von hinten|auf allen vieren|doggy|kniet vor dir und reckt|streckt dir (ihren|den) (po|hintern))/],
-  ['reiten', /(reitet|reite dich|ritt|auf dir (sitzt|sitzend)|setzt sich auf dich|lässt sich auf dich sinken|kreist (mit )?(ihrem|dem) becken|hüften kreisen)/],
+  ['reiten', /(reitet|reite dich|(?<![a-zäöüß])ritt(?![a-zäöüß])|auf dir (sitzt|sitzend)|setzt sich auf dich|lässt sich auf dich sinken|kreist (mit )?(ihrem|dem) becken|hüften kreisen)/],
   ['mund', /(mund(?!winkel)|lippen|zunge|lutsch|saugt|saugen|bläst|blasen|leckt|lecken)/],
   ['brust', /(brüste|busen|zwischen (ihren|meinen) brüsten)/],
-  ['hand', /(hand|hände|finger|faust|umschließt|umfasst|reibt|massiert)/],
+  ['hand', /((?<![a-zäöüß])(?:hand|hände|händen|finger|fingern|fingerspitzen|faust)(?![a-zäöüß])|umschließt|umfasst|reibt|massiert)/],
 ];
 const TINT_ACT_NAMES = { erstmal: 'zum ersten Mal', hinten: 'von hinten', reiten: 'Reiten', mund: 'Mund', brust: 'Brüste', hand: 'Hand' };
 const TINT_STYLE_NAMES = { control: 'bestimmt', tender: 'zärtlich', tease: 'neckend', urge: 'drängend', follow: 'folgsam' };
@@ -2266,8 +2267,18 @@ function arousalFromText(text) {
     endEdge('Wunsch zu kommen');
     updateArousalUI();
   }
-  if ((/\b(ich komme|ich komm)\b(?! gleich)/.test(t) && !/gleich|fast|kurz/.test(t)) || (/\bi'?m coming\b/.test(t) && !/almost|close|soon/.test(t))) setArousal(100, 'gesagt');
-  else if (/kurz davor|gleich komm|komm gleich|fast so ?weit|bin fast|nicht mehr lange|\b(i'?m )?(so )?close\b|almost there|about to come|gonna come/.test(t)) setArousal(Math.max(arousal, 90), 'gesagt');
+  const nah = arousalSaid(t);
+  if (nah === 'jetzt') setArousal(100, 'gesagt');
+  else if (nah === 'bald') setArousal(Math.max(arousal, 90), 'gesagt');
+}
+// 5.40: „Ich komme mit", „ich komme aus Berlin", „komm gleich her" oder „gleich kommt Lena" zählten bisher als Kante - das Gerät bremste.
+function arousalSaid(text) {
+  const t = String(text || '').toLowerCase();
+  const WEG = '(?!\\s+(?:[a-zäöüß]+\\s+){0,2}?(?:aus|mit|zu|zum|zur|von|vom|nach|ins|rein|rüber|näher|nicht|nie|wieder|zurück|später|morgen|heute|her|hin|rauf|hoch|runter|klar|vorbei|dazu|darauf|drauf|nach hause|gerade von)(?![a-zäöüß]))';
+  const ich = new RegExp("(?<![a-zäöüß])ich komme?(?![a-zäöüß])" + WEG), gleich = new RegExp("(?<![a-zäöüß])(?:ich (?:\\S+ ){0,2}gleich komme?|(?<!wenn |falls )gleich komme? ich|ich komme? (?:\\S+ )?gleich|(?:dass|wenn) ich (?:\\S+ )?gleich komme)(?![a-zäöüß])" + WEG);
+  if ((ich.test(t) && !/gleich|fast|kurz/.test(t)) || (/\bi'?m coming\b(?! (?:over|with|from|to|back|home))/.test(t) && !/almost|close|soon/.test(t))) return 'jetzt';
+  if (/kurz davor(?! war)|fast so ?weit|bin fast (?:da|so ?weit|dran)|nicht mehr lange|\b(i'?m )(so )?close\b|almost there|about to come|gonna come/.test(t) || gleich.test(t)) return 'bald';
+  return '';
 }
 // Wünsche an die Umgebung aus dem, was Til sagt: Musik/Kulisse lauter, leiser,
 // aus, an. Die App setzt es sofort um, die Figuren nehmen es beiläufig auf.
