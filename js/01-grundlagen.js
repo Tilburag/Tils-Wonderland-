@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.34';
+const APP_VERSION = '5.35';
 const CHANGELOG = [
+  { v: '5.35', date: '2026-12-29', items: [
+    '🏖️ Urlaub: Die Tabuzeit unter der Woche ruht bis einschließlich 13.01.2027, danach gilt sie von selbst wieder. Datum änderbar unter Wohlbefinden. Freie Kalendertage, Nachtruhe und Tageslimit bleiben, wie du sie eingestellt hast.'
+  ] },
   { v: '5.34', date: '2026-12-29', items: [
     '📈 Puls-Momente: Steigt oder fällt dein Puls deutlich, hält die App die ganze Lage fest (Spiel, Bewegung, letzte Worte) und schreibt sie ins Protokoll. Verändert wird dadurch noch nichts - erst sammeln, dann auswerten. Nie bei „Zu zweit“, „Wünsche ansprechen“ oder Testgesprächen.'
   ] },

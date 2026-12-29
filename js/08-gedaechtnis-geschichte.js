@@ -2662,6 +2662,11 @@ try {
     localStorage.setItem('companion_nightOff431', '1');
   }
 } catch (e) { quietErr(e); }
+// 5.35: Urlaub - bis zu diesem Tag (einschließlich) ruht nur die Tabuzeit tagsüber. Auf Wunsch einmalig bis 13.01.2027
+// gesetzt (frei zwischen den Jahren). Danach gilt die Tabuzeit von selbst wieder.
+try { if (!localStorage.getItem('companion_holidaySet535')) { localStorage.setItem('companion_holidayUntil', '2027-01-13'); localStorage.setItem('companion_holidaySet535', '1'); } } catch (e) { quietErr(e); }
+function holidayUntil() { const v = localStorage.getItem('companion_holidayUntil') || ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+function onHoliday(now) { const u = holidayUntil(); return !!u && dayKey(now) <= u; }
 // Tabuzeit tagsüber: „8-17-12345" = 8 bis 17 Uhr an Mo-Fr (0 = Sonntag)
 function workWindow(v) {
   if (v === '' || v == null) return null;
@@ -2763,7 +2768,7 @@ function blockedReason() {
   const pu = +(localStorage.getItem('companion_pauseUntil') || 0);
   if (pu > now.getTime()) return { title: 'Erst mal Pause.', text: `Nach dem Höhepunkt ist hier ${c.after === 'day' ? 'für heute' : 'eine Weile'} zu - so hast du es dir eingerichtet. Wieder offen ab ${new Date(pu).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${new Date(pu).toDateString() !== now.toDateString() ? ' morgen' : ''}.` };
   if (c.night !== '' && inNight(c.night, h)) { const w = nightWindow(c.night); return { title: 'Nachtruhe.', text: `Zwischen ${w.from} und ${w.to} Uhr ist hier zu. Schlaf gut.` }; }
-  if (c.work !== '' && inWork(c.work, now)) { const w = workWindow(c.work); return { title: 'Gerade Tabuzeit.', text: `${workDaysLabel(w.days).replace(/^t/, 'T')} zwischen ${w.from} und ${w.to} Uhr ist hier zu - so hast du es dir eingerichtet. Ab ${w.to} Uhr ist wieder offen.` }; }
+  if (c.work !== '' && !onHoliday(now) && inWork(c.work, now)) { const w = workWindow(c.work); return { title: 'Gerade Tabuzeit.', text: `${workDaysLabel(w.days).replace(/^t/, 'T')} zwischen ${w.from} und ${w.to} Uhr ist hier zu - so hast du es dir eingerichtet. Ab ${w.to} Uhr ist wieder offen.` }; }
   if (wellDays().includes(dayKey())) return { title: 'Heute ist ein freier Tag.', text: 'Du hast dir diesen Tag im Kalender freigenommen. Morgen ab 5 Uhr ist wieder offen.' };
   const wd = new Date(now.getTime() - 5 * 3600000).getDay();
   if (c.free !== '' && +c.free === wd) return { title: 'Heute ist dein freier Tag.', text: 'Einmal pro Woche ist hier zu - das hast du dir selbst so eingerichtet.' };
@@ -2827,6 +2832,7 @@ function renderWell() {
   els.wellLimit.value = String(c.limit); els.wellBreak.value = String(c.break); els.wellNight.value = nw ? String(nw.from) : ''; els.wellFree.value = c.free; els.wellAfter.value = c.after;
   const ne = document.getElementById('wellNightEnd'); if (ne) { ne.value = String(nw ? nw.to : 6); ne.disabled = !nw; }
   renderWellWork(c);
+  const hu = document.getElementById('wellHoliday'); if (hu) hu.value = holidayUntil();
   renderWellCal();
   const t = Math.round(usageToday() / 60);
   els.wellStatus.textContent = `Heute: ${t} Minuten${c.limit ? ' von ' + c.limit : ''}.`;

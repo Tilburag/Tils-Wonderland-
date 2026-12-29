@@ -880,6 +880,22 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.35: Urlaub - Tabuzeit ruht bis zum Datum und gilt danach wieder', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const gesetzt = holidayUntil();
+      safeSet('companion_well', JSON.stringify({ work: '0-24-0123456' }));
+      localStorage.setItem('companion_holidayUntil', '2099-01-01'); const frei = blockedReason();
+      localStorage.setItem('companion_holidayUntil', '2000-01-01'); const zu = blockedReason();
+      return { gesetzt, frei: frei && frei.title, zu: zu && zu.title, a: onHoliday(new Date(2027, 0, 1)) };
+    });
+    expect(r.gesetzt === '2027-01-13', 'einmalig gesetzt: ' + r.gesetzt);
+    expect(!r.frei && r.zu === 'Gerade Tabuzeit.', 'Sperre: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.34: Puls-Momente halten die Lage fest, aber nicht bei Testgesprächen', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

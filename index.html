@@ -634,6 +634,8 @@
         </select>
       </div>
       <div id="wellWorkDays" style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; margin:6px 0 0;"></div>
+      <label for="wellHoliday" style="margin-top:10px;">Urlaub: Tabuzeit aus bis (leer = gilt)</label>
+      <input type="date" id="wellHoliday" onchange="safeSet('companion_holidayUntil', this.value); renderWell(); wellTick();">
       <p class="hint" style="margin-top:4px;">Zum Beispiel während der Arbeit: an den markierten Wochentagen ist die App in diesem Zeitraum zu. Tage antippen zum An- und Abwählen.</p>
       <div style="display:flex; align-items:center; gap:8px; margin:10px 0 0;">
         <span style="font-size:13.5px; flex:1;">Freie Tage pro Woche (gesperrt)</span>
