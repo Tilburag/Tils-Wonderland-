@@ -2341,6 +2341,7 @@ async function runStory() {
     highlightChunk(i);
     setStoryProgress((i + 1) / story.chunks.length);
     try { fwPrefetchChunks(story.chunks.slice(i + 1, i + 3)); } catch (e) { quietErr(e); }   // Gerät rechnet selbst: nächste Wellen schon einspielen
+    try { bodyHear(chunk.role, chunk.text); } catch (e) { quietErr(e); }   // 5.39: Stellung aus dem Text
     schedulePhases(chunk, current.durationMs);
     try { storySoundscape(i, current.durationMs, myGen); } catch (e) { quietErr(e); }
     noteSpeaker(chunk.role);

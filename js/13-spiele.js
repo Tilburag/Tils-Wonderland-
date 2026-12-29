@@ -1544,6 +1544,8 @@ function dlFinish() {
 const OW_LOG = 'companion_silentLog';
 const owState = { on: false, startAt: 0, T: 0, F: 0, timer: null, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], audio: null, wake: null, finalAt: 0, edgeAt: 0, micByUs: false };
 function owLogList() { try { return JSON.parse(localStorage.getItem(OW_LOG) || '[]'); } catch (e) { return []; } }
+// 5.39: Auswahl, wie es sich anfühlen soll. '' = wie bisher (Stand 5.25, unverändert)
+const OW_ARTS = [['', '🤫 Wie bisher - bunt gemischt'], ['mund', '👄 Blowjob'], ['hand', '✋ Handjob'], ['busen', '🍒 Zwischen den Brüsten'], ['reiten', '🐎 Reiten'], ['doggy', '🍑 Von hinten'], ['missionar', '🛏 Missionar'], ['wechsel', '🔀 Stellungswechsel - alles nacheinander']];
 // Bewegungs-Bausteine je Stufe (Namen aus der Musterbibliothek). Stufe 1 gemütlich … 4 Finale.
 const OW_POOL = [
   ['tief_langsam', 'gleiten', 'wiegen', 'welle', 'schaukeln', 'ganze_laenge', 'tauchen', 'herzschlag', 'wellen_runter'],
@@ -1593,6 +1595,13 @@ function owSheet() {
       <div style="font-size:44px;margin:18px 0 4px;" class="owState-minv">10 min</div>
       <input type="range" class="owState-min" min="1" max="30" step="1" style="width:100%;">
       <div style="display:flex;justify-content:space-between;font-size:12px;color:#8a7d96;"><span>1 min</span><span>30 min</span></div>
+      <label style="display:block;text-align:left;margin:16px 0 4px;font-size:13px;">Wie soll es sich anfühlen?</label>
+      <select class="owState-art" style="width:100%;">${OW_ARTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <div class="owState-more" style="display:none;">
+        <select class="owState-src" style="width:100%;margin-top:8px;"></select>
+        <label style="display:flex;align-items:center;gap:8px;justify-content:center;margin:12px 0 0;font-weight:normal;"><input type="checkbox" class="owState-fx" style="width:auto;"> Zwischendurch übernatürliche Effekte</label>
+        <p class="hint owState-srcinfo" style="color:#a99bb5;margin:6px 0 0;"></p>
+      </div>
       <label style="display:flex;align-items:center;gap:8px;justify-content:center;margin:16px 0 4px;font-weight:normal;"><input type="checkbox" class="owState-mic" style="width:auto;"> Körpergeräusche auswerten (Mikrofon)</label>
       <p class="hint owState-state" style="color:#a99bb5;"></p>
       <button type="button" class="btn-primary owState-start" style="width:100%;margin-top:14px;font-size:18px;padding:14px;">▶ Start</button>
@@ -1610,6 +1619,9 @@ function owSheet() {
   const minIn = m.querySelector('.owState-min'), minV = m.querySelector('.owState-minv');
   minIn.oninput = () => { minV.textContent = minIn.value + ' min'; safeSet('companion_silentMin', minIn.value); };
   m.querySelector('.owState-mic').onchange = (e) => safeSet('companion_silentMic', e.target.checked ? '1' : '0');
+  m.querySelector('.owState-art').onchange = (e) => { safeSet('companion_silentArt', e.target.value); owSources(); };
+  m.querySelector('.owState-src').onchange = (e) => { safeSet('companion_silentSrc', e.target.value); owSources(); };
+  m.querySelector('.owState-fx').onchange = (e) => safeSet('companion_silentFx', e.target.checked ? '1' : '0');
   m.querySelector('.owState-start').onclick = () => owStart(+minIn.value);
   m.querySelector('.owState-close').onclick = () => { m.style.display = 'none'; };
   m.querySelector('.owState-came').onclick = () => owCame('Knopf');
@@ -1621,6 +1633,9 @@ function openSilentGame() {
   const mins = Math.max(1, Math.min(30, +(localStorage.getItem('companion_silentMin') || 10)));
   m.querySelector('.owState-min').value = mins; m.querySelector('.owState-minv').textContent = mins + ' min';
   m.querySelector('.owState-mic').checked = localStorage.getItem('companion_silentMic') !== '0';
+  m.querySelector('.owState-fx').checked = localStorage.getItem('companion_silentFx') !== '0';
+  m.querySelector('.owState-art').value = OW_ARTS.some(x => x[0] === localStorage.getItem('companion_silentArt')) ? localStorage.getItem('companion_silentArt') : '';
+  owSources(); try { flLoad(true).then(owSources).catch(quietErr); } catch (e) { quietErr(e); }
   const parts = [];
   try { parts.push(device1.isConnected() ? '✓ Gerät 1 verbunden' : '⚠ Gerät 1 ist nicht verbunden - erst unter Einstellungen → Gerät verbinden'); } catch (e) { quietErr(e); }
   try { parts.push(hr.connected ? `✓ Pulsgurt (${hr.bpm || '…'} /min)` : 'Pulsgurt nicht verbunden (geht auch ohne)'); } catch (e) { quietErr(e); }
@@ -1633,16 +1648,20 @@ function openSilentGame() {
 }
 async function owStart(min) {
   if (owState.on) return;
-  const T = Math.max(1, Math.min(30, min)) * 60000;
+  const art = localStorage.getItem('companion_silentArt') || '', orig = art ? owOriginal(art) : null;
+  if (orig) min = Math.max(0.5, flPoints(orig).reduce((s, x) => s + x.gap, 0) / 60000);   // Original: so lange, wie der Mitschnitt ist
+  const T = orig ? min * 60000 : Math.max(1, Math.min(30, min)) * 60000;
   let F = T * 0.3; try { F = Math.min(T * 0.45, Math.max(T * 0.2, dlFinalMs(T))); } catch (e) { quietErr(e); }
-  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0, hist: [], segAt: 0 });
+  Object.assign(owState, { on: true, startAt: Date.now(), T, F, nextAt: 0, segL: -1, segName: '', L: 0, level: null, peak: 0, peakAt: 0, cameAt: 0, endAt: 0, lastNames: [], finalAt: 0, edgeAt: 0, hist: [], segAt: 0, art });
   const m = owSheet(); m.querySelector('.owState-setup').style.display = 'none'; m.querySelector('.owState-run').style.display = '';
-  logEvent('msg', { role: 'system', text: `🤫 Ohne Worte: ${min} min, Finale etwa ${Math.round(F / 1000)} s vor Schluss${hr.connected ? ', mit Puls' : ''}.` });
+  logEvent('msg', { role: 'system', text: `🤫 Ohne Worte${art ? ' · ' + OW_ARTS.find(x => x[0] === art)[1] + (orig ? ' · Original „' + orig.titel + '"' : ' · ähnlich') : ''}: ${Math.round(min * 10) / 10} min, Finale etwa ${Math.round(F / 1000)} s vor Schluss${hr.connected ? ', mit Puls' : ''}.` });
   // wach bleiben: Bildschirm an (gedimmt) + leiser Hintergrundton, damit das Handy die Steuerung nicht schlafen legt
   try { if (navigator.wakeLock) owState.wake = await navigator.wakeLock.request('screen'); } catch (e) { quietErr(e); }
   try { if (!owState.audio) { owState.audio = new Audio(bgNoiseUrl()); owState.audio.loop = true; } owState.audio.play().catch(() => {}); } catch (e) { quietErr(e); }
   if (localStorage.getItem('companion_silentMic') !== '0') { try { if (!micSense.analyser) { owState.micByUs = true; await startMicSense(); } } catch (e) { quietErr(e); } }
+  if (!owState.on) return;   // während des Wartens gestoppt
   clearInterval(owState.timer); owState.timer = setInterval(owTick, 1000); owTick();
+  if (art) owsStart(art, orig);
 }
 // 5.24: geglättet - Median der letzten Sekunden (seit 5.25: 5 s). Im Test am 20.12. sprang der Wert zwischen 0 und 55 hin und her
 // (Pulsgurt meldete 63 → 187 → 111 in einer Minute, wohl schlechter Hautkontakt) und die Muster wechselten im Sekundentakt.
@@ -1652,6 +1671,86 @@ function owLevel() {
   if (v != null) owState.hist.push({ t: now, v });
   if (!owState.hist.length) return null;
   const s = owState.hist.map(x => x.v).sort((a, b) => a - b); return s[Math.floor(s.length / 2)];
+}
+// Edge/Welle: ab und zu ein eigenes Muster passend zur Stufe
+function owEdge(L, now) {
+  try {
+    if (edgeConnected() && now - owState.edgeAt > 25000 && Math.random() < (owState.art ? 0.05 : 0.5)) {
+      const opts = [['welle', 'atem'], ['aufwärts', 'brandung', 'links-rechts'], ['pulskette', 'zickzack', 'brandung stark'], ['anschwellen stark', 'pulskette stark', 'aufwärts stark']][owBand(L)];
+      edgeCommand('edge ' + opts[Math.floor(Math.random() * opts.length)] + ' 12s'); owState.edgeAt = now;
+    }
+  } catch (err) { quietErr(err); }
+}
+// ---------- 5.39: Ohne Worte nach echten Mitschnitten ----------
+// Entweder das Original oder ähnlich neu gemischt: Bausteine aus den Mitschnitten, gewählt nach der gewünschten Intensität.
+// Gibt es zu einer Art noch keinen Mitschnitt, erzeugt das Körpermodell die Bewegung.
+const ows = { token: 0, timer: null, queue: [], blocks: [], used: [], gens: {}, orig: false, L: 0, p: 0.5, art: '', artAt: 0, fxAt: 0, first: 0, name: '' };
+function owsRecs(art) { return (fapLib.recs || []).filter(r => art === 'wechsel' ? true : r.art === art); }
+function owOriginal(art) { const id = localStorage.getItem('companion_silentSrc') || ''; return id ? owsRecs(art).find(r => r.id === id) || null : null; }
+function owSources() {
+  const m = document.getElementById('owSheet'); if (!m) return;
+  const art = m.querySelector('.owState-art').value, more = m.querySelector('.owState-more'); more.style.display = art ? '' : 'none';
+  const recs = art ? owsRecs(art) : [], src = m.querySelector('.owState-src'), cur = localStorage.getItem('companion_silentSrc') || '';
+  src.innerHTML = '<option value="">✨ Ähnlich, immer neu gemischt</option>' + recs.map(r => { const s = Math.round(flPoints(r).reduce((a, x) => a + x.gap, 0) / 1000); return `<option value="${esc(r.id)}">🎞 Original: ${esc(r.titel)} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})${r.good ? ' ⭐' : ''}</option>`; }).join('');
+  src.value = recs.some(r => r.id === cur) ? cur : '';
+  const orig = !!src.value; m.querySelector('.owState-fx').parentElement.style.display = orig ? 'none' : 'flex';
+  m.querySelector('.owState-min').disabled = !!(art && orig);
+  m.querySelector('.owState-srcinfo').textContent = !art ? '' : orig ? 'Läuft einmal so ab wie aufgenommen. Die Zeit oben gilt dann nicht. Vorspul-Pausen sind gekürzt.'
+    : art === 'wechsel' ? 'Wechselt etwa jede Minute die Stellung.' : recs.length ? `Aus ${recs.length} Mitschnitt${recs.length === 1 ? '' : 'en'} neu zusammengesetzt.` : 'Dazu gibt es noch keinen Mitschnitt - die Bewegung kommt aus dem Körpermodell (geschätzt).';
+}
+function owsStart(art, orig) {
+  const token = ows.token + 1;
+  Object.assign(ows, { token, queue: orig ? flPoints(orig) : [], blocks: flBlocks((fapLib.recs || []).filter(r => r.art)), used: [], gens: {}, orig: !!orig, L: owState.L, p: 0.5, art: art === 'wechsel' ? '' : art, mix: art === 'wechsel', artAt: 0, fxAt: Date.now(), first: Date.now(), name: orig ? orig.titel : '' });
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  clearTimeout(ows.timer); ows.timer = setTimeout(() => owsStep(token), 800);
+}
+// Weich fahren: lange Fahrten als Sinusbogen in kleinen Schritten, kurze gerade
+function owsSoft(pts, from) {
+  const out = []; let a = from;
+  pts.forEach(x => {
+    const n = x.ms >= 380 && x.gap >= x.ms * 0.8 ? Math.min(10, Math.round(x.ms / 120)) : 1;
+    if (n < 2) out.push(x);
+    else for (let i = 1; i <= n; i++) { const f = 0.5 - 0.5 * Math.cos(Math.PI * i / n), ms = x.ms / n; out.push({ p: a + (x.p - a) * f, ms, gap: i === n ? Math.max(ms, x.gap - x.ms * (n - 1) / n) : ms }); }
+    a = x.p;
+  });
+  return out;
+}
+function owsFill() {
+  const L = ows.L = owState.L, now = Date.now();
+  if (ows.mix && (now - ows.artAt > 45000 + Math.random() * 45000 || !ows.art)) {
+    const opts = Object.keys(BODY).filter(k => k !== ows.art && k !== 'loeffel' && (L < 0.8 || k !== 'missionar')); ows.art = opts[Math.floor(Math.random() * opts.length)]; ows.artAt = now;
+  }
+  const mine = ows.blocks.filter(b => b.art === ows.art);
+  let pts;
+  if (mine.length >= 3) { const b = flPickBlock(mine, L, ows.p, ows.used.slice(-Math.floor(mine.length / 2))); ows.used = ows.used.concat(b).slice(-40); pts = flVary(b); }
+  else { const g = ows.gens[ows.art] = ows.gens[ows.art] || bodyGenerator(ows.art); pts = []; let t = 0; while (t < 8000) { const x = g(L); pts.push(x); t += x.gap; } }
+  const name = FL_ART[ows.art] || ows.art;
+  if (name !== ows.name) { ows.name = name; logEvent('msg', { role: 'system', text: `🤫 ${owFmt(now - owState.startAt)} · ${name} (${mine.length >= 3 ? 'aus Mitschnitten gemischt' : 'Körpermodell'}) · Intensität ${Math.round(L * 100)}` }); }
+  owState.segName = name; ows.queue = owsSoft(pts, ows.p);
+}
+const OWS_FX = ['zitterhub', 'wellenhub', 'huebchen', 'schwebung', 'wellen_hoch', 'wellen_runter', 'zittern_oben'];
+function owsStep(token) {
+  if (!owState.on || owState.cameAt || token !== ows.token) return;
+  const now = Date.now();
+  if (!ows.queue.length) {
+    ows.orig = false;
+    if (localStorage.getItem('companion_silentFx') !== '0' && owState.L > 0.35 && now - ows.fxAt > 50000 && Math.random() < 0.5) {
+      ows.fxAt = now; const n = OWS_FX[Math.floor(Math.random() * OWS_FX.length)], dur = 5000 + Math.random() * 4000;
+      let s = null; try { s = (expandPattern(n, owState.L > 0.7 ? 'schnell' : 'mittel') || [])[0]; } catch (e) { quietErr(e); }
+      if (s) {
+        try { if (device1.isConnected()) device1.runSequence([Object.assign({}, s, { ms: 0, fx: undefined })]); } catch (e) { quietErr(e); }
+        logEvent('msg', { role: 'system', text: `🤫 ✨ Effekt: ${n}` });
+        ows.timer = setTimeout(() => { if (!owState.on || owState.cameAt || token !== ows.token) return; try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } ows.p = 0.5; ows.timer = setTimeout(() => owsStep(token), 1300); }, dur);
+        return;
+      }
+    }
+    owsFill();
+  }
+  const x = ows.queue.shift(); let ms = x.ms, wait = x.gap;
+  if (now - ows.first < 4000) { ms *= 1.6; wait *= 1.6; }   // sanfter Anfang
+  try { if (device1.isConnected()) { const g = device1.limits(), real = device1.passMove(Math.round(g.minPos + x.p * (g.maxPos - g.minPos)), Math.round(ms)) || ms; if (real > ms) wait = Math.max(wait, real); } } catch (e) { quietErr(e); }
+  ows.p = x.p;
+  ows.timer = setTimeout(() => owsStep(token), Math.max(40, wait));
 }
 function owTick() {
   if (!owState.on) return;
@@ -1674,19 +1773,14 @@ function owTick() {
   const bandChange = owState.segL >= 0 && owBand(L) !== owBand(owState.segL);
   // 5.24: ein Muster läuft mindestens 10 s (vorher wechselte es bei springenden Werten nach 2 s schon wieder)
   const age = now - (owState.segAt || 0), drop = owState.segL >= 0 && L < owState.segL - 0.2;
-  if (now >= owState.nextAt || ((bandChange || Math.abs(L - owState.segL) > 0.14) && (age >= 10000 || (drop && age >= 5000)))) {
+  if (owState.art) { if (L < ows.L - 0.2 && !ows.orig) ows.queue = []; owEdge(L, now); }   // Skript-Modus: owsStep fährt selbst
+  else if (now >= owState.nextAt || ((bandChange || Math.abs(L - owState.segL) > 0.14) && (age >= 10000 || (drop && age >= 5000)))) {
     owState.segAt = now;
     const p = owPlan(L);
     owState.lastNames = owState.lastNames.concat([p.name]).slice(-3); owState.segL = L; owState.segName = p.name; owState.nextAt = now + p.dur;
     try { if (device1.isConnected()) device1.runSequence(p.steps); } catch (err) { quietErr(err); }
     logEvent('msg', { role: 'system', text: `🤫 ${owFmt(e)} · Stufe ${owBand(L) + 1} · ${p.name} (${p.tempo}) · Intensität ${Math.round(L * 100)}${owState.level != null ? ' · Körper ' + owState.level : ''}` });
-    // Edge/Welle: ab und zu ein eigenes Muster passend zur Stufe
-    try {
-      if (edgeConnected() && now - owState.edgeAt > 25000 && Math.random() < 0.5) {
-        const opts = [['welle', 'atem'], ['aufwärts', 'brandung', 'links-rechts'], ['pulskette', 'zickzack', 'brandung stark'], ['anschwellen stark', 'pulskette stark', 'aufwärts stark']][owBand(L)];
-        edgeCommand('edge ' + opts[Math.floor(Math.random() * opts.length)] + ' 12s'); owState.edgeAt = now;
-      }
-    } catch (err) { quietErr(err); }
+    owEdge(L, now);
   }
   if (m) {
     const left = owState.T - e;
@@ -1712,6 +1806,7 @@ function owCame(how) {
 function owStop(why) {
   if (!owState.on) return;
   owState.on = false; clearInterval(owState.timer); owState.timer = null;
+  ows.token++; clearTimeout(ows.timer); ows.queue = [];
   try { if (!owState.cameAt) device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
   try { if (edgeConnected()) edgeCommand('edge aus'); } catch (e) { quietErr(e); }
   try { if (owState.wake) owState.wake.release(); } catch (e) { quietErr(e); } owState.wake = null;

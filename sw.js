@@ -25,6 +25,7 @@ const APP_FILES = [
   'js/16-3d-baukasten.js',
   'js/17-3d-editor.js',
   'js/18-3d-foto-live.js',
+  'js/18-koerper.js',
   'js/19-start.js',
 ];
 self.addEventListener('install', (e) => {

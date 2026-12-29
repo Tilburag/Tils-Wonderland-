@@ -1025,6 +1025,79 @@ test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, 
   } finally { await ctx.close(); }
 });
 
+test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const o = {}, S = [
+        ['Ich setze mich langsam auf dich und beginne mich zu bewegen.', 'reiten'], ['Sie reitet ihn ruhig.', 'reiten'], ['Er nimmt sie von hinten.', 'doggy'],
+        ['Sie umarmt ihn von hinten und legt die Arme um ihn.', null], ['Von hinten schmiegt sie sich an.', null], ['Meine Hand gleitet am Schaft entlang.', 'hand'],
+        ['Meine Lippen schließen sich um die Spitze.', 'mund'], ['Meine Zunge an der Spitze, meine Hand am Schaft.', 'mund'], ['Soll ich mich auf dich setzen?', null],
+        ['Später reite ich dich.', null], ['Zwischen meinen weichen Brüsten ist es warm.', 'busen'], ['Ich schlinge die Beine fest um deine Hüfte.', 'missionar'],
+        ['Erst die Hand am Schaft. Dann setze ich mich auf dich.', 'reiten'], ['Schön, dass du da bist. Wie war dein Tag?', null], ['Sie küsst ihn auf den Mund.', null], ['Wir liegen in der Löffelchenstellung.', 'loeffel'],
+      ];
+      o.text = S.map(([s, w]) => [s, w, bodyDetect(s)]).filter(x => x[1] !== x[2]);
+      o.max = Object.fromEntries(Object.keys(BODY).map(k => [k, [150, 450, 800].map(l => Math.round(bodyMaxBpm(BODY[k], l)))]));
+      const alt = characters.slice(); characters.push({ name: 'Testfigur', appearance: 'Frau, 30', notes: '' }, { name: 'Testnixe', appearance: 'Nymphe, 300 Jahre, erwachsen', notes: '' });
+      bodyHear('Testfigur', 'Ich setze mich auf dich.');
+      const w = { low: 0, high: 900, bpm: 190, texture: 'smooth' };
+      const a = bodyShape(w); o.reiten = a.req; o.hint = /Reiten/.test(bodyHint()); o.tremor = bodyShape({ low: 800, high: 850, bpm: 220, texture: 'tremor' }).req.bpm;
+      bodyHear('Testfigur', 'Schön ist das.'); o.bleibt = bodyNow.key;
+      device1.setMotion(w); o.geraet = device1.getState(); device1.setMotion({ texture: 'stop' });
+      bodyHear('Testnixe', 'Ich setze mich auf dich.'); o.magisch = bodyShape(w).req.bpm;
+      bodyHear('Testfigur', 'Ich setze mich auf dich.'); const tf = tempoFloorActive; tempoFloorActive = () => true; o.wunsch = bodyShape(w).req.bpm; tempoFloorActive = tf;
+      localStorage.setItem('companion_bodyModel', '0'); o.aus = bodyShape(w).body; localStorage.removeItem('companion_bodyModel');
+      characters.length = 0; characters.push(...alt); bodyNow.key = null; o.ohne = bodyShape(w).req.bpm;
+      // Ermüdung: an der Grenze gibt es ab und zu langsamere Hübe
+      const lauf = (B, ms) => { const m = { target: { low: 0, high: 600, bpm: 1, texture: 'smooth' }, body: B }; let ruhe = 0; for (let i = 0; i < 1200; i++) { naturalStroke(m, 0, 600, i % 2 === 0, ms); if (m.rest > 0) ruhe++; } return ruhe / 1200; };
+      o.muede = lauf(BODY.reiten, 210); o.frisch = lauf(BODY.reiten, 600);
+      return o;
+    });
+    expect(!r.text.length, 'Stellung falsch erkannt: ' + JSON.stringify(r.text));
+    expect(r.max.hand[1] > r.max.doggy[1] && r.max.doggy[1] > r.max.missionar[1] && r.max.missionar[1] > r.max.reiten[1] && r.max.reiten[2] < 130, 'Höchsttempo: ' + JSON.stringify(r.max));
+    expect(r.reiten.bpm <= 150 && r.reiten.high < 900 && r.reiten.low === 0 && r.hint && r.tremor === 220, 'Reiten begrenzt: ' + JSON.stringify(r.reiten));
+    expect(r.bleibt === 'reiten' && r.geraet.bpm === r.reiten.bpm && r.geraet.high === r.reiten.high, 'am Gerät: ' + JSON.stringify(r.geraet));
+    expect(r.magisch === 190 && r.wunsch === 190 && r.aus === null && r.ohne === 190, 'frei: ' + JSON.stringify(r));
+    expect(r.muede > 0.005 && r.muede < 0.3 && r.frisch === 0, 'Ermüdung: ' + r.muede + ' / ' + r.frisch);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.39: Ohne Worte - wie bisher unverändert, Original, ähnlich gemischt, Körpermodell, Stopp hält alles an', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(f => setTimeout(f, ms));
+      const mach = (n, hoch, ms) => { let t = 0; const z = ['# Kommentar von Til: Blowjob Probe', 't_ms,pos,dauer_ms,puls,atmung']; for (let i = 0; i < n; i++) { const d = ms + (i % 60) * 4; z.push(`${t},${i % 2 ? hoch : 100},${d},,`); t += d; } return z.join('\n'); };
+      const R = flApplySorting([flParse('a_gut.csv', mach(400, 900, 150)), flParse('b.csv', mach(300, 600, 400).replace('Blowjob Probe', '-')), flParse('c.csv', mach(200, 500, 300).replace('Blowjob Probe', 'Reiterstellung'))], { 'b.csv': [{ art: 'mund', von: 0, bis: 60, titel: 'Teil 1' }, { art: 'doggy', von: 60, titel: 'Teil 2' }] });
+      o.arten = R.map(x => x.art + ':' + x.titel);
+      const B = flBlocks(R).filter(b => b.art === 'mund'); o.bau = B.length; const q = L => { let s = 0; for (let i = 0; i < 60; i++) s += flPickBlock(B, L, 0.5, []).energy; return s / 60; }; o.ruhig = q(0.05); o.wild = q(0.95);
+      const v = flVary(B[0]); o.vary = v.every(x => x.p >= 0 && x.p <= 1 && x.ms > 0 && x.gap > 0);
+      for (const k of Object.keys(BODY)) { const g = bodyGenerator(k), P = []; for (let i = 0; i < 800; i++) P.push(g(i < 400 ? 0.1 : 0.95)); const m = L => L.reduce((s, x) => s + x.ms, 0) / L.length; if (!(P.every(x => x.p >= 0 && x.p <= 1 && x.ms >= 100) && m(P.slice(400)) < m(P.slice(0, 400)) * 0.75)) (o.genFehler = o.genFehler || []).push(k); }
+      const soft = owsSoft([{ p: 1, ms: 1200, gap: 1200 }], 0); o.soft = soft.length === 10 && Math.abs(soft[9].p - 1) < 1e-6 && Math.abs(soft.reduce((s, x) => s + x.gap, 0) - 1200) < 2;
+      // echter Lauf mit Attrappe: Gerät zählt Fahrten
+      const fahrten = [], folgen = [], stopps = []; flLoad = async () => (fapLib.recs = R); startMicSense = async () => {};
+      const alt = { c: device1.isConnected, p: device1.passMove, r: device1.runSequence, s: device1.setMotion };
+      device1.isConnected = () => true; device1.passMove = (p, ms) => { fahrten.push([Date.now(), p, ms]); return ms; }; device1.runSequence = s => folgen.push(s); device1.setMotion = s => stopps.push(s);
+      localStorage.setItem('companion_silentMic', '0');
+      const lauf = async (art, src, ms) => { fahrten.length = folgen.length = stopps.length = 0; localStorage.setItem('companion_silentArt', art); localStorage.setItem('companion_silentSrc', src); openSilentGame(); await warte(30); const sel = document.querySelector('.owState-src').value; await owStart(2); const T = owState.T; await warte(ms); const n = fahrten.length, f = folgen.length, name = owState.segName; owStop('Test'); const nach = fahrten.length; await warte(500); return { sel, T, n, f, name, still: fahrten.length === nach, L: device1.limits() }; };
+      o.bisher = await lauf('', '', 700); o.orig = await lauf('mund', 'a_gut.csv', 3000); o.origPos = fahrten.slice(0, 4).map(x => Math.round(x[1]));
+      o.mix = await lauf('mund', '', 3000); o.hand = await lauf('hand', '', 3000); o.wechsel = await lauf('wechsel', '', 2500);
+      o.grenzen = fahrten.every(x => x[1] >= o.wechsel.L.minPos && x[1] <= o.wechsel.L.maxPos);
+      Object.assign(device1, { isConnected: alt.c, passMove: alt.p, runSequence: alt.r, setMotion: alt.s });
+      return o;
+    });
+    expect(r.arten.join() === 'mund:Blowjob,mund:Teil 1,doggy:Teil 2,reiten:Reiten', 'Einordnung: ' + r.arten);
+    expect(r.bau >= 6 && r.wild > r.ruhig * 1.3 && r.vary && !r.genFehler && r.soft, 'Bausteine: ' + JSON.stringify(r));
+    expect(r.bisher.f === 1 && r.bisher.n === 0 && r.bisher.T === 120000, 'wie bisher: ' + JSON.stringify(r.bisher));
+    expect(r.orig.sel === 'a_gut.csv' && r.orig.n > 5 && r.orig.f === 0 && r.orig.T > 60000 && r.orig.T !== 120000, 'Original: ' + JSON.stringify(r.orig));
+    expect(r.origPos[0] < r.origPos[1] && r.origPos[0] === r.origPos[2], 'Original-Verlauf: ' + r.origPos);
+    for (const k of ['orig', 'mix', 'hand', 'wechsel']) expect(r[k].n > 2 && r[k].still, k + ' läuft und hält: ' + JSON.stringify(r[k]));
+    expect(r.mix.name === 'Blowjob' && r.hand.name === 'Handjob' && r.grenzen, 'Art: ' + JSON.stringify([r.mix, r.hand]));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.38: natürliche Hübe - Serien mit Wechseln, erste Serie wie verlangt, Grenzen und Tempo bleiben', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

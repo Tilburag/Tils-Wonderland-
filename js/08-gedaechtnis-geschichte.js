@@ -664,7 +664,7 @@ function inlineMotionBlock() {
 
   return `
 
-${MOTION_PRIORITY}${vocabBlock('marker')}${tempoFloorHint()}
+${MOTION_PRIORITY}${vocabBlock('marker')}${tempoFloorHint()}${bodyHint()}
 
 BEWEGUNG DES GERÄTS - das ist der zweite Teil deiner Aufgabe, genauso wichtig wie der Text. Du steuerst das Gerät mit Markern in doppelten spitzen Klammern direkt im Text. Ein Marker gilt ab der Stelle, an der er steht: Setze ihn VOR die Worte, zu denen die Bewegung gehört - gern mitten im Satz. Die App startet ihn genau in dem Moment, in dem diese Worte gesprochen werden.
 
@@ -1571,7 +1571,7 @@ async function askEnsemble(userText, options) {
       try {
         const raw = await callProvider(
           provider,
-          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() + profileHint() : ''),
+          buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() + profileHint() + bodyHint() : ''),
           [{ role: 'user', content: 'Gib die Bewegungsdaten für die oben angegebenen Textabschnitte zurück.' }],
           0.3,
           // Short JSON, but a reasoning model still thinks first - and an empty
@@ -1671,6 +1671,7 @@ async function askEnsemble(userText, options) {
       if (i === pieces.length - 1) nearEnd();
       if (sfxPlan[i]) playSfx(sfxPlan[i], generation);
       noteSpeaker(pieces[i].role);
+      try { bodyHear(pieces[i].role, pieces[i].text); } catch (e) { quietErr(e); }   // 5.39: Stellung aus dem Text
       try { setMotionTint(pieces[i].role, pieces[i].text); } catch (e) { quietErr(e); }
       try { notePose(pieces[i].role, pieces[i].text, pieces[i].role === 'narrator'); if (pieces[i].role !== 'narrator') window.__lastVoiceRole = pieces[i].role; } catch (e) { quietErr(e); }
       try { if (typeof avk2MaybeSwap === 'function') avk2MaybeSwap(pieces[i].role, pieces[i].text); } catch (e) { quietErr(e); }

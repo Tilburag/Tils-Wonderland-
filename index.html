@@ -307,6 +307,7 @@
       <input type="text" id="d1Ip" placeholder="z.B. 192.168.1.50 - oder handy:VERBINDUNGSSCHLÜSSEL">
       <p class="hint" style="margin:4px 0 0;">The Handy (Versuch, ungetestet): statt der IP <b>handy:</b> und den Verbindungsschlüssel aus der Handy-App eintragen, z. B. handy:AbC123xy. Die App steuert ihn dann über die Handy-Cloud (Direktmodus HDSP).</p>
       <label style="margin-top:8px;display:flex;gap:8px;align-items:center;"><input type="checkbox" id="d1Natural" onchange="safeSet('companion_natural', this.checked ? '1' : '0')" checked> Natürliche Hübe (Tempo und Tiefe schwanken wie bei einem Menschen)</label>
+      <label style="margin-top:8px;display:flex;gap:8px;align-items:center;"><input type="checkbox" id="d1Body" onchange="safeSet('companion_bodyModel', this.checked ? '1' : '0')" checked> Körpermodell (Tempo und Tiefe passen zur Stellung, von der gerade die Rede ist)</label>
       <label for="d1Sleeve" style="margin-top:8px;">Aufsatz (fürs Protokoll - worauf du reagierst)</label>
       <select id="d1Sleeve" onchange="safeSet('companion_d1_sleeve', this.value)"><option value="">nicht angegeben</option><option value="eigenbau">Eigenbau (TPU-Kern, gedruckte Schale)</option><option value="handy-truegrip2">The Handy TrueGrip Gen 2</option><option value="anderer">anderer</option></select>
       <details style="margin-top:8px;">
@@ -1490,6 +1491,7 @@
 <script src="js/16-3d-baukasten.js"></script>
 <script src="js/17-3d-editor.js"></script>
 <script src="js/18-3d-foto-live.js"></script>
+<script src="js/18-koerper.js"></script>
 <script src="js/19-start.js"></script>
 </body>
 </html>

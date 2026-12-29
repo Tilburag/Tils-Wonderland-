@@ -1124,17 +1124,27 @@ class HandySocket {
 const NATURAL_TEXTURES = ['smooth', 'sine', 'accel'];
 function naturalOn() { try { return localStorage.getItem('companion_natural') !== '0'; } catch (e) { return true; } }
 // Neue Serie. v = 0 (schnell) bis 1 (langsam), wide = 0 bis 1 (in sehr kleinen Bereichen kaum Abweichung)
-function naturalPhrase(prev, v, wide, r) {
-  const x = r(), n = r();
-  let d = x < 0.38 ? 0.92 + r() * 0.08 : x < 0.62 ? 0.68 + r() * 0.24 : x < 0.9 ? 0.32 + r() * 0.3 : prev.depth;
+// B = Steckbrief der Stellung (js/18-koerper.js) oder nichts
+function naturalPhrase(prev, v, wide, r, B) {
+  const x = r(), n = r(), short = B ? B.short : 0.28, rest = 0.9 - short, len = B ? B.len : 1, one = 0.56 / Math.max(0.8, len);
+  let d = x < rest * 0.61 ? 0.92 + r() * 0.08 : x < rest ? 0.68 + r() * 0.24 : x < 0.9 ? 0.32 + r() * 0.3 : prev.depth;
   d = 1 - (1 - d) * (0.65 + 0.5 * v) * wide;
   const drift = Math.log(prev.f) * 0.45 + (r() + r() - 1) * 0.6;
   return {
-    left: n < 0.56 ? 1 : n < 0.78 ? 2 + Math.floor(r() * 2) : 4 + Math.floor(r() * 8),
+    left: n < one ? 1 : n < one + (1 - one) / 2 ? 2 + Math.floor(r() * 2 * len) : 4 + Math.floor(r() * 8 * len),
     depth: Math.max(0.3, Math.min(1, d)),
-    top: d > 0.9 || r() < 0.6,                 // kürzere Hübe: 60 % am oberen Ende, sonst am unteren
+    top: d > 0.9 || r() < (B ? 1 - B.bottom : 0.6),   // kürzere Hübe: 60 % am oberen Ende, sonst am unteren (je Stellung anders)
     f: Math.exp(Math.max(-0.42, Math.min(0.42, drift))),
   };
+}
+// 5.39: Ermüdung - wer lange nah an seiner Grenze arbeitet, wird für ein paar Hübe langsamer und zieht dann wieder an
+function naturalTired(m, B, ms, span, r) {
+  if (!B || B.free) { m.tired = 0; m.rest = 0; return 1; }
+  if (m.rest > 0) { m.rest--; return 1.35; }
+  const load = (30000 / Math.max(1, ms)) / bodyMaxBpm(B, span);
+  m.tired = Math.max(0, (m.tired || 0) + (load > 0.7 ? load - 0.6 : -0.5) * ms / 30000);
+  if (m.tired < 1) return 1;
+  m.tired = 0.35; m.rest = 5 + Math.floor(r() * 5); return 1.2;
 }
 // Liefert für einen halben Hub Ziel, Fahrzeit und Verweilzeit. m merkt sich die laufende Serie.
 function naturalStroke(m, low, high, goingUp, ms, rnd) {
@@ -1142,6 +1152,7 @@ function naturalStroke(m, low, high, goingUp, ms, rnd) {
   const span = Math.max(0, high - low);
   const t = m.target, key = t ? [Math.round(t.low), Math.round(t.high), Math.round(t.bpm), t.texture].join('|') : '-';
   const v = Math.max(0, Math.min(1, (ms - 150) / 650)), wide = Math.max(0, Math.min(1, span / 250));
+  const B = m.body || null;
   let p = m.nPhrase;
   if (!p || m.nKey !== key) {
     // Neue Vorgabe: die erste Serie genau so, wie verlangt - sonst passt es nicht zu den Worten
@@ -1150,13 +1161,13 @@ function naturalStroke(m, low, high, goingUp, ms, rnd) {
   } else if (!goingUp && --p.left <= 0) {      // gewechselt wird oben, vor dem Weg nach unten
     const back = m.nBack; m.nBack = null;
     if (back && r() < 0.6) p = Object.assign({}, back, { left: 1 + Math.floor(r() * 4) });   // nach einem einzelnen Ausreißer zurück in den alten Zug
-    else { const old = p; p = naturalPhrase(old, v, wide, r); if (p.left === 1) m.nBack = old; }
+    else { const old = p; p = naturalPhrase(old, v, wide, r, B); if (p.left === 1) m.nBack = old; }
     m.nPhrase = p;
   }
   const lo = p.top ? high - span * p.depth : low, hi = p.top ? high : low + span * p.depth;
-  const jitter = span * 0.03 * (0.5 + v);
+  const jitter = span * 0.03 * (0.5 + v), ratio = B ? B.ratio : 1.1;
   const pos = goingUp ? hi - r() * jitter : lo + r() * jitter;
-  const f = p.f * Math.pow(p.depth, 0.73) * 1.13 * (goingUp ? 1.05 : 0.95) * (1 + (r() - 0.5) * 0.2);
+  const f = p.f * Math.pow(p.depth, 0.73) * 1.13 * (goingUp ? 2 * ratio : 2) / (1 + ratio) * (1 + (r() - 0.5) * 0.2) * naturalTired(m, B, ms, span, r);
   const dwell = goingUp && r() < 0.01 + 0.03 * v ? Math.round(250 + r() * 500) : 0;
   return { pos: Math.max(low, Math.min(high, pos)), ms: Math.max(MOTION_LIMITS.minIntervalMs, Math.round(ms * f)), dwell };
 }
@@ -1645,6 +1656,9 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     else if (req && req.texture === 'stop') state.lastRawReq = null;
     req = edgeCapRequest(wishRequest(gameRequest(req), getSettings()));
     const m = state.motion;
+    // 5.39: Körpermodell - passt die Vorgabe zur Stellung aus dem Text (Trägheit, Hublänge)?
+    m.body = null;
+    if (settingsPrefix === 'd1' && typeof bodyShape === 'function') { try { const b = bodyShape(req); req = b.req; m.body = b.body; } catch (e) { quietErr(e); } }
     const { minPos, maxPos, speedCap } = getSettings();
     const span = Math.max(1, maxPos - minPos);
     const toDevice = (v) => minPos + (Math.max(0, Math.min(999, v)) / 999) * span;
@@ -1813,7 +1827,8 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
     // 5.28/5.38: „Natürlich" - Serien fast gleicher Hübe mit Wechseln dazwischen (siehe naturalStroke).
     // Nur für die normalen Hübe - Zittern, Stöße und Wellen bleiben, wie sie sind.
     m.natDwell = 0;
-    if (naturalOn() && NATURAL_TEXTURES.includes(m.texture)) {
+    // „Ohne Worte - wie bisher" läuft bewusst ohne: so, wie es am 20.12. gut war (App 5.25)
+    if (naturalOn() && NATURAL_TEXTURES.includes(m.texture) && !(typeof owState !== 'undefined' && owState.on && !owState.art)) {
       const n = naturalStroke(m, c.low, c.high, m.goingUp, stepMs);
       pos = n.pos; stepMs = n.ms; m.natDwell = n.dwell;
     }

@@ -683,7 +683,7 @@ const DEFAULT_STORY_IDEA = `Nach einem langen Tag kommt sie dazu, wir haben den 
 els.device1Desc.value = localStorage.getItem('companion_device1Desc') || DEFAULT_DEVICE1_DESC;
 els.device2Desc.value = localStorage.getItem('companion_device2Desc') || '';
 els.d1Ip.value = localStorage.getItem('companion_d1_ip') || '';
-try { const n = document.getElementById('d1Natural'); if (n) n.checked = localStorage.getItem('companion_natural') !== '0'; } catch (e) { quietErr(e); }
+try { const n = document.getElementById('d1Natural'); if (n) n.checked = localStorage.getItem('companion_natural') !== '0'; const b = document.getElementById('d1Body'); if (b) b.checked = localStorage.getItem('companion_bodyModel') !== '0'; } catch (e) { quietErr(e); }
 try { const s = document.getElementById('d1Sleeve'); if (s) s.value = localStorage.getItem('companion_d1_sleeve') || ''; } catch (e) { quietErr(e); }
 els.d2Ip.value = localStorage.getItem('companion_d2_ip') || '';
 
@@ -1560,8 +1560,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.38';
+const APP_VERSION = '5.39';
 const CHANGELOG = [
+  { v: '5.39', date: '2026-12-29', items: [
+    '🧍 Körpermodell: Die App erkennt aus dem Gesprochenen, wie ihr gerade zusammen seid (Hand, Mund, Brüste, Reiten, von hinten, Missionar, Löffelchen), und passt Tempo, Tiefe und Trägheit an. Ein ganzer Körper kann nicht so schnell sein wie eine Hand. Übernatürliche Figuren sind davon frei. Abschaltbar unter Gerät 1.',
+    '🤫 Ohne Worte: Oben wählst du jetzt, wie es sich anfühlen soll. „Wie bisher“ läuft genau wie beim letzten Mal. Sonst fährt die App deine FapTap-Mitschnitte im Original ab oder mischt daraus immer neue, ähnliche Abläufe - auf Wunsch mit übernatürlichen Effekten.',
+    '🐎 Muster „reiten“ korrigiert: Es war zu schnell, gemessen sind etwa 110 Hübe pro Minute.'
+  ] },
   { v: '5.38', date: '2026-12-29', items: [
     '🌊 Natürlichere Bewegungen, gelernt aus deinen FapTap-Mitschnitten: Hübe kommen jetzt in kleinen Serien mit klaren Wechseln, statt dass jeder Hub anders ausgewürfelt wird. Kurze Hübe gehen schneller, schnelle sind gleichmäßiger.',
     '🎬 Fünf neue Muster aus echten Verläufen: „necken_bis_finale“, „reiten“, „von_hinten“, „umschlossen“ und „wechselspiel“. Die Figuren kennen sie, und du findest sie bei den Bewegungen unter „Muster“.',
