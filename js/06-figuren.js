@@ -3817,6 +3817,18 @@ function figureFromFields(f) {
   if (!clean.gender || clean.gender === 'offen') clean.gender = normalizeGender(draft.gender, clean.appearance, clean.notes);
   return clean;
 }
+// 5.42: Ein Textblock kennt weder Bild noch Gelerntes. Ohne das hier stand eine
+// schon vorhandene Figur nach dem Übernehmen ohne Porträt, ohne Stamm-Bild und
+// ohne alles da, was sie über die Abende gelernt hatte.
+function keepFromOldVersion(clean, old, fields) {
+  if (!old) return;
+  // steht nie im Text: immer mitnehmen
+  ['image', 'imageKey', 'anchorKey', 'variantKey', 'lookTag', 'lookTagSrc', 'learned', 'phantom', 'places', 'placesSrc', 'voice', 'sigWords', 'toyPref', 'toyWish']
+    .forEach(k => { const v = clean[k]; if (!v || (typeof v === 'object' && !Object.keys(v).length)) clean[k] = old[k]; });
+  // stünde im Text, fehlt aber im Block: der alte Stand gilt weiter (eine leere Zeile leert das Feld wie bisher)
+  IMPORT_FIELDS.forEach(([k]) => { if (k !== 'name' && k !== 'voiceName' && fields[k] === undefined && old[k] !== undefined) clean[k] = old[k]; });
+  if (!clean.elevenVoice && !clean.isUser) clean.elevenVoice = old.elevenVoice || '';
+}
 function importFigures(text, opts) {
   const forceNew = !!(opts && opts.forceNew);
   const blocks = parseFigureBlocks(text);
@@ -3839,6 +3851,7 @@ function importFigures(text, opts) {
       }
       if (existing) {
         clean.figureId = existing.id;
+        keepFromOldVersion(clean, latestVersion(existing), f);
         storeCharacterVersion(clean, true);
         done.push(clean.name + ' (neue Version)');
       } else {

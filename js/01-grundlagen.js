@@ -1396,7 +1396,9 @@ els.importSettingsBtn.onclick = async () => {
   if (!password) { els.importSettingsBtn.dataset.mode = ''; setBackupInfo('Bitte das Kennwort der Sicherung eintragen.', true); return; }
   const portraitsOnly = els.importSettingsBtn.dataset.mode === 'portraits';
   const imagesOnly = els.importSettingsBtn.dataset.mode === 'images';
-  if (!confirm(imagesOnly ? 'Aus der Sicherung nur die Bilder zurückholen (Porträts und Galerie)? Alles andere bleibt, wie es jetzt ist.' : portraitsOnly ? 'Aus der Sicherung nur die Porträts (und fehlende Figuren) übernehmen? Alles andere bleibt, wie es jetzt ist.' : 'Die Sicherung überschreibt vorhandene Einstellungen und Figuren. Fortfahren?')) { els.importSettingsBtn.dataset.mode = ''; return; }
+  // 5.42: Auswahl sofort verbrauchen - nach einem falschen Kennwort blieb sie stehen, und das nächste „Sicherung laden" holte nur Porträts oder Bilder
+  els.importSettingsBtn.dataset.mode = '';
+  if (!confirm(imagesOnly ? 'Aus der Sicherung nur die Bilder zurückholen (Porträts und Galerie)? Alles andere bleibt, wie es jetzt ist.' : portraitsOnly ? 'Aus der Sicherung nur die Porträts (und fehlende Figuren) übernehmen? Alles andere bleibt, wie es jetzt ist.' : 'Die Sicherung überschreibt vorhandene Einstellungen und Figuren. Fortfahren?')) return;
 
   els.importSettingsBtn.disabled = true;
   els.bkInfo.textContent = 'Entschlüssele...';
@@ -1413,16 +1415,14 @@ els.importSettingsBtn.onclick = async () => {
       throw e;
     }
     els.bkInfo.textContent = 'Stelle wieder her...';
-    if (els.importSettingsBtn.dataset.mode === 'images') {
-      els.importSettingsBtn.dataset.mode = '';
+    if (imagesOnly) {
       const msg = await mergeImagesFromBackup(bundle);
       setBackupInfo(msg, true);
       try { renderFigureList(); } catch (e) { quietErr(e); }
       els.importSettingsBtn.disabled = false;
       return;
     }
-    if (els.importSettingsBtn.dataset.mode === 'portraits') {
-      els.importSettingsBtn.dataset.mode = '';
+    if (portraitsOnly) {
       const msg = await mergePortraitsFromBackup(bundle);
       setBackupInfo(msg, true);
       try { renderFigureList(); } catch (e) { quietErr(e); }
@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.41';
+const APP_VERSION = '5.42';
 const CHANGELOG = [
+  { v: '5.42', date: '2026-12-29', items: [
+    '👤 Übernimmst du eine Figur als Text, die es schon gibt, behält sie jetzt Bild, Stimme und alles, was sie gelernt hat. Vorher stand die neue Version ohne Porträt da.',
+    '💾 Nach einem falschen Kennwort bei „nur Porträts“ oder „nur Bilder“ holt das nächste Laden wieder die ganze Sicherung.',
+  ] },
   { v: '5.41', date: '2026-12-29', items: [
     '🔒 Wichtig: „Zu zweit“ und „Wünsche ansprechen“ bleiben jetzt wirklich privat. Bisher konnte das Gespräch danach doch im Gedächtnis der Figuren landen (beim nächsten Spiel, bei einem neuen Gespräch oder beim Schließen der App). Auch die Schlussworte gehören jetzt noch zur privaten Runde.',
     '🔒 Das Kennwort der Sicherung kann nicht mehr ins Protokoll geraten, wenn du es mitten in einer Sitzung speicherst.',

@@ -1248,6 +1248,40 @@ test('5.41: Versteht richtig - „ich komme aus Berlin", „das ist halt so", �
   } finally { await ctx.close(); }
 });
 
+test('5.42: Figur aus Text übernehmen behält Bild, Stimme und Gelerntes', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(() => {
+      const block = extra => `=== FIGUR ===\nName: Tessa Probe\nGeschlecht: weiblich\nAussehen: 34 Jahre alt, braune Haare\n${extra}=== ENDE ===`;
+      importFigures(block('Ergänzung: ruhig\nCharakterkern: geduldig\n'));
+      const f = figureArchive.find(x => latestVersion(x).name === 'Tessa Probe');
+      Object.assign(latestVersion(f), { imageKey: 'bild1', anchorKey: 'stamm1', learned: 'mag Regen', elevenVoice: 'stimme1', sigWords: 'na du' });
+      importFigures(block('Ergänzung: lebhaft\n'));
+      const v = latestVersion(f);
+      return { n: f.versions.length, notes: v.notes, core: v.core, imageKey: v.imageKey, anchorKey: v.anchorKey, learned: v.learned, voice: v.elevenVoice, words: v.sigWords };
+    });
+    expect(r.n === 2 && /lebhaft/.test(r.notes), 'neue Version mit neuem Text ' + JSON.stringify(r));
+    expect(r.imageKey === 'bild1' && r.anchorKey === 'stamm1' && r.learned === 'mag Regen', 'Bild und Gelerntes bleiben ' + JSON.stringify(r));
+    expect(r.voice === 'stimme1' && /geduldig/.test(r.core) && r.words === 'na du', 'Stimme, Kern und Worte bleiben ' + JSON.stringify(r));
+    expect(!errors.length, 'keine Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+test('5.42: Nach falschem Kennwort bleibt „nur Porträts" nicht hängen', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const texte = []; window.confirm = t => { texte.push(t); return true; };
+      const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(200)], 'x.bak')); els.bkFile.files = dt.files;
+      els.bkPass.value = 'test-attrappe';
+      document.getElementById('importPortraitsBtn').click();
+      for (let i = 0; i < 80 && els.importSettingsBtn.disabled; i++) await new Promise(r => setTimeout(r, 50));
+      window.confirm = t => { texte.push(t); return false; };
+      els.importSettingsBtn.click();
+      return texte;
+    });
+    expect(r.length === 2 && /nur die Porträts/.test(r[0]) && /überschreibt/.test(r[1]), 'zweites Laden ist wieder das volle: ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
