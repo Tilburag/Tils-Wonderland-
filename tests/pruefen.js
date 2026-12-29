@@ -1526,6 +1526,21 @@ test('5.45: Bewegungen im Zeitraffer - kein Ruck im Langsamen, weicher Beginn be
   } finally { await ctx.close(); }
 });
 
+test('5.46: Werkzeuge für alle Figuren - aufgeräumt, nichts abgeschnitten, Knöpfe tun etwas', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  page.on('dialog', d => d.dismiss().catch(() => {}));
+  try {
+    const r = await page.evaluate(() => {
+      showFigures(); figToolsBox.open = true; const zu = !figRareBox.open; figRareBox.open = true;
+      const ids = ['upgradeAllBtn', 'reviseAllBtn', 'memCleanBtn', 'charMapBtn', 'relBtn', 'movesBtn', 'deriveAllBtn', 'portfolioAllBtn', 'samplesAllBtn'], el = i => document.getElementById(i);
+      return { zu, fehlt: ids.filter(i => !el(i)), eng: ids.filter(i => el(i) && (el(i).scrollWidth > el(i).clientWidth + 1 || el(i).clientHeight < 40)), weg: ['spreadVoicesBtn', 'sigAllBtn', 'sharpenAllBtn'].filter(el), ohne: ids.filter(i => i !== 'memCleanBtn' && !el(i).onclick), einzeln: typeof sharpenCharacter === 'function' && typeof freshSignature === 'function' && typeof spreadVoices === 'function' };
+    });
+    expect(r.zu && !r.fehlt.length && !r.eng.length && !r.weg.length && !r.ohne.length && r.einzeln, JSON.stringify(r));
+    await page.evaluate(() => { document.getElementById('memCleanBtn').click(); }); expect(await page.evaluate(() => !!document.getElementById('memCleanModal')), 'Gedächtnis aufräumen öffnet nicht');
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

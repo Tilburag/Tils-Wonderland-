@@ -1465,7 +1465,7 @@ function mvRender() {
   const tabs = [['muster', '🎛️ Muster'], ['sig', '💋 Figuren'], ['edge', '〰️ Edge'], ['luecken', '🧩 Lücken']].map(([k, l]) => `<button type="button" class="mv-tab" data-k="${k}" style="flex:1; min-width:0; padding:8px 4px; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:${mv.tab === k ? 'rgba(255,107,139,0.25)' : 'transparent'}; color:#fff; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l}</button>`).join('');
   let body = '';
   if (mv.tab === 'luecken') body = mvGapsHtml();
-  else if (!it) body = `<p class="hint">${mv.tab === 'sig' ? 'Noch keine Figur hat eine eigene Markenzeichen-Bewegung. Unter „Figuren" → „💋 Markenzeichen erneuern" entstehen sie.' : 'Nichts da.'}</p>`;
+  else if (!it) body = `<p class="hint">${mv.tab === 'sig' ? 'Noch keine Figur hat eine eigene Markenzeichen-Bewegung. Im Editor einer Figur entsteht sie mit „💋 Neues Markenzeichen", für alle fehlenden mit „⟳ Alle auf aktuellen Stand".' : 'Nichts da.'}</p>`;
   else {
     const playing = mv.play && mv.play.id === it.id;
     let big = '', meta = '', human = '';

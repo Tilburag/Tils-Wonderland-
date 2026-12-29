@@ -601,19 +601,6 @@ function sigBar(name, steps) {
   } catch (e) { quietErr(e); }
 }
 function otherSignatures(exceptId) { return figureArchive.filter(f => f.id !== exceptId).map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator && (v.signature || '').trim()).map(v => v.name + ': ' + v.signature.trim().slice(0, 160)).slice(0, 30); }
-async function refreshAllSignatures(btn) {
-  const list = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
-  if (!list.length || !confirm(`Allen ${list.length} Figuren ein neues, unverwechselbares Markenzeichen schreiben - frech, körperlich, mit typischem Satz und einem Rhythmus, den man am Gerät spürt? Jede sieht die der anderen und macht etwas Eigenes. Die alten bleiben in der Versionsliste.`)) return;
-  const label = btn.textContent; btn.disabled = true; let ok = 0; const bad = [];
-  for (let i = 0; i < list.length; i++) {
-    const f = list[i], name = latestVersion(f).name; btn.textContent = `💋 ${i + 1}/${list.length}: ${name} …`;
-    try { const c = characterFromVersion(f); const r = await freshSignature(c, otherSignatures(f.id)); c.signature = r.signature; c.sigMotion = r.motion; c.sigWords = r.words || ''; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }) : x); ok++; }
-    catch (e) { bad.push(name + ': ' + e.message); }
-  }
-  btn.disabled = false; btn.textContent = label; try { renderFigureList(); } catch (e) { quietErr(e); }
-  logEvent('msg', { role: 'system', text: `Markenzeichen erneuert: ${ok} von ${list.length}${bad.length ? ' - nicht geklappt: ' + bad.join('; ') : ''}` });
-  showToast(`${ok} von ${list.length} Markenzeichen erneuert${bad.length ? ' - ' + bad.length + ' nicht geklappt (siehe Protokoll)' : ''}`, !!bad.length);
-}
 // ---------- Alles auf einen Knopf: bunter Mix + alle Ableitungen ----------
 // Plan: Wo sich zu viele auf einer Seite eines Merkmals drängen (z. B. 22 von 28 „erfahren"), wandern die,
 // die ohnehin nahe der Mitte liegen, auf die schwach besetzte Seite; Doppelgänger werden auseinandergezogen.

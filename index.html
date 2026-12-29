@@ -1091,28 +1091,24 @@
       <details id="figToolsBox" style="margin:0 0 12px;">
         <summary style="cursor:pointer; padding:10px 12px; border:1px solid var(--border, rgba(255,255,255,0.15)); border-radius:12px; font-size:14px;">🧰 Werkzeuge für alle Figuren</summary>
         <div style="padding-top:10px;">
-      <div style="display:flex; gap:8px; margin:0 0 10px;">
-        <button class="btn-secondary" id="upgradeAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">⟳ Alle auf aktuellen Stand</button>
-        <button class="btn-secondary" id="reviseAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="openReviseFigures()">✨ Figuren überarbeiten</button>
+      <!-- 5.46: aufgeräumt - ein Hauptknopf, fünf normale, drei seltene -->
+      <div class="fig-tools">
+        <button class="btn-secondary wide" id="upgradeAllBtn" type="button">⟳ Alle auf aktuellen Stand</button>
+        <p class="hint wide">Ergänzt Fehlendes, verteilt doppelte Stimmen und zeigt vorher, was zu tun ist.</p>
+        <button class="btn-secondary" id="reviseAllBtn" type="button" onclick="openReviseFigures()">✨ Figuren überarbeiten</button>
+        <button class="btn-secondary" id="memCleanBtn" type="button">🧹 Gedächtnis aufräumen</button>
+        <button class="btn-secondary" id="charMapBtn" type="button" onclick="openCharMap()">🗺️ Charakter-Karte</button>
+        <button class="btn-secondary" id="relBtn" type="button" onclick="openRelations()">💞 Beziehungen</button>
+        <button class="btn-secondary wide" id="movesBtn" type="button" onclick="openMoves()">🎛️ Bewegungsmuster</button>
       </div>
-      <div style="display:flex; gap:8px; margin:0 0 10px;">
-        <button class="btn-secondary" id="deriveAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🖼️ Aussehen aus Bildern</button>
-        <button class="btn-secondary" id="portfolioAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📸 Galerien auffüllen</button>
-      </div>
-      <div style="display:flex; gap:8px; margin:0 0 10px;">
-        <button class="btn-secondary" id="spreadVoicesBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="spreadVoices(this)">🎙️ Stimmen verteilen</button>
-        <button class="btn-secondary" id="sigAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="refreshAllSignatures(this)">💋 Markenzeichen erneuern</button>
-      </div>
-      <div style="display:flex; gap:8px; margin:0 0 10px;">
-        <button class="btn-secondary" id="charMapBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="openCharMap()">🗺️ Charakter-Karte</button>
-        <button class="btn-secondary" id="relBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="openRelations()">💞 Beziehungen</button>
-      </div>
-      <div style="display:flex; gap:8px; margin:0 0 10px;">
-        <button class="btn-secondary" id="sharpenAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">✨ Alle Charaktere schärfen</button>
-        <button class="btn-secondary" id="samplesAllBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🗣 Sprechproben erneuern</button>
-        <button class="btn-secondary" id="memCleanBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🧹 Gedächtnis aufräumen</button>
-        <button class="btn-secondary" id="movesBtn" type="button" style="flex:1; min-width:0; height:42px; padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="openMoves()">🎛️ Bewegungsmuster</button>
-      </div>
+      <details id="figRareBox" style="margin:0 0 10px;">
+        <summary style="cursor:pointer; padding:8px 4px; font-size:13.5px;">Selten gebraucht</summary>
+        <div class="fig-tools">
+        <button class="btn-secondary" id="deriveAllBtn" type="button">🖼️ Aussehen aus Bildern</button>
+        <button class="btn-secondary" id="portfolioAllBtn" type="button">📸 Galerien auffüllen</button>
+        <button class="btn-secondary wide" id="samplesAllBtn" type="button">🗣 Sprechproben erneuern</button>
+        </div>
+      </details>
       <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin:0 0 10px 0;">
         <input type="checkbox" id="autoPortfolio" style="width:auto;">
         <span style="font-size:13.5px;">Neue Figuren bekommen automatisch ein Portfolio (3 Bilder)</span>

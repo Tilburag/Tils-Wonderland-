@@ -2961,17 +2961,6 @@ function openCharMap(noRate, viewId) {
     showToast(`${ok} von ${todo.length} Figuren geschärft`); openCharMap(false, vid);
   };
 }
-document.getElementById('sharpenAllBtn').onclick = async (e) => {
-  const btn = e.currentTarget, list = figureArchive.filter(f => { const v = latestVersion(f); return v && !v.isUser && !v.isNarrator; });
-  if (!list.length || !confirm(`Allen ${list.length} Figuren einen neuen, kräftigeren Charakterkern geben? Sie werden dabei bewusst voneinander unterschieden. Der bisherige Kern wird ersetzt (alte Version bleibt in der Versionsliste).`)) return;
-  btn.disabled = true; let ok = 0;
-  for (let i = 0; i < list.length; i++) {
-    btn.textContent = `✨ Schärfe … ${i + 1}/${list.length}`;
-    try { const c = characterFromVersion(list[i]); const core = await sharpenCharacter(c); if (core) { c.core = core; storeCharacterVersion(c, true); saveArchive(); characters = characters.map(x => x.figureId === list[i].id ? Object.assign(x, { core }) : x); ok++; } } catch (err) { quietErr(err); }
-  }
-  btn.disabled = false; btn.textContent = '✨ Alle Charaktere schärfen';
-  showToast(`${ok} von ${list.length} Charakteren geschärft`); try { renderFigureList(); } catch (err) { quietErr(err); }
-};
 document.getElementById('deriveAllBtn').onclick = (e) => deriveAllFromPortraits(e.currentTarget);
 // 5.12: Sprechproben erneuern - je Figur 3-4 saubere deutsche Beispielsätze in ihrem Ton (Forschungsbericht: Beispielzeilen
 // sind der stärkste Stil-Anker gegen Fantasiewörter und Figuren, die alle gleich klingen). Vorher-nachher zum Abhaken.

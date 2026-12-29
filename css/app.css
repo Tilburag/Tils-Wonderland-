@@ -1074,3 +1074,8 @@
 
 /* aus index.html, Zeile 2322 */
   @keyframes padPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.28); } }
+/* 5.46: Werkzeuge für alle Figuren - Namen brechen um, statt abgeschnitten zu werden */
+.fig-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.fig-tools .btn-secondary { width: 100%; min-width: 0; height: auto; min-height: 46px; margin: 0; padding: 6px 10px; white-space: normal; line-height: 1.25; font-size: 14px; }
+.fig-tools .wide { grid-column: 1 / -1; }
+.fig-tools p.hint { margin: -2px 0 4px; }

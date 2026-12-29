@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.45';
+const APP_VERSION = '5.46';
 const CHANGELOG = [
+  { v: '5.46', date: '2026-12-29', items: [
+    '🧰 „Werkzeuge für alle Figuren“ aufgeräumt: Alle Namen sind jetzt ganz lesbar. „Aussehen aus Bildern“, „Galerien auffüllen“ und „Sprechproben erneuern“ liegen unter „Selten gebraucht“.',
+    'Weggefallen: „Stimmen verteilen“ (steckt in „Alle auf aktuellen Stand“) sowie „Markenzeichen erneuern“ und „Alle Charaktere schärfen“ (überschrieben alle Figuren auf einmal). Für eine einzelne Figur geht beides weiter im Editor.',
+  ] },
   { v: '5.45', date: '2026-12-29', items: [
     '🌊 Bewegungen am Rechner geprüft (231 Abläufe): Mitten in langsamen Hüben gab es ab und zu einen Ruck mit gut zweieinhalbfachem Tempo, wenn eine Serie kurzer Hübe am anderen Ende begann. Behoben.',
     '🎐 Zittern und Wellen fahren jetzt erst weich an ihre Startstelle. Vorher riss das Gerät die Strecke mit voller Kraft ab, auch bei „langsam“ und „zart“.',
