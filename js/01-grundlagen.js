@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.28';
+const APP_VERSION = '5.29';
 const CHANGELOG = [
+  { v: '5.29', date: '2026-12-29', items: [
+    '🧠 „Charakter schärfen“ berücksichtigt jetzt wirklich, was die Figur mit dir schon erlebt hat (vorher fehlte ihr Gedächtnis dabei still).'
+  ] },
   { v: '5.28', date: '2026-12-20', items: [
     '🤲 Natürliche Hübe (Standard an): Tempo schwankt je Hub, oben bleibt der Umkehrpunkt stabil, unten geht es mal tief und mal flacher, runter etwas schneller als hoch, ab und zu kurz oben verweilen - wie in deinen FapTap-Mitschnitten. Zittern und Wellen bleiben unverändert. Abschalten: Geräte-Einstellungen → „Natürliche Hübe“.'
   ] },

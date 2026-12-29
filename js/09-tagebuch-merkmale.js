@@ -307,7 +307,7 @@ function upgradeImg(img, v) { if (!img || !v || !v.imageKey) return; hiResUrl(v)
 // Charakter schärfen: aus allem, was über die Figur bekannt ist, einen kräftigen, eigenen Kern schreiben (überschreibt den alten)
 async function sharpenCharacter(c, hint) {
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-  let mem = ''; try { mem = (typeof figureMemoryText === 'function' ? figureMemoryText(c.figureId) : '') || ''; } catch (e) { quietErr(e); }
+  let mem = ''; try { mem = figureMemory(c.figureId); } catch (e) { quietErr(e); }
   const sys = `Hier ist eine Figur aus einem erotischen Rollenspiel zwischen Erwachsenen (alle volljährig, alles einvernehmlich). Schreibe ihr einen KRÄFTIGEN, UNVERWECHSELBAREN Charakterkern, der zu allem Bisherigen passt und sie deutlich von anderen Figuren abhebt - keine Allerweltsfigur, keine Floskeln.${hint ? '\nRICHTUNG: ' + hint : ''}
 ${describeCharacter(Object.assign({}, c, { core: '' }))}
 ${mem ? 'Was sie mit Til schon erlebt hat:\n' + mem.slice(0, 1500) : ''}
