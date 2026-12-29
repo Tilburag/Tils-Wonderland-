@@ -880,6 +880,24 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.37: FapTap-Mitschnitt - bewertet und kommentiert geht sofort raus, Vorspulen wird vermerkt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const raus = []; rpOn = () => true; rpCheckPrivate = async () => {}; rpPut = async (n, csv) => { raus.push([n, csv]); };
+      const neu = extra => { const now = Date.now(), rows = Array.from({ length: 60 }, (_, i) => [i * 500, i % 2 ? 900 : 100, 450, '', '']); rows.slice(30).forEach(z => { z[0] += 2000; }); rows.splice(10, 0, [4600, 500, 400, '', '']); ftbFull.cur = Object.assign({ start: now - 60000 - raus.length * 5000, lastAt: now, rows, marks: [], good: false, dev: false }, extra); };
+      const warte = ms => new Promise(f => setTimeout(f, ms));
+      neu({ good: true, comment: 'Probe', commentOpen: 0 }); ftbFullFinish('Test'); await warte(700); const sofort = raus.length;
+      neu({}); ftbFullFinish('Test'); await warte(700); const wartet = raus.length;
+      neu({ good: true, commentOpen: Date.now() }); ftbFullFinish('Test'); await warte(700); const offen = raus.length;
+      return { sofort, wartet, offen, kopf: raus[0] && raus[0][1].split('\n').find(z => z.includes('vorgespult')) };
+    });
+    expect(r.sofort === 1 && r.wartet === 1 && r.offen === 1, 'Hochladen: ' + JSON.stringify(r));
+    expect(/pause 2050/.test(r.kopf) && /4600 sprung/.test(r.kopf), 'Vorspulen: ' + r.kopf);
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.36: Karten des Abends - unsauberes JSON, abgeschnitten, zweiter Versuch, Meldung, kein Doppeltippen', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
@@ -1463,7 +1481,8 @@ test('Hörspiel: startet mit Welt und Besetzung, die Figuren sprechen', async ({
   const browser = await playwright.chromium.launch();
   let ok = 0, bad = 0;
   const t0 = Date.now();
-  for (const t of T.filter(t => !filter || t.name.toLowerCase().includes(filter))) {
+  const teil = (process.env.TEIL || '1/1').split('/').map(Number);   // z. B. TEIL=2/3: nur jeder dritte Test, für parallele Läufe
+  for (const t of T.filter(t => !filter || t.name.toLowerCase().includes(filter)).filter((_, i) => i % teil[1] === teil[0] - 1)) {
     const s = Date.now();
     try {
       await t.fn({ browser, base });

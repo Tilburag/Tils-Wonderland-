@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.36';
+const APP_VERSION = '5.37';
 const CHANGELOG = [
+  { v: '5.37', date: '2026-12-29', items: [
+    '📺 FapTap-Mitschnitte: Ein bewertetes und kommentiertes Video wird jetzt sofort an Claude geschickt statt erst nach einer Minute. Vorspulen und Pausen werden erkannt und im Mitschnitt vermerkt.'
+  ] },
   { v: '5.36', date: '2026-12-29', items: [
     '🃏 Karten des Abends: War die Antwort der KI nicht ganz sauber, kamen bisher still wieder die alten Karten. Jetzt repariert die App solche Antworten, versucht es ein zweites Mal und sagt Bescheid, wenn es nicht klappt. Schon vorhandene Titel kommen nicht doppelt, und schnelles Doppeltippen überschreibt nichts mehr.'
   ] },

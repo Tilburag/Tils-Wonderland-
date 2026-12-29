@@ -1997,6 +1997,7 @@ function ftbFullCsv(c) {
   return [`# FapTap-Mitschnitt ${d.toLocaleString('de-DE')} · App ${APP_VERSION}`,
     `# Dauer ${Math.round(dur / 1000)} s · ${c.rows.length} Befehle · Gerät 1 ${c.dev ? 'verbunden' : 'nicht verbunden (nur Anzeige)'} · ganzes Video gut: ${c.good ? 'ja' : 'nein'}`,
     `# Markierungen (ms ab Start): ${c.marks.length ? c.marks.map(m => m[0] + ' ' + m[1]).join(' | ') : 'keine'}`,
+    `# Vermutlich vorgespult/Pause (ms ab Start): ${ftbFullCuts(c).slice(0, 200).join(' | ') || 'keine'}`,
     '# Spalten: t_ms = Zeit ab Start, pos = Ziel 0 (ganz unten) bis 999 (ganz oben), dauer_ms = so lange soll die Fahrt dauern',
     `# Aufsatz: ${({ eigenbau: 'Eigenbau (TPU-Kern)', 'handy-truegrip2': 'The Handy TrueGrip Gen 2', anderer: 'anderer' })[localStorage.getItem('companion_d1_sleeve') || ''] || 'nicht angegeben'}`,
     `# Puls: ${c.hr ? 'ja (Spalte puls, Schläge pro Minute)' : 'kein Pulsgurt verbunden'} · Atmung/Laute: ${c.ar ? 'ja (Spalte atmung, 0-100 aus den Körpergeräuschen)' : 'nicht gemessen'}`,
@@ -2014,7 +2015,20 @@ function ftbFullFinish(why) {
   ftbPendingSave(c);
   // kurz warten, damit „⭐ Ganzes Video gut“ nach dem Ende noch mit hinein kann
   const go = () => { if (c.commentOpen && Date.now() - Math.max(c.commentOpen, c.done || 0) < 15 * 60000) { setTimeout(go, 5000); return; } if (!ftbFull.queue.includes(c)) { ftbFull.queue.push(c); ftbFullUpload(); } };
-  setTimeout(go, 60000);
+  // 5.37: Schon bewertet und kommentiert: gleich hochladen. Vorher wurde immer 60 s gewartet - wer die App vorher schloss, dessen Mitschnitt kam erst beim nächsten Start
+  c.go = go;
+  setTimeout(go, c.good && !c.commentOpen ? 300 : 60000);
+}
+// 5.37: Beim Wechsel in den Hintergrund einen fertigen Mitschnitt nicht länger zurückhalten (außer der Kommentar ist noch offen)
+document.addEventListener('visibilitychange', () => { try { const c = ftbFull.last; if (document.hidden && c && c.go && !c.uploaded && !c.commentOpen) c.go(); } catch (e) { quietErr(e); } });
+// 5.37: Vorspulen und Pausen erkennen: Stillstand über 0,7 s oder eine Fahrt, die mittendrin von der nächsten abgelöst wird
+function ftbFullCuts(c) {
+  const out = [];
+  for (let i = 1; i < c.rows.length; i++) {
+    const a = c.rows[i - 1], gap = c.rows[i][0] - a[0], rest = gap - a[2];
+    if (rest > 700) out.push(`${a[0]} pause ${rest}`); else if (rest < -150 && gap < a[2] * 0.5) out.push(`${c.rows[i][0]} sprung`);
+  }
+  return out;
 }
 async function ftbFullUpload() {
   if (!ftbFull.queue.length || ftbFull.busy) return;
@@ -2299,10 +2313,10 @@ function openFapTapBridge() {
     m.querySelector('.ftb-demo').onclick = () => ftbVizDemo();
     m.querySelector('.ftb-fire').onclick = () => lmCapture('fire', 'tap');
     m.querySelector('.ftb-up').onclick = () => lmCapture('up', 'tap');
-    m.querySelector('.ftb-good').onclick = () => { const c = ftbFull.cur || (ftbFull.last && Date.now() - ftbFull.last.done < 60000 ? ftbFull.last : null); if (!c) { showToast('Gerade läuft kein Mitschnitt - erst ein Video in FapTap starten', true); return; } c.good = true; c.commentOpen = Date.now(); ftbFull.commentFor = c; showToast('⭐ Gemerkt: Dieses Video wird vollständig als „gut“ an Claude geschickt'); logEvent('msg', { role: 'system', text: '📺 ⭐ Ganzes Video als gut markiert.' });
+    m.querySelector('.ftb-good').onclick = () => { const c = ftbFull.cur || (ftbFull.last && Date.now() - ftbFull.last.done < 60000 ? ftbFull.last : null); if (!c) { showToast('Gerade läuft kein Mitschnitt - erst ein Video in FapTap starten', true); return; } if (c.done) ftbPendingDrop(ftbFullName(c)); c.good = true; c.commentOpen = Date.now(); ftbFull.commentFor = c; if (c.done && !c.uploaded) ftbPendingSave(c); showToast('⭐ Gemerkt: Dieses Video wird vollständig als „gut“ an Claude geschickt'); logEvent('msg', { role: 'system', text: '📺 ⭐ Ganzes Video als gut markiert.' });
       // 5.09: gleich die Kommentarzeile öffnen
       const box = m.querySelector('.ftb-cbox'); box.style.display = ''; m.querySelector('.ftb-comment').value = c.comment || ''; m.querySelector('.ftb-cstat').textContent = 'Schreib oder diktier ein paar Sätze - der Mitschnitt wartet, bis du gespeichert hast (höchstens 15 min).'; };
-    m.querySelector('.ftb-csave').onclick = () => { const c = ftbFull.commentFor; const v = m.querySelector('.ftb-comment').value.trim(); if (c) { c.comment = v; c.commentOpen = 0; } try { ftbDictStop(); } catch (e) { quietErr(e); } m.querySelector('.ftb-cbox').style.display = 'none'; showToast(v ? 'Kommentar gespeichert - geht mit dem Mitschnitt an Claude' : 'Ohne Kommentar gespeichert'); if (v) logEvent('msg', { role: 'system', text: '📺 Kommentar zum Video: ' + v.slice(0, 300) }); };
+    m.querySelector('.ftb-csave').onclick = () => { const c = ftbFull.commentFor; const v = m.querySelector('.ftb-comment').value.trim(); if (c) { c.comment = v; c.commentOpen = 0; if (c.done && !c.uploaded) { ftbPendingSave(c); if (c.go) c.go(); } } try { ftbDictStop(); } catch (e) { quietErr(e); } m.querySelector('.ftb-cbox').style.display = 'none'; showToast(v ? 'Kommentar gespeichert - geht mit dem Mitschnitt an Claude' : 'Ohne Kommentar gespeichert'); if (v) logEvent('msg', { role: 'system', text: '📺 Kommentar zum Video: ' + v.slice(0, 300) }); };
     m.querySelector('.ftb-dict').onclick = () => { if (ftbDict.rec) ftbDictStop(); else ftbDictStart(m); };
     m.querySelector('.ftb-mic').onclick = () => { if (ftbMic.on) ftbMicStop(); else ftbMicStart(); };
     m.querySelector('.ftb-lmClear').onclick = (e) => { e.preventDefault(); if (confirm('Alle gemerkten Bewegungen löschen?')) { lmSave([]); m.querySelector('.ftb-lmCount').textContent = '0'; } };
