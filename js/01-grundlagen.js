@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.30';
+const APP_VERSION = '5.31';
 const CHANGELOG = [
+  { v: '5.31', date: '2026-12-29', items: [
+    '🌀 Neues Spiel „Wisch-Rausch“ (Spielen → Mit Gerät): nach oben wischen für das nächste Muster - Schmetterlings-Chaos, Doppelpendel, Pendelwelle, π, goldene Spirale, Mandelbrot-Zoom, Morsen, Glitch, Drop, Geisterzittern, dein Herzschlag und Schnipsel aus deinen FapTap-Stellen. Mit Farbpuls, Wildheits-Regler und ❤ für mehr davon.'
+  ] },
   { v: '5.30', date: '2026-12-29', items: [
     '🔊 Kein Ton-Fehler mehr, wenn Abspielen und Stoppen gleichzeitig kommen (Vorlesen, Spiele).'
   ] },

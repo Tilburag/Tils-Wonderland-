@@ -880,6 +880,32 @@ test('Keine doppelten Namen über die Programmteile hinweg', async () => {
   expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
 });
 
+test('5.31: Wisch-Rausch - alle Muster liefern gültige Punkte, Wischen, Liken, Stopp', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const bad = [], flat = [];
+      for (const k of Object.keys(WR_PATTERNS)) {
+        if (WR_PATTERNS[k].need && !WR_PATTERNS[k].need()) continue;
+        const next = WR_PATTERNS[k].make(); let lo = 1, hi = 0;
+        for (let i = 0; i < 1500; i++) { const s = wrShape(next(), 1, 9999); if (!(s.p >= 0 && s.p <= 1 && s.ms >= 130 && s.ms < 8000)) { bad.push(k + ' ' + s.p + ' ' + s.ms); break; } lo = Math.min(lo, s.p); hi = Math.max(hi, s.p); }
+        if (hi - lo < 0.4) flat.push(k);
+      }
+      const moves = []; device1.isConnected = () => true; device1.passMove = (p, ms) => { moves.push(p); return ms; };
+      openScrollGame(); await new Promise(res => setTimeout(res, 1200));
+      const first = wr.cards[0].key; wrGo(1); const second = wr.cards[1].key; wrLike(); wrGo(-1);
+      const back = wr.at, liked = wrLikes()[second];
+      document.querySelector('#wrSheet .wr-stop').click(); const n = moves.length; await new Promise(res => setTimeout(res, 800));
+      return { bad, flat, first, second, back, liked, n, after: moves.length - n, on: wr.on };
+    });
+    expect(!r.bad.length, 'ungültig: ' + r.bad.join(', '));
+    expect(!r.flat.length, 'kaum Bewegung: ' + r.flat.join(', '));
+    expect(r.first !== r.second && r.back === 0 && r.liked === 1, 'wischen/liken: ' + JSON.stringify(r));
+    expect(r.n > 1 && r.after === 0 && !r.on, 'Stopp hält an: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.28: natürliche Hübe - oben stabil, unten variabel, Tempo gleich', async ({ browser, base }) => {
   const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   const r = await page.evaluate(() => {

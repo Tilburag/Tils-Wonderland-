@@ -1722,3 +1722,201 @@ function owStop(why) {
   const m = document.getElementById('owSheet'); if (m) m.style.display = 'none';
   try { showToast(owState.cameAt ? '🤫 Schön war\'s.' : '🤫 Beendet'); } catch (e) { quietErr(e); }
 }
+
+// ============================================================
+// 5.31: 🌀 Wisch-Rausch - endlos nach oben wischen, jede Karte ist ein anderes Bewegungsmuster (aus Mathematik,
+// Physik und echten FapTap-Schnipseln) mit Farbpuls. ❤ (oder nach rechts wischen) = davon kommt mehr.
+// Jedes Muster ist eine endlose Folge von Punkten { p: Lage 0-1, ms: Fahrzeit, txt?: Anzeige }.
+// ============================================================
+const WR_PI = '14159265358979323846264338327950288419716939937510582097494459230781640628620899862803482534211706798214808651328230664709384460955058223172535940812848111745028410270193852110555964462294895493038196';
+const WR_PHI = 1.618033988749895;
+const WR_MORSE = { A: '.-', E: '.', H: '....', I: '..', J: '.---', M: '--', N: '-.', O: '---', R: '.-.', T: '-', U: '..-', C: '-.-.', K: '-.-', L: '.-..', S: '...', W: '.--', Z: '--..', B: '-...', G: '--.', D: '-..', F: '..-.' };
+const WR_WORDS = ['MEHR', 'NOCH', 'JA', 'WEITER', 'TIEF', 'LANGSAM', 'JETZT'];
+const wrClamp = v => Math.max(0, Math.min(1, v));
+
+const WR_PATTERNS = {
+  chaos: { titles: ['Schmetterlings-Chaos', 'Wetterleuchten', 'Unberechenbar'], info: 'Lorenz-Attraktor - läuft nie zweimal gleich', hue: 280,
+    make() { let x = Math.random() * 4 + 1, y = 1, z = 20; return () => {
+      for (let i = 0; i < 9; i++) { const dx = 10 * (y - x), dy = x * (28 - z) - y, dz = x * y - (8 / 3) * z; x += dx * 0.004; y += dy * 0.004; z += dz * 0.004; }
+      return { p: wrClamp(0.5 + x / 36), ms: 150 + Math.abs(z - 25) * 9 }; }; } },
+  doppelpendel: { titles: ['Doppelpendel', 'Wilder Schwung', 'Schleuder'], info: 'echtes Doppelpendel - physikalisch chaotisch', hue: 200,
+    make() { let a = 2.2 + Math.random() * 0.8, b = 2.6 + Math.random(), va = 0, vb = 0; return () => {
+      for (let i = 0; i < 16; i++) {
+        const d = a - b, den = 2 * (2 - Math.cos(d) * Math.cos(d));
+        const aa = (-19.62 * Math.sin(a) - 9.81 * (Math.sin(a - 2 * b)) - 2 * Math.sin(d) * (vb * vb + va * va * Math.cos(d))) / den;
+        const ab = (4 * Math.sin(d) * (va * va + 9.81 * Math.cos(a) + vb * vb * Math.cos(d) / 2)) / den;
+        va += aa * 0.01; vb += ab * 0.01; a += va * 0.01; b += vb * 0.01;
+      }
+      return { p: wrClamp(0.5 + (Math.sin(a) + Math.sin(b)) / 4), ms: 160 }; }; } },
+  pendelwelle: { titles: ['Pendelwelle', 'Drei Schaukeln', 'Zusammen und auseinander'], info: 'drei Pendel, die sich treffen und wieder trennen', hue: 170,
+    make() { let t = 0; return () => { t += 0.17; const v = (Math.sin(t * 5.0) + Math.sin(t * 5.6) + Math.sin(t * 6.3)) / 3; return { p: wrClamp(0.5 + v * 0.55), ms: 170 }; }; } },
+  polyrhythmus: { titles: ['Drei gegen vier', 'Zwei Takte', 'Verzahnt'], info: 'zwei Takte übereinander, die sich nur selten treffen', hue: 30,
+    make() { const [a, b] = [[3, 4], [5, 7], [4, 5]][Math.floor(Math.random() * 3)]; let t = 0; return () => { t += 0.13;
+      const v = 0.6 * Math.sin(t * a * 1.6) + 0.4 * Math.sin(t * b * 1.6); return { p: wrClamp(0.5 + v * 0.5), ms: 140, txt: a + ' : ' + b }; }; } },
+  pi: { titles: ['π - endlos', 'Kreiszahl', '3,14159…'], info: 'jede Ziffer von π ist ein Hub: groß = tief und schnell, 9 = Akzent', hue: 320,
+    make() { let i = 0, up = false, acc = 0; return () => { const d = +WR_PI[i % WR_PI.length]; const txt = '3,' + WR_PI.slice(Math.max(0, i - 11), i + 1);
+      if (acc > 0) { acc--; return { p: acc % 2 ? 0.75 : 0.98, ms: 130, txt }; }
+      up = !up; const p = up ? 0.55 + d * 0.05 : 0.45 - d * 0.05; if (!up) i++; if (d === 9 && !up) acc = 4;
+      return { p: wrClamp(p), ms: 190 + (9 - d) * 55, txt }; }; } },
+  schnecke: { titles: ['Schneckenhaus', 'Goldene Spirale', 'Strudel'], info: 'logarithmische Spirale: dreht sich auf (weiter, langsamer) und wieder zu (eng, schnell)', hue: 45,
+    make() { let th = 0, dir = 1; return () => { th += dir * 0.55; if (th > 13) dir = -1; if (th < 0.5) dir = 1;
+      const r = Math.pow(WR_PHI, th / (Math.PI / 2)) / Math.pow(WR_PHI, 13 / (Math.PI / 2)); const rr = Math.pow(r, 0.45);
+      return { p: wrClamp(0.5 + 0.5 * rr * Math.sin(th * 2.4)), ms: 130 + rr * 120, spiral: th }; }; } },
+  fraktal: { titles: ['Mandelbrot-Zoom', 'Fraktal', 'Ins Unendliche'], info: 'Zoom in die Mandelbrot-Menge - immer neue Muster aus sich selbst', hue: 250,
+    make() { let k = 0, scale = 0.02; return () => { const cr = -0.743643 + (k % 40 - 20) / 20 * scale, ci = 0.131825;
+      let x = 0, y = 0, n = 0; while (n < 300 && x * x + y * y < 4) { const t = x * x - y * y + cr; y = 2 * x * y + ci; x = t; n++; }
+      k++; if (k % 40 === 0) scale = scale < 0.0002 ? 0.02 : scale * 0.6;
+      return { p: wrClamp((n % 60) / 59), ms: 190 }; }; } },
+  morse: { titles: ['Morsen', 'Geheime Nachricht', 'Funkspruch'], info: 'ein Wort im Morsecode: Punkt = kurzer Stoß, Strich = langer Zug', hue: 130,
+    make() { const q = []; return () => { if (!q.length) { const w = WR_WORDS[Math.floor(Math.random() * WR_WORDS.length)];
+      [...w].forEach((ch, i) => { const shown = w.slice(0, i + 1); [...WR_MORSE[ch]].forEach(s => {
+        if (s === '.') q.push({ p: 0.95, ms: 140, txt: shown + ' ·' }, { p: 0.55, ms: 160, txt: shown + ' ·' });
+        else q.push({ p: 1, ms: 420, txt: shown + ' —' }, { p: 0.1, ms: 520, txt: shown + ' —' }); });
+        q.push({ p: 0.4, ms: 450, txt: shown }); }); q.push({ p: 0.1, ms: 1100, txt: w + ' !' }); }
+      return q.shift(); }; } },
+  glitch: { titles: ['Glitch', 'Kurzschluss', 'Ruckler'], info: 'friert ein, stottert, springt woanders hin', hue: 350,
+    make() { let up = false, mode = 0, left = 0, at = 0.5; return () => {
+      if (left <= 0) { mode = Math.floor(Math.random() * 4); left = 4 + Math.floor(Math.random() * 9); at = 0.15 + Math.random() * 0.7; }
+      left--; up = !up;
+      if (mode === 0) return { p: up ? 0.95 : 0.05, ms: 330 };
+      if (mode === 1) return { p: at + (up ? 0.09 : -0.09), ms: 130, txt: 'stottert' };
+      if (mode === 2) { left = 0; return { p: at, ms: 500 + Math.random() * 700, txt: '⏸' }; }
+      return { p: Math.random(), ms: 150 + Math.random() * 200, txt: 'springt' }; }; } },
+  drop: { titles: ['Der Drop', 'Aufbau', 'Festival'], info: 'lange Steigerung, Stille, dann voll', hue: 15,
+    make() { let t = 0, up = false; return () => { const c = t % 34000; up = !up; let r;
+      if (c < 18000) { const k = c / 18000; r = { p: up ? 0.55 + 0.45 * k : 0.45 - 0.3 * k, ms: 700 - 520 * k, txt: 'Aufbau…' }; }
+      else if (c < 20500) r = { p: 0.05, ms: 2400, txt: '…' };
+      else r = { p: up ? 1 : 0, ms: c < 29000 ? 260 : 520, txt: 'DROP' };
+      t += r.ms; return r; }; } },
+  geister: { titles: ['Geisterzittern', 'Unter Strom', 'Schwirren'], info: 'lange Züge mit feinem Zittern obendrauf - fast unmenschlich', hue: 190,
+    make() { let t = 0, s = 1; return () => { t += 0.135; s = -s; return { p: wrClamp(0.5 - 0.4 * Math.cos(t * 1.5) + s * 0.08), ms: 135 }; }; } },
+  herz: { titles: ['Herzschlag', 'Dein Puls', 'Poch poch'], info: 'im Takt deines Herzens (mit Pulsgurt), sonst 70 pro Minute', hue: 355,
+    make() { let i = 0; return () => { const bpm = (typeof hr !== 'undefined' && hr.connected && hr.bpm >= 40 && hr.bpm <= 190) ? hr.bpm : 70; const beat = 60000 / bpm;
+      const q = [[0.95, 0.14], [0.45, 0.16], [0.75, 0.14], [0.15, 0.56]][i++ % 4]; return { p: q[0], ms: Math.max(130, beat * q[1]), txt: '♥ ' + Math.round(bpm) }; }; } },
+  echt: { titles: ['Echter Moment', 'Aus FapTap', 'Wie von Hand'], info: 'ein Schnipsel aus deinen markierten FapTap-Stellen', hue: 100, need: () => lmLoad().length > 0,
+    make() { const L = lmLoad(); const item = L[Math.floor(Math.random() * L.length)]; let i = 0; return () => { const [p, ms] = item.strokes[i++ % item.strokes.length]; return { p: wrClamp(p / 999), ms }; }; } },
+};
+
+const wr = { on: false, cards: [], at: -1, timer: null, token: 0, wake: null, p: 0.3, from: 0.3, t0: 0, ms: 500, pt: null, startAt: 0, cardAt: 0, raf: 0 };
+function wrLikes() { try { return JSON.parse(localStorage.getItem('companion_wrLikes') || '{}') || {}; } catch (e) { return {}; } }
+function wrWild() { const v = parseInt(localStorage.getItem('companion_wrWild'), 10); return (v >= 0 && v <= 100 ? v : 40) / 100; }
+// nächstes Muster: Gelikte kommen öfter, nie zweimal hintereinander dasselbe
+function wrPick(prev, rnd) {
+  const likes = wrLikes(), bag = [];
+  Object.keys(WR_PATTERNS).forEach(k => { if (k === prev || (WR_PATTERNS[k].need && !WR_PATTERNS[k].need())) return; for (let i = 0; i <= Math.min(4, likes[k] || 0); i++) bag.push(k); });
+  return bag[Math.floor((rnd || Math.random)() * bag.length)];
+}
+function wrCard(key) { const P = WR_PATTERNS[key]; return { key, title: P.titles[Math.floor(Math.random() * P.titles.length)], next: P.make() }; }
+// Punkt nach Wildheit umrechnen: wenig = kleiner Ausschlag und langsamer, viel = voller Bereich und schneller
+function wrShape(pt, wild, sinceMs) {
+  const soft = Math.min(1, 0.4 + (sinceMs || 0) / 5000 * 0.6);   // weich anfangen
+  const range = (0.55 + 0.45 * wild) * soft;
+  const p = wrClamp(0.5 + (wrClamp(pt.p) - 0.5) * range);
+  return { p, ms: Math.max(130, Math.round(pt.ms * (1.55 - wild))), txt: pt.txt || '', spiral: pt.spiral };
+}
+function wrSheet() {
+  let m = document.getElementById('wrSheet'); if (m) return m;
+  m = document.createElement('div'); m.id = 'wrSheet';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#07060a;color:#fff;display:none;touch-action:none;user-select:none;';
+  m.innerHTML = `<canvas style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
+    <div style="position:absolute;top:16px;left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 1px 8px #000;">
+      <div class="wr-title" style="font-size:24px;font-weight:700;"></div>
+      <div class="wr-info" style="font-size:13px;opacity:.7;margin:4px 30px 0;"></div>
+      <div class="wr-txt" style="font-size:26px;margin-top:14px;font-variant-numeric:tabular-nums;min-height:32px;"></div>
+      <div class="wr-state" style="font-size:12.5px;opacity:.75;margin-top:6px;"></div>
+    </div>
+    <button type="button" class="wr-like" style="position:absolute;right:14px;bottom:150px;width:60px;height:60px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:28px;">🤍</button>
+    <button type="button" class="wr-next" style="position:absolute;right:14px;bottom:220px;width:60px;height:60px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:26px;">⬆</button>
+    <div style="position:absolute;left:16px;right:16px;bottom:18px;">
+      <div style="display:flex;justify-content:space-between;font-size:12px;opacity:.75;"><span>zahm</span><span>Wildheit</span><span>wild</span></div>
+      <input type="range" class="wr-wild" min="0" max="100" step="5" style="width:100%;">
+      <p style="text-align:center;font-size:12px;opacity:.6;margin:2px 0 8px;">nach oben wischen: nächstes · nach unten: zurück · nach rechts: ❤</p>
+      <button type="button" class="wr-stop" style="width:100%;padding:16px;font-size:18px;border-radius:14px;border:0;background:#c0334d;color:#fff;">■ Stopp</button>
+    </div>`;
+  document.body.appendChild(m);
+  m.querySelector('.wr-wild').oninput = e => safeSet('companion_wrWild', e.target.value);
+  m.querySelector('.wr-stop').onclick = () => wrStop();
+  m.querySelector('.wr-like').onclick = () => wrLike();
+  m.querySelector('.wr-next').onclick = () => wrGo(1);
+  let down = null;
+  const c = m.querySelector('canvas');
+  c.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; try { c.setPointerCapture(e.pointerId); } catch (x) {} });
+  c.addEventListener('pointerup', e => { if (!down) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
+    if (dy < -50 && Math.abs(dy) > Math.abs(dx)) wrGo(1); else if (dy > 50 && Math.abs(dy) > Math.abs(dx)) wrGo(-1); else if (dx > 60) wrLike(); });
+  return m;
+}
+function openScrollGame() {
+  const m = wrSheet(); m.style.display = 'block';
+  m.querySelector('.wr-wild').value = Math.round(wrWild() * 100);
+  Object.assign(wr, { on: true, cards: [], at: -1, p: 0.3, from: 0.3, startAt: Date.now() });
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (wr.on) wr.wake = w; else w.release(); }).catch(() => {}); } catch (e) { quietErr(e); }
+  logEvent('msg', { role: 'system', text: '🌀 Wisch-Rausch gestartet.' });
+  wrGo(1);
+  cancelAnimationFrame(wr.raf); wrDraw();
+}
+function wrGo(dir) {
+  if (!wr.on) return;
+  if (dir < 0) { if (wr.at <= 0) return; wr.at--; }
+  else { wr.at++; if (wr.at >= wr.cards.length) wr.cards.push(wrCard(wrPick(wr.cards.length ? wr.cards[wr.cards.length - 1].key : null))); }
+  const card = wr.cards[wr.at], P = WR_PATTERNS[card.key], m = wrSheet();
+  wr.cardAt = Date.now();
+  m.querySelector('.wr-title').textContent = card.title;
+  m.querySelector('.wr-info').textContent = P.info;
+  m.querySelector('.wr-like').textContent = card.liked ? '❤️' : '🤍';
+  let conn = false; try { conn = device1.isConnected(); } catch (e) { quietErr(e); }
+  m.querySelector('.wr-state').textContent = conn ? '' : 'Gerät nicht verbunden - nur Anzeige';
+  logEvent('msg', { role: 'system', text: `🌀 Wisch-Rausch: ${card.title} (${card.key})` });
+  try { if (edgeConnected()) edgeCommand('edge ' + ['welle', 'brandung', 'pulskette', 'zickzack', 'links-rechts'][Math.floor(Math.random() * 5)] + (wrWild() > 0.7 ? ' stark' : '') + ' 30s'); } catch (e) { quietErr(e); }
+  clearTimeout(wr.timer); const token = ++wr.token; wr.timer = setTimeout(() => wrStep(token), 150);
+}
+function wrStep(token) {
+  if (!wr.on || token !== wr.token) return;
+  if (Date.now() - wr.startAt > 30 * 60000) { wrStop(); return; }
+  const card = wr.cards[wr.at];
+  const s = wrShape(card.next(), wrWild(), Date.now() - wr.cardAt);
+  let ms = s.ms;
+  try { if (device1.isConnected()) { const g = device1.limits(); ms = device1.passMove(g.minPos + s.p * (g.maxPos - g.minPos), s.ms) || s.ms; } } catch (e) { quietErr(e); }
+  wr.from = wr.p; wr.p = s.p; wr.t0 = performance.now(); wr.ms = ms; wr.pt = s;
+  wr.timer = setTimeout(() => wrStep(token), ms);
+}
+// Farbpuls: Farbe je Muster, Helligkeit und Größe folgen der Bewegung; mit Pulsgurt wird es bei hohem Puls röter
+function wrDraw() {
+  if (!wr.on) return;
+  const m = wrSheet(), c = m.querySelector('canvas'), x = c.getContext('2d');
+  const W = c.clientWidth, H = c.clientHeight; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const card = wr.cards[wr.at];
+  if (card) {
+    const k = Math.min(1, (performance.now() - wr.t0) / Math.max(1, wr.ms)), v = wr.from + (wr.p - wr.from) * k;
+    let hue = WR_PATTERNS[card.key].hue;
+    try { if (hr.connected && hr.bpm > 90) { const f = Math.min(1, (hr.bpm - 90) / 60); hue = hue > 180 ? hue + (360 - hue) * f : hue * (1 - f); } } catch (e) {}
+    x.fillStyle = `hsl(${hue} 70% ${4 + v * 22}%)`; x.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * (0.1 + v * 0.32);
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 1.6); g.addColorStop(0, `hsla(${hue} 95% 70% / .95)`); g.addColorStop(1, `hsla(${hue + 40} 95% 50% / 0)`);
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, R * 1.6, 0, 7); x.fill();
+    if (wr.pt && wr.pt.spiral != null) {
+      x.strokeStyle = `hsla(${hue} 100% 85% / .8)`; x.lineWidth = 3; x.beginPath();
+      for (let th = 0; th <= wr.pt.spiral; th += 0.12) { const r = Math.min(W, H) * 0.42 * Math.pow(WR_PHI, (th - 13) / (Math.PI / 2) * 0.45); const a = th + performance.now() / 900; x[th ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+      x.stroke();
+    }
+    m.querySelector('.wr-txt').textContent = wr.pt ? wr.pt.txt : '';
+  }
+  wr.raf = requestAnimationFrame(wrDraw);
+}
+function wrLike() {
+  const card = wr.cards[wr.at]; if (!card || card.liked) return;
+  card.liked = true; const L = wrLikes(); L[card.key] = (L[card.key] || 0) + 1; safeSet('companion_wrLikes', JSON.stringify(L));
+  wrSheet().querySelector('.wr-like').textContent = '❤️';
+  logEvent('msg', { role: 'system', text: `🌀 ❤ ${card.title} (${card.key}) - davon kommt öfter etwas.` });
+}
+function wrStop() {
+  const was = wr.on; wr.on = false; wr.token++; clearTimeout(wr.timer); cancelAnimationFrame(wr.raf);
+  const m = document.getElementById('wrSheet'); if (m) m.style.display = 'none';
+  if (!was) return;
+  try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); }
+  try { if (edgeConnected()) edgeCommand('edge aus'); } catch (e) { quietErr(e); }
+  try { if (wr.wake) wr.wake.release(); } catch (e) { quietErr(e); } wr.wake = null;
+  logEvent('msg', { role: 'system', text: `🌀 Wisch-Rausch beendet (${wr.cards.length} Muster).` });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) wrStop(); });
+OV_DEFS.push(['wrSheet', () => { const v = document.getElementById('wrSheet'); return !!v && v.style.display !== 'none'; }, () => wrStop()]);
