@@ -701,6 +701,18 @@ function noteModelUse(task, asked, answered, ms) {
   u.asked = asked; u.answered = answered; u.n++; u.ms += ms;
   if (changed) logEvent('msg', { role: 'system', text: `🧠 Modell für ${taskLabel(k)}: ${asked}${answered && answered !== asked ? ' (geantwortet hat: ' + answered + ')' : ''} · ${(ms / 1000).toFixed(1)} s` });
 }
+// 5.43: Bricht eine Antwort an der Längengrenze ab, wurde der halbe Satz mit vorgelesen. Jetzt endet sie mit dem letzten
+// ganzen Satz; ein angefangener Geräte-Befehl oder eine offene Klammer fällt weg. Bliebe zu wenig übrig, endet sie mit „…".
+function trimCutReply(text) {
+  let t = String(text || '').trim();
+  const dev = t.lastIndexOf('<<'); if (dev >= 0 && t.indexOf('>>', dev) < 0) t = t.slice(0, dev).trim();
+  const br = t.lastIndexOf('['); if (br >= 0 && t.indexOf(']', br) < 0) t = t.slice(0, br).trim();
+  if (!t) return String(text || '').trim();
+  let end = 0;
+  for (const m of t.matchAll(/[.!?…]+["'“”»)*]*(?=\s|$)|>>(?=\s|$)/g)) end = m.index + m[0].length;
+  if (end === t.length) return t;
+  return end >= t.length * 0.4 ? t.slice(0, end) : t.replace(/[\s,;:–-]+$/, '') + ' …';
+}
 async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, extraBody, messages, temperature, maxTokens, modelOverride, timeoutMs, taskName, onDelta) {
   const apiKey = apiKeyFor(apiKeyStorageKey);
   if (!apiKey) throw new Error('Kein API-Schlüssel eingetragen.');
@@ -709,7 +721,7 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
   for (let i = 0; i < 4 && isVenice && veniceSwapped[model]; i++) model = veniceSwapped[model];
   const t0 = Date.now();
   // 4.80: Etikett für die Kostenaufstellung (geht nicht an den Server, nur an den Zähler in fetch)
-  const { __spend, ...extraSend } = extraBody || {};
+  const { __spend, __trim, ...extraSend } = extraBody || {};
   extraBody = extraSend;
   let res = await fetchWithRetry(endpoint, {
     timeoutMs, spendTag: __spend || taskName || 'chat',
@@ -734,7 +746,7 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     if (next && [400, 404, 410, 422].includes(res.status) && /model|not found|unknown|does not exist|retired|deprecat|invalid/i.test(errText)) {
       veniceSwapped[model] = next;
       logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ab jetzt ${next}.` });
-      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, Object.assign({ __spend }, extraBody), messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
+      return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, Object.assign({ __spend, __trim }, extraBody), messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
     }
     throw new Error(`${res.status}: ${errText}`);
   }
@@ -755,7 +767,8 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
   // womöglich mitten im Satz. Kein Fehler - aber ins Protokoll, damit man
   // sieht, dass das Budget für diese Aufgabe zu knapp ist.
   if (content && choice && choice.finish_reason === 'length') {
-    logEvent('msg', { role: 'system', text: `Antwort an der Token-Grenze abgeschnitten (Budget ${maxTokens}).` });
+    logEvent('msg', { role: 'system', text: `Antwort an der Token-Grenze abgeschnitten (Budget ${maxTokens})${__trim ? ' - endet jetzt mit dem letzten ganzen Satz' : ''}.` });
+    if (__trim) content = trimCutReply(content);
   }
 
   if (!content) {
@@ -963,7 +976,7 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     // 5.04: min_p schneidet sehr unwahrscheinliche Wörter ab (Forschungsbericht: Ursache für Fantasiewörter und
     // englische Einsprengsel bei Temperatur 0,8 ohne Abschneiden). Wiederholungsstrafen bleiben aus - sie verstümmeln Wortteile.
     const mp = parseFloat(localStorage.getItem('companion_minP') || '0.05');
-    const veniceExtra = { venice_parameters: veniceParams, __spend: (opts && opts.spend) || '', ...(mp > 0 ? { min_p: Math.min(0.3, mp) } : {}) };
+    const veniceExtra = { venice_parameters: veniceParams, __spend: (opts && opts.spend) || '', __trim: !!(opts && opts.persona && (opts.task || 'chat') === 'chat'), ...(mp > 0 ? { min_p: Math.min(0.3, mp) } : {}) };
     return callOpenAiCompatible(systemPrompt, 'https://api.venice.ai/api/v1/chat/completions',
       'companion_apiKey_venice', 'companion_model_venice', 'venice-uncensored', veniceExtra, messages, temperature, maxTokens, override, timeoutMs, (opts && opts.task) || 'chat', (opts && opts.onDelta) || null);
   }

@@ -1560,8 +1560,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.42';
+const APP_VERSION = '5.43';
 const CHANGELOG = [
+  { v: '5.43', date: '2026-12-29', items: [
+    '💬 Wird eine sehr lange Antwort abgeschnitten, endet sie jetzt mit dem letzten ganzen Satz statt mittendrin.',
+    '🎵 Fällt die Musik nach einem Fehler aus, versucht die App es von selbst wieder (nach 1, 3 und 10 Minuten). Nach einem Stilwechsel laufen keine zwei Stücke mehr übereinander.',
+    '🗑 Löschst du eine Figur, verschwinden auch ihre alten Porträts und Galerie-Bilder. Bilder, auf denen noch jemand anderes ist, bleiben.',
+    '👂 Fragt sie „Soll ich leiser sein?“ oder „Nochmal?“ und du sagst „leiser“ oder „nochmal“, versteht sie das als Antwort - vorher hat die App die Lautstärke geändert oder den letzten Satz wiederholt.',
+    '🎬 Ein fertiges Video geht nicht mehr verloren, wenn beim Herunterladen kurz das Netz weg ist.',
+  ] },
   { v: '5.42', date: '2026-12-29', items: [
     '👤 Übernimmst du eine Figur als Text, die es schon gibt, behält sie jetzt Bild, Stimme und alles, was sie gelernt hat. Vorher stand die neue Version ohne Porträt da.',
     '💾 Nach einem falschen Kennwort bei „nur Porträts“ oder „nur Bilder“ holt das nächste Laden wieder die ganze Sicherung.',

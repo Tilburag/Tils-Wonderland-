@@ -1140,8 +1140,20 @@ function claudeNoteTake(text, how) {
   if (claudeNote.waitUntil > Date.now()) { claudeNoteReason(t); return true; }
   return false;
 }
+// 5.43: Fragt sie gerade „Soll ich leiser sein?" oder „Nochmal?", dann ist das nackte „leiser" bzw. „nochmal" deine Antwort an sie
+// und kein Befehl an die App. Mit Zusatz („sprich leiser", „Stimme lauter") bleibt es immer ein Befehl.
+function answersHerQuestion(text, k) {
+  const WORT = { lauter: /laut/, leiser: /leis/, nochmal: /noch ?(ein)?mal|wiederhol/ }[k];
+  if (!WORT) return false;
+  const x = String(text || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (x.split(' ').length > 3 || /stimme|ton|sprich|sprecht|rede|gesagt|wie/.test(x)) return false;
+  const last = [...history].reverse().find(m => m.role === 'assistant' && typeof m.content === 'string');
+  if (!last) return false;
+  const q = stripAudioTags(last.content.replace(/<<[^>]*>>/g, '')).trim().slice(-260).match(/[^.!?…]*\?/g);
+  return !!q && WORT.test(q[q.length - 1].toLowerCase());
+}
 async function handsFree(text) {
-  const cmd = handsFreeCommand(text); if (!cmd) return false;
+  const cmd = handsFreeCommand(text); if (!cmd || answersHerQuestion(text, cmd.k)) return false;
   const say = (t) => { try { showToast(t); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: 'Sprachbefehl: ' + t }); };
   const reopen = () => { if (callActive) { clearTimeout(restartTimer); restartTimer = setTimeout(startListening, headphoneMode() ? 120 : 400); } };
   if (voiceDuck.on && cmd.k !== 'pause' && cmd.k !== 'nochmal') voiceDuck(false);

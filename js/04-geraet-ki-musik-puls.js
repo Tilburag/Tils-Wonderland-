@@ -1264,7 +1264,12 @@ function currentMusicStyle() {
   if (/\b(strand|meer|insel|palmen|bucht\b|brandung)/.test(t)) return 'strand';
   return 'lounge';
 }
-const music = { mood: null, style: null, pending: null, pendingSince: 0, players: [], loopTimer: null, blocked: false, suspended: false };
+const music = { mood: null, style: null, pending: null, pendingSince: 0, players: [], loopTimer: null, blocked: false, suspended: false, run: 0, fails: 0, failedAt: 0, again: false };
+// 5.43: Nach einem Fehler (Netz weg, Dienst überlastet) blieb es still, bis Stil oder Stimmung wechselte. Jetzt neuer Versuch nach
+// 1, 3 und 10 Minuten, dann Ruhe - nicht bei fehlendem Schlüssel oder fehlender Berechtigung.
+function musicRetryDue(now) {
+  return !!(music.failedAt && !music.blocked && music.fails <= 3 && apiKeyFor('companion_elevenKey') && now - music.failedAt > [60000, 180000, 600000][music.fails - 1]);
+}
 function musicVolume() {
   const v = parseInt(localStorage.getItem('companion_musicVol') || '18', 10);
   return Math.max(0.05, Math.min(0.5, (Number.isFinite(v) ? v : 18) / 100));
@@ -1336,11 +1341,16 @@ async function setMusic(mood, fresh) {
   if (mood === music.mood && style === music.style && !fresh) return;
   music.mood = mood;
   music.style = style;
+  const my = ++music.run;   // 5.43: kommt ein Stück erst nach einem Stilwechsel an, lief es zusätzlich zum neuen
+  if (!music.again) music.fails = 0;
+  music.again = false; music.failedAt = 0;
   stopMusicPlayers(4000);
   updateMusicUI();
   if (!mood || !musicEnabled() || isMuted) return;
   const blob = await musicBlob(mood, fresh).catch(() => null);
-  if (!blob || music.mood !== mood) return;
+  if (my !== music.run) return;
+  if (!blob) { music.failedAt = Date.now(); music.fails++; return; }
+  music.fails = 0;
   // Das vorige Stück (rund 1,5 MB) freigeben, sobald es ausgeblendet ist
   if (music.url) { const old = music.url; setTimeout(() => { try { URL.revokeObjectURL(old); } catch (e) { quietErr(e); } }, 10000); }
   music.url = URL.createObjectURL(blob);
@@ -1361,6 +1371,7 @@ setInterval(() => {
   if (!music.mood) { setMusic(want); return; }
   // Stilwechsel (z. B. Szene wechselt in den Elbenwald) gleich übernehmen
   if (currentMusicStyle() !== music.style) { music.pending = null; setMusic(want); return; }
+  if (musicRetryDue(Date.now())) { const m = music.mood; music.pending = null; music.mood = null; music.again = true; setMusic(m); return; }
   if (want === music.mood) { music.pending = null; return; }
   if (music.pending !== want) { music.pending = want; music.pendingSince = Date.now(); return; }
   if (Date.now() - music.pendingSince > 20000) { music.pending = null; setMusic(want); }

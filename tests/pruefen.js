@@ -1282,6 +1282,161 @@ test('5.42: Nach falschem Kennwort bleibt „nur Porträts" nicht hängen', asyn
     expect(r.length === 2 && /nur die Porträts/.test(r[0]) && /überschreibt/.test(r[1]), 'zweites Laden ist wieder das volle: ' + JSON.stringify(r));
   } finally { await ctx.close(); }
 });
+test('5.43: Abgeschnittene Antwort endet mit einem ganzen Satz; Bewegungsdaten bleiben unangetastet', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_apiKey_venice: 'test-attrappe' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const t = ['Vera: Komm her. Setz dich zu mir und', 'Vera: Komm her zu mir. <<GERÄT low=1', 'Vera: Komm her. [flüstert', 'Vera: ein sehr langer Satz ohne', 'Vera: Fertig.', 'Vera: „Ja!“'].map(trimCutReply);
+      let sent = null;
+      window.fetch = async (u, o) => { sent = JSON.parse(o.body); return new Response(JSON.stringify({ model: 'x', choices: [{ finish_reason: 'length', message: { content: 'Vera: Schön hier. Und jetzt will' } }] }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+      const chat = await callProvider('venice', 'S', [{ role: 'user', content: 'x' }], 0.5, 300, { persona: true, task: 'chat' });
+      const other = await callProvider('venice', 'S', [{ role: 'user', content: 'x' }], 0.5, 300, { task: 'motion' });
+      return { t, chat, other, leak: Object.keys(sent).filter(k => k.startsWith('__')) };
+    });
+    expect(r.t[0] === 'Vera: Komm her.' && r.t[1] === 'Vera: Komm her zu mir.' && r.t[2] === 'Vera: Komm her.', 'halber Satz, Befehl und Klammer fallen weg ' + JSON.stringify(r.t));
+    expect(r.t[3] === 'Vera: ein sehr langer Satz ohne …' && r.t[4] === 'Vera: Fertig.' && r.t[5] === 'Vera: „Ja!“', 'ohne Satzende „…", Fertiges unverändert ' + JSON.stringify(r.t));
+    expect(r.chat === 'Vera: Schön hier.' && r.other === 'Vera: Schön hier. Und jetzt will', 'nur das Gespräch wird gekürzt ' + JSON.stringify(r));
+    expect(!r.leak.length, 'interne Angaben gehen nicht an den Dienst: ' + r.leak);
+  } finally { await ctx.close(); }
+});
+test('5.43: Musik versucht es nach einem Fehler erneut, höchstens dreimal, und spielt nach Stilwechsel nicht doppelt', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_elevenKey: 'test-attrappe', companion_music: 'true' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const out = {}, echt = window.fetch; let n = 0;
+      music.suspended = false; els.liveMusic.checked = true;
+      history.push({ role: 'user', content: 'Hallo' });
+      window.fetch = async u => /\/v1\/music/.test(String(u)) ? (n++, new Response('{}', { status: 503 })) : echt(u);
+      await setMusic('calm');
+      out.fail = [music.fails, !!music.failedAt];
+      out.due = [musicRetryDue(music.failedAt + 30000), musicRetryDue(music.failedAt + 61000)];
+      const vorher = n; music.failedAt = Date.now() - 61000;
+      for (let i = 0; i < 30 && n === vorher; i++) await new Promise(r => setTimeout(r, 200));
+      await new Promise(r => setTimeout(r, 200));
+      out.retry = [n - vorher, music.fails];
+      music.fails = 4; out.genug = musicRetryDue(Date.now() + 1e9);
+      music.fails = 1; music.blocked = true; out.gesperrt = musicRetryDue(Date.now() + 1e9); music.blocked = false;
+      // langsames altes Stück kommt nach dem Stilwechsel an
+      const loops = []; loopMusic = (u, m) => { loops.push(m); };
+      const warten = []; musicBlob = () => new Promise(r => warten.push(r));
+      safeSet('companion_musicStyle', 'jazz'); const a = setMusic('sensual');
+      safeSet('companion_musicStyle', 'latin'); const b = setMusic('sensual');
+      warten[1](new Blob(['neu'])); await b; warten[0](new Blob(['alt'])); await a;
+      out.loops = loops.length; await setMusic(null);
+      return out;
+    });
+    expect(r.fail[0] === 1 && r.fail[1] && !r.due[0] && r.due[1], 'nach einer Minute neuer Versuch ' + JSON.stringify(r));
+    expect(r.retry[0] === 1 && r.retry[1] === 2, 'genau ein neuer Versuch, Fehler gezählt ' + JSON.stringify(r));
+    expect(!r.genug && !r.gesperrt, 'irgendwann ist Ruhe ' + JSON.stringify(r));
+    expect(r.loops === 1, 'das alte Stück spielt nicht zusätzlich ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
+test('5.43: Figur löschen entfernt ihre Bilder, gemeinsame Bilder bleiben', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      for (const n of ['Anke Probe', 'Britta Probe']) importFigures(`=== FIGUR ===\nName: ${n}\nGeschlecht: weiblich\nAussehen: 35 Jahre alt\n=== ENDE ===`);
+      const [a, b] = ['Anke Probe', 'Britta Probe'].map(n => figureArchive.find(f => latestVersion(f).name === n));
+      const B = new Blob(['x'], { type: 'image/jpeg' });
+      for (const k of ['alt', 'neu', 'stamm', 'geteilt', 'gal_a', 'gal_a_t', 'gal_ab', 'gal_b']) await dbPut(STORE_IMAGES, k, B);
+      Object.assign(latestVersion(a), { imageKey: 'alt', anchorKey: 'stamm', variantKey: 'geteilt' });
+      a.versions.push(Object.assign({}, latestVersion(a), { v: 2, imageKey: 'neu' }));
+      latestVersion(b).imageKey = 'geteilt';
+      saveGalleryIndex([{ key: 'gal_a', type: 'image', figs: [a.id], t: 1 }, { key: 'gal_ab', type: 'image', figs: [a.id, b.id], t: 2 }, { key: 'gal_b', type: 'image', figs: [b.id], t: 3 }]);
+      figureArchive = figureArchive.filter(f => f.id !== a.id);
+      dropFigureImages(a);
+      await new Promise(r => setTimeout(r, 400));
+      const keys = (await dbKeys(STORE_IMAGES)).filter(k => /^(alt|neu|stamm|geteilt|gal_)/.test(k)).sort();
+      return { keys, gal: galleryIndex().map(g => g.key + ':' + g.figs.length) };
+    });
+    expect(r.keys.join() === 'gal_ab,gal_b,geteilt', 'nur gemeinsame Bilder bleiben ' + JSON.stringify(r));
+    expect(r.gal.join() === 'gal_ab:1,gal_b:1', 'Galerie angepasst ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
+test('5.43: „leiser" und „nochmal" als Antwort auf ihre Frage sind kein Befehl an die App', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const f = async (sie, ich) => { history.length = 0; history.push({ role: 'assistant', content: sie }); return await handsFree(ich); };
+      return {
+        antwort: [await f('Vera: Soll ich leiser sein?', 'Leiser.'), await f('Vera: Schön. Nochmal?', 'nochmal'), await f('Vera: Magst du es lauter oder leiser?', 'lauter bitte')],
+        befehl: [await f('Vera: Schön hier.', 'leiser'), await f('Vera: Soll ich leiser sein?', 'Sprich leiser'), await f('Vera: Wie geht es dir?', 'lauter'), await f('Vera: War das zu laut? Egal. Magst du Wein?', 'lauter')],
+      };
+    });
+    expect(r.antwort.every(x => x === false), 'geht als Antwort an sie ' + JSON.stringify(r));
+    expect(r.befehl.every(x => x === true), 'bleibt ein Befehl ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
+test('5.43: Video übersteht Funklöcher beim Warten und beim Herunterladen, echter Fehler bricht ab', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_apiKey_venice: 'test-attrappe' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const echtST = window.setTimeout; window.setTimeout = (f, ms, ...a) => echtST(f, ms === 5000 ? 5 : ms, ...a);
+      writeImagePrompt = async () => 'Adult woman breathing.'; let abgelegt = 0; galleryAdd = async () => { abgelegt++; };
+      const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+      const lauf = async folge => {
+        let i = 0, dl = 0;
+        window.fetch = async u => {
+          u = String(u);
+          if (/video\/queue/.test(u)) return J({ queue_id: 'q1' });
+          if (/video\/retrieve/.test(u)) { const x = folge[Math.min(i++, folge.length - 1)]; if (x === 'weg') throw new TypeError('Failed to fetch'); return x; }
+          if (/fertig\.mp4/.test(u)) { if (dl++ === 0) throw new TypeError('Failed to fetch'); return new Response(new Blob(['video'])); }
+          return J({});
+        };
+        els.transcript.innerHTML = ''; await runSceneVideo('data:image/png;base64,AA==', '5s');
+        return { video: !!els.transcript.querySelector('video'), text: els.transcript.textContent, dl };
+      };
+      const fertig = () => J({ status: 'COMPLETED', download_url: 'https://beispiel.invalid/fertig.mp4' });
+      const gut = await lauf(['weg', J({}, 503), J({}, 429), new Response('<html>', { status: 200 }), J({ status: 'PROCESSING' }), fertig(), fertig(), fertig()]);
+      const n = abgelegt, schlecht = await lauf([J({ error: 'nein' }, 400)]);
+      return { gut, n, schlecht };
+    });
+    expect(r.gut.video && r.gut.dl === 2 && r.n === 1, 'Video kommt trotz Aussetzern an ' + JSON.stringify(r));
+    expect(!r.schlecht.video && /fehlgeschlagen: 400/.test(r.schlecht.text), 'echte Ablehnung wird gemeldet ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
+test('5.43: Empfang startet nicht von selbst, wenn du noch etwas sagst; „Stopp" beendet die Markenzeichen-Vorführung', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const out = {};
+      foyerSay = async () => {}; callProvider = () => new Promise(() => {});
+      openFoyer(); foyer.busy = false;
+      foyer.plan = { ids: ['x'], scene: '' }; let los = 0;
+      foyer.goTimer = setTimeout(() => { los++; }, 300);
+      foyerHear('nein, lieber jemand anderes');
+      await new Promise(r => setTimeout(r, 500)); out.start = los; out.timer = foyer.goTimer;
+      closeFoyer();
+      const gespielt = []; inSession = () => true; playSigMoment = async c => { gespielt.push(c.name); };
+      parseSigMotion = () => [{ ms: -2300 }];
+      characters = [{ name: 'A', sigMotion: 'x' }, { name: 'B', sigMotion: 'x' }, { name: 'C', sigMotion: 'x' }];
+      sigShowAll(); await new Promise(r => setTimeout(r, 50)); stopEverythingElse();
+      await new Promise(r => setTimeout(r, 700)); out.stopp = gespielt.join();
+      gespielt.length = 0; await sigShowAll(); out.ganz = gespielt.join();
+      return out;
+    });
+    expect(r.start === 0 && !r.timer, 'Start abgeblasen ' + JSON.stringify(r));
+    expect(r.stopp === 'A' && r.ganz === 'A,B,C', 'Stopp hält die Reihe an ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
+test('5.43: Zwei Szenenbilder gleichzeitig nutzen beide die Porträt-Vorlage', async ({ browser, base }) => {
+  const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      importFigures('=== FIGUR ===\nName: Carla Probe\nGeschlecht: weiblich\nAussehen: 35 Jahre alt\n=== ENDE ===');
+      const f = figureArchive.find(x => latestVersion(x).name === 'Carla Probe'); Object.assign(latestVersion(f), { imageKey: 'p', anchorKey: 'p' });
+      let mit = 0, ohne = 0;
+      makeSceneImage._promptOnly = async () => 'Adult woman by the window.';
+      refUrl = async () => 'data:image/png;base64,AA==';
+      editFromReference = async () => { mit++; await new Promise(r => setTimeout(r, 100)); return 'data:image/png;base64,AA=='; };
+      makeSceneImageText = async () => { ohne++; return {}; }; galleryAdd = async () => {}; setPadImage = () => {};
+      const cast = [characterFromVersion(f)];
+      await Promise.all([makeSceneImage('Szene eins', cast), makeSceneImage('Szene zwei', cast)]);
+      return { mit, ohne };
+    });
+    expect(r.mit === 2 && r.ohne === 0, 'beide mit Vorlage ' + JSON.stringify(r));
+  } finally { await ctx.close(); }
+});
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

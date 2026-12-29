@@ -1457,10 +1457,10 @@ async function runSceneVideo(imageDataUrl, duration) {
       try { res = await veniceVideoCall('retrieve', { model, queue_id: job.queue_id }, 120000); } catch (e) { bad = e.message || 'keine Verbindung'; }
       if (res && !res.ok) { bad = res.status + ' ' + (await readError(res)); if (res.status < 500 && res.status !== 429 && res.status !== 408) throw new Error(bad); }
       if (bad) { if (++misses > 8) throw new Error(bad); holder.textContent = `Video (${duration}): kurz keine Verbindung - versuche es weiter …`; continue; }
-      misses = 0;
       const type = res.headers.get('content-type') || '';
       if (type.includes('video')) { blob = await res.blob(); break; }
-      const status = await res.json();
+      const status = await res.json().catch(() => null);
+      if (!status) { if (++misses > 8) throw new Error('Unlesbare Antwort vom Videodienst.'); continue; }
       const state = String(status.status || '').toUpperCase();
       // Nur bei "COMPLETED" herunterladen - eine Download-Adresse gibt es bei
       // manchen Modellen schon beim Einreichen, das Video ist dann aber noch
@@ -1468,11 +1468,12 @@ async function runSceneVideo(imageDataUrl, duration) {
       if (state === 'COMPLETED') {
         const url = status.download_url || job.download_url;
         if (!url) throw new Error('Fertig, aber ohne Download-Adresse.');
-        const dl = await fetch(url);
-        if (!dl.ok) throw new Error('Download ' + dl.status);
-        blob = await dl.blob();
+        // 5.43: auch beim Herunterladen darf das Netz kurz weg sein
+        try { const dl = await fetch(url); if (!dl.ok) throw new Error('Download ' + dl.status); blob = await dl.blob(); }
+        catch (e) { blob = null; if (++misses > 8) throw e; continue; }
         break;
       }
+      misses = 0;
       if (state && state !== 'PROCESSING' && state !== 'QUEUED' && state !== 'PENDING') {
         throw new Error(JSON.stringify(status).slice(0, 240));
       }
@@ -2151,8 +2152,23 @@ function audioMetaTouch(key) {
 }
 function audioMeta() { try { return JSON.parse(localStorage.getItem('companion_audioMeta') || '{}'); } catch (e) { return {}; } }
 
-function dropFullImage(key) {
-  if (key) dbDelete(STORE_IMAGES, key).catch(quietErr);
+// 5.43: Beim Löschen einer Figur blieben die Bilder ihrer älteren Versionen und ihre Galerie für immer im Speicher liegen.
+// Nur was sonst niemand mehr zeigt, geht weg: Bilder, die eine andere Figur benutzt oder auf denen noch jemand zu sehen ist, bleiben.
+// Aufrufen, NACHDEM die Figur aus dem Archiv ist.
+function dropFigureImages(figure) {
+  if (!figure) return;
+  const keysOf = v => [v.imageKey, v.anchorKey, v.variantKey].filter(Boolean);
+  const used = new Set(figureArchive.filter(f => f.id !== figure.id).flatMap(f => f.versions.flatMap(keysOf)).concat(characters.filter(c => c.figureId !== figure.id).flatMap(keysOf)));
+  new Set(figure.versions.flatMap(keysOf)).forEach(k => { if (!used.has(k)) dbDelete(STORE_IMAGES, k).catch(quietErr); });
+  const alive = new Set(figureArchive.filter(f => f.id !== figure.id).map(f => f.id));
+  const list = galleryIndex(), keep = [];
+  list.forEach(g => {
+    if (!(g.figs || []).includes(figure.id)) { keep.push(g); return; }
+    const rest = g.figs.filter(id => alive.has(id));
+    if (rest.length) { keep.push(Object.assign({}, g, { figs: rest })); return; }
+    if (!used.has(g.key)) { dbDelete(STORE_IMAGES, g.key).catch(quietErr); dbDelete(STORE_IMAGES, g.key + '_t').catch(quietErr); }
+  });
+  saveGalleryIndex(keep);
 }
 
 // Shows the stored original. Falls back to the thumbnail when there is no full
@@ -2286,13 +2302,14 @@ function renderCharacters() {
     del.className = 'char-del';
     del.textContent = 'Entfernen';
     del.onclick = () => {
-      if (!confirm(`${c.name} endgültig aus dem Archiv löschen? Alle Versionen gehen verloren.`)) return;
-      dropFullImage(c.imageKey);
+      if (!confirm(`${c.name} endgültig aus dem Archiv löschen? Alle Versionen gehen verloren, dazu ihre Porträts und die Galerie-Bilder, auf denen sonst niemand ist.`)) return;
+      const gone = getFigure(c.figureId);
       forgetIntro(c.figureId);
       figureArchive = figureArchive.filter(f => f.id !== c.figureId);
       characters = characters.filter(x => x.figureId !== c.figureId);
       saveArchive();
       saveCharacters();
+      try { dropFigureImages(gone); } catch (e) { quietErr(e); }
       editingChar = null;
       if (editorSheet) closeEditorSheet(null, true);
       els.figureEditor.style.display = 'none';
