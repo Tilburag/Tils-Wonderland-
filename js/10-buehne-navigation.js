@@ -2186,7 +2186,7 @@ async function prepareTimedSpeech(text, role, timed, ctx) {
             const done = () => { URL.revokeObjectURL(url); resolve(); };
             audio.onended = done;
             audio.onerror = done;
-            audio.play();
+            audio.play().catch(quietErr);
           })
         };
       } catch (err) {
@@ -2380,7 +2380,7 @@ els.playStoryBtn.onclick = () => {
   if (story.paused && story.audio) {
     story.paused = false;
     story.playing = true;
-    story.audio.play();
+    story.audio.play().catch(quietErr);
     els.pauseStoryBtn.disabled = false;
     return;
   }

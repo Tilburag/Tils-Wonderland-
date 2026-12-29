@@ -869,6 +869,17 @@ test('Sicherung: verschlüsseln, mit richtigem Kennwort lesen, falsches ablehnen
   } finally { await ctx.close(); }
 });
 
+test('Keine doppelten Namen über die Programmteile hinweg', async () => {
+  const dir = path.join(__dirname, '..', 'js');
+  const seen = new Map(), doppelt = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort()) {
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^(?:(?:async\s+)?function\*?\s+|const\s+|let\s+|class\s+)([A-Za-z_$][\w$]*)/gm)) {
+      if (seen.has(m[1])) doppelt.push(`${m[1]} (${seen.get(m[1])} + ${f})`); else seen.set(m[1], f);
+    }
+  }
+  expect(!doppelt.length, 'doppelt: ' + doppelt.join(', '));
+});
+
 test('5.28: natürliche Hübe - oben stabil, unten variabel, Tempo gleich', async ({ browser, base }) => {
   const { ctx, page } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   const r = await page.evaluate(() => {

@@ -346,7 +346,7 @@ function arSay(kind) {
   let line = list[Math.floor(Math.random() * list.length)];
   if (ar.me && Math.random() < 0.3 && kind !== 'end') line = line.replace(/\.$/, ', ' + ar.me + '.');
   arToast(`„${line}"`, 1800, true);
-  try { prepareSpeech(line, ar.name, false, { level: Math.min(2, Math.floor(ar.level / 2)) }).play(); } catch (e) { quietErr(e); }
+  try { prepareSpeech(line, ar.name, false, { level: Math.min(2, Math.floor(ar.level / 2)) }).play().catch(quietErr); } catch (e) { quietErr(e); }
 }
 
 // ---------- Zeichnen ----------
@@ -691,7 +691,7 @@ function g3Say(name, line, o) {
   g3.lastLine = g3.t;
   if (g3.me && !/^ich$/i.test(g3.me) && !o.noName && Math.random() < 0.28) line = line.replace(/([.!?…])$/, ', ' + g3.me + '$1');
   if (!o.silentToast) g3Toast(`„${line}"`, o.ms || 2000, true);
-  try { prepareSpeech(line, name, false, { level: o.level || 0 }).play(); } catch (e) { quietErr(e); }
+  try { prepareSpeech(line, name, false, { level: o.level || 0 }).play().catch(quietErr); } catch (e) { quietErr(e); }
 }
 function g3Pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 
