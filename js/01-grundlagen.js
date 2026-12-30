@@ -1560,8 +1560,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.57';
+const APP_VERSION = '5.58';
 const CHANGELOG = [
+  { v: '5.58', date: '2026-12-30', items: [
+    'Welle (Eigenbau-Vibrator) jetzt mit allen 7 Motoren und per Bluetooth: Einstellungen → Verbindungen → „Welle hinzufügen“, in der Liste antippen, fertig. Kein WLAN und keine Adresse nötig.',
+    'Gekoppelt mit dem Stroker: Jede Fahrt schickt den Puls mit gleichem Tempo durch den Körper. Wählbar: gemeinsam, gegenläufig oder als Echo.',
+    'Die Figuren bedienen die Welle komplett: Muster starten und stoppen, einzelne Stellen antippen, Akzente setzen. Beim Hineinschieben läuft der Puls nach innen, beim Herausziehen nach außen.',
+    '15 neue Muster und Spielereien: Klopfzeichen, Geheimwort als Morsezeichen, Roulette, Countdown, Duell, Schnurren und dein eigener Herzschlag. Die meisten gehen auch mit dem Edge 2.',
+  ] },
   { v: '5.57', date: '2026-12-30', items: [
     'Durchwischen: Das Markenzeichen startet mit ihrer Stimme und beginnt genau dann von vorn, wenn sie es kommentiert. So passt besser zusammen, was sie sagt und was du spürst. Das gilt auch für fertige Aufnahmen.',
     'Neue Vorstellungen kennen den Ablauf ihres Markenzeichens und kommentieren in dieser Reihenfolge.',

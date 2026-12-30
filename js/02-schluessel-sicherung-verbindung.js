@@ -1556,6 +1556,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
       logEvent('tcode', { device: label, line });
       state.lastSendAt = now;
       state.sent = built.sent;
+      if (settingsPrefix === 'd1') { try { const g = getSettings(); welleStroke(built.sent.from, built.sent.to, built.sent.ms, g.minPos, g.maxPos); } catch (e) { quietErr(e); } }   // 5.58: der Puls der Welle fährt mit
     } catch (e) {
       // onclose handles the retry
     }
@@ -1994,7 +1995,7 @@ function createDevice(connectBtn, bleStatusEl, motionStatusEl, trackFillEl, labe
   const bridgeSoft = (pos, ms) => { try { ms = Math.max(350, Math.round(ms)); const d = Math.abs(clampPos(Math.round(pos)) - state.motion.lastPos); if (d < 15) return bridge(pos, Math.min(ms, 300)); easedMove(pos, ms, 'sine'); return ms; } catch (e) { return ms; } };
   const moveLeft = () => Math.max(0, (state.motion.moveEndsAt || 0) - Date.now());   // wie lange die zuletzt geschickte Fahrt noch läuft
   const setPos = (p) => { state.motion.lastPos = clampPos(Math.round(p)); };          // Lage nach dem Generator (Umkehrpunkt) übernehmen
-  const passMove = (pos, ms) => { try { return sendMove(pos, ms, 1); } catch (e) { return ms; } };   // 4.44: FapTap-Brücke - Fahrten 1:1 durchreichen
+  const passMove = (pos, ms) => { try { if (settingsPrefix === 'd1' && typeof welle !== 'undefined') welle.passAt = Date.now(); return sendMove(pos, ms, 1); } catch (e) { return ms; } };   // 4.44: FapTap-Brücke - Fahrten 1:1 durchreichen
   const tcodeVersion = () => state.tcodeVersion || '';   // 4.86: was die Firmware auf D1 gemeldet hat
   return { bridge, bridgeSoft, moveLeft, setPos, limits, sendRaw, onReply, motionInfo, setMotion, passMove, tcodeVersion, runSequence: (steps) => { if (state.pauseUntil && Date.now() < state.pauseUntil && !(steps && steps[0] && steps[0].type === 'stop')) { state.pausedReq = { fn: () => runSequence(steps) }; return; } return runSequence(steps); }, pauseFor, reapply, isConnected: isOpen, connectNow, disconnect, getState: () => state.motion.requested };
 }

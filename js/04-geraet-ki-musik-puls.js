@@ -149,6 +149,12 @@ function addWordAnchors(pieces) {
         const amp = /(?<![\p{L}])(?:sanft|zart|leicht|zärtlich|sachte|vorsichtig)(?![\p{L}])/iu.test(near) ? 0.45 : /(?<![\p{L}])(?:fest|fester|hart|härter|heftig|tief|stark|kräftig)(?![\p{L}])/iu.test(near) ? 1 : 0.75;
         p.cues = (p.cues || []).concat([{ at: z.at, cue: { kind: 'anchor', what: 'zone', zone: z.zone, word: z.word, amp, label: 'Stelle „' + z.word + '"' } }]); zoned++;
       });
+      // 5.58: „schiebt … hinein" / „zieht … heraus" - der Puls läuft im selben Moment nach innen bzw. nach außen
+      w7WordCues(text).forEach(z => {
+        if ((p.cues || []).some(c => c.cue && c.cue.kind === 'edge' && Math.abs(c.at - z.at) < 90)) return;   // die Figur hat hier selbst etwas gesetzt
+        const near = text.slice(Math.max(0, z.at - 50), z.at + z.word.length + 40);
+        p.cues = (p.cues || []).filter(c => !(c.cue && c.cue.what === 'zone' && Math.abs(c.at - z.at) < 60)).concat([{ at: z.at, cue: { kind: 'anchor', what: 'sweep', zone: z.dir, word: z.word, slow: SLOW_RE.test(near), amp: /(?<![\p{L}])(?:sanft|zart|vorsichtig)/iu.test(near) ? 0.5 : /(?<![\p{L}])(?:fest|hart|tief|heftig)/iu.test(near) ? 1 : 0.8, label: 'Worte „' + z.word + '"' } }]); zoned++;
+      });
       if (p.cues) p.cues.sort((a, b) => a.at - b.at);
     });
   } catch (e) { quietErr(e); }
@@ -156,6 +162,8 @@ function addWordAnchors(pieces) {
   return added;
 }
 function applyAnchor(cue) {
+  if (cue.what === 'sweep') { try { w7Word(cue); } catch (e) { quietErr(e); } return; }
+  if (cue.what === 'accent') { try { w7Akzent('zusammenlaufen', 700, 0.9, true); } catch (e) { quietErr(e); } }
   if (cue.what === 'zone') { try { edgeZone(cue); } catch (e) { quietErr(e); } return; }
   const dev = device1;
   if (sigLocked(1, false, cue.label)) return;

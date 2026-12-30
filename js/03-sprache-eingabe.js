@@ -2802,7 +2802,7 @@ function zoneDampMotion(m, num) {
 function applyCue(num, cue) {
   const dev = num === 2 ? device2 : device1;
   if (!cue) return;
-  if (cue.kind === 'edge') { if (edgeCommand(cue.inner)) logEvent('msg', { role: 'system', text: 'Edge: ' + cue.inner }); return; }
+  if (cue.kind === 'edge') { logEvent('msg', { role: 'system', text: edgeCommand(cue.inner) ? 'Edge/Welle: ' + cue.inner : 'Edge/Welle: Anweisung nicht verstanden: ' + cue.inner }); return; }
   if (cue.kind === 'invite') { try { hsInvite(); } catch (e) { quietErr(e); } return; }
   if (cue.kind === 'anchor') { if (num === 1) applyAnchor(cue); return; }
   if (cue.kind === 'item') { applyMotionItem(num, cue.item); return; }

@@ -116,6 +116,7 @@ function openStatusSheet() {
     body.appendChild(row('📏', 'Hub einrichten', `unten ${localStorage.getItem('companion_d1_minPos') || 50} · oben ${localStorage.getItem('companion_d1_maxPos') || 950}`, g1, 'Einstellen', () => openStrokeSetup()));
     const has2 = !!((document.getElementById('d2Ip') || {}).value || g2);
     body.appendChild(row('⚙', 'Gerät 2', has2 ? els.bleStatus2.textContent.replace(/^Gerät 2:\s*/, '') : 'nicht eingerichtet', g2, has2 ? (g2 ? 'Trennen' : 'Verbinden') : 'Einrichten', has2 ? () => (devOn(device2) ? device2.disconnect() : device2.connectNow()) : () => { closeSheet('statusSheet'); showSettings('conn'); }));
+    body.appendChild(row('〰', 'Welle (Vibrator)', welleConnected() ? 'verbunden' + (welle.v2 ? ' · 7 Motoren' : '') : 'mit einem Tipp hinzufügen', welleConnected(), welleConnected() ? 'Trennen' : 'Verbinden', () => (welleConnected() ? welleTrennen() : localStorage.getItem('companion_welleIp') && !navigator.bluetooth ? welleToggle() : welleAddBle())));
     const hc = hr.connected;
     body.appendChild(row('❤', 'Pulsgurt', hc ? `${hr.bpm || '–'} · Ruhe ${hrRest() || '?'} · lernt mit` : 'nicht verbunden - ohne Gurt wird nichts gelernt', hc, hc ? 'Trennen' : 'Verbinden', () => connectHeart()));
     if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs') body.appendChild(row('🔊', 'ElevenLabs-Guthaben', elevenBalanceLine(), !!(sp.bal && sp.bal.eleven && sp.bal.eleven.limit - sp.bal.eleven.used > sp.bal.eleven.limit * 0.1), 'Abfragen', () => spRefresh()));
@@ -1176,7 +1177,7 @@ function openExperimental() {
 
 // ---------- Einstellungen: Gruppen mit Suche ----------
 const SETTINGS_GROUPS = [
-  { key: 'conn', icon: '🔌', title: 'Verbindungen', match: /^(Gerät 1|Gerät 2|Pulsgurt|Lovense)/ },
+  { key: 'conn', icon: '🔌', title: 'Verbindungen', match: /^(Gerät 1|Gerät 2|Pulsgurt|Lovense|Welle)/ },
   { key: 'voice', icon: '🎙', title: 'Stimme & Klang', match: /^(Stimme & Sprachausgabe|Klang & Atmosphäre)/ },
   { key: 'ai', icon: '🖼', title: 'KI & Bilder', match: /^(KI-Anbieter|Bilder)/, extra: true },
   { key: 'safe', icon: '🔒', title: 'Schutz & Sicherung', match: /(Sperre \(PIN\)|^Sicherung)/ },
@@ -1346,6 +1347,8 @@ const EDGE_PATTERN_INFO = {
   aufwärts: 'Welle von unten (Arm) nach oben (Kopf)', abwärts: 'Welle von oben (Kopf) nach unten (Arm)', treppe: 'beide steigen Stufe für Stufe',
   herzschlag: 'Doppelschlag wie ein Herz', kitzeln: 'Kopf leise, Arm kitzelt unregelmäßig', sturm: 'wilde, zufällige Stärken', echo: 'Arm stößt an, Kopf antwortet wie ein Echo',
 };
+Object.entries(W7_MUSTER).forEach(([k, v]) => { if (!EDGE_PATTERN_INFO[k]) EDGE_PATTERN_INFO[k] = v[1]; });   // 5.58: alle Muster der Welle
+Object.assign(EDGE_PATTERN_INFO, { rein: 'einmal von außen nach innen', raus: 'einmal von innen nach außen', 'rein-raus': 'ganzer Rhythmus hinein und heraus' });
 const mv = { tab: 'muster', idx: 0, tempo: 'mittel', play: null, raf: 0 };
 // Bewegung nachrechnen (wie das Gerät sie fährt) → Liste von [ms, Position]
 function mvSim(steps, maxMs) {
@@ -1383,7 +1386,7 @@ function mvSvg(pts, w, h, maxMs, opts) {
 }
 function mvEdgeSim(kind, maxMs) {   // [ms, Kopf, Arm] aus derselben Rechnung wie am Gerät
   const saved = { o: edge.override, st: edge.st }; const out = [];
-  try { for (let ms = 0; ms <= maxMs; ms += 60) { edge.override = { kind, until: Infinity, t0: Date.now() - ms }; const [a, b] = edgeFollowLevels(0.06); out.push([ms, a, b]); } }
+  try { for (let ms = 0; ms <= maxMs; ms += 60) { edge.override = { kind: kind === 'rein-raus' ? 'reinraus' : kind, ms: /^(rein|raus)$/.test(kind) ? maxMs * 0.7 : 850, until: Infinity, t0: Date.now() - ms }; const [a, b] = edgeFollowLevels(0.06); out.push([ms, a, b]); } }
   finally { edge.override = saved.o; edge.st = saved.st; }
   return out;
 }
@@ -1425,7 +1428,7 @@ function mvStart(item, where) {
   const v = document.getElementById('mvView'); if (!v) return;
   if (item.edge) {
     if (!edgeConnected()) { showToast('Edge ist nicht verbunden', true); return; }
-    edge.override = { kind: item.id, until: Date.now() + 12000, t0: Date.now() };
+    if (!edgeCommand('edge ' + item.id + ' 12s')) edge.override = { kind: item.id, until: Date.now() + 12000, t0: Date.now() };
     mv.play = { edge: true, id: item.id, timer: setTimeout(() => mvStopPlay(), 12000) }; mvRender(); return;
   }
   const steps = item.steps(); if (!steps) return;

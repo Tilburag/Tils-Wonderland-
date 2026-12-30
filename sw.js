@@ -14,6 +14,7 @@ const APP_FILES = [
   'js/05-antwortzeit-ablauf.js',
   'js/06-figuren.js',
   'js/07-ensemble-hoerspiel.js',
+  'js/07b-welle.js',
   'js/08-gedaechtnis-geschichte.js',
   'js/09-tagebuch-merkmale.js',
   'js/10-buehne-navigation.js',

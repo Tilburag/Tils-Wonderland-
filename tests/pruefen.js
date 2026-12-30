@@ -2108,6 +2108,50 @@ test('5.16: Eigenbau „Welle" über WLAN - wie ein Edge, 4 Kanäle, Lebenszeich
   await ctx.close();
 });
 
+test('5.58: Welle 2.0 über Bluetooth - hinzufügen, Muster, rein/raus, Kopplung an den Stroker, Stopp', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100', companion_d1_ip: '10.9.8.6' } });
+  const r = await page.evaluate(async () => {
+    const warte = ms => new Promise(res => setTimeout(res, ms)); let puffer = '', zeilen = [], notify = null, maxTeil = 0;
+    const stroker = []; window.WebSocket = class { constructor() { this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen({}); }, 30); } send(x) { stroker.push(String(x)); } close() { this.readyState = 3; } }; window.WebSocket.OPEN = 1; window.WebSocket.CONNECTING = 0;
+    const tx = { writeValueWithoutResponse: async d => { maxTeil = Math.max(maxTeil, d.length); puffer += new TextDecoder().decode(d); let i; while ((i = puffer.indexOf('\n')) >= 0) { const l = puffer.slice(0, i); puffer = puffer.slice(i + 1); zeilen.push(l); if (l === 'D0' && notify) notify({ target: { value: new TextEncoder().encode('Welle 2.0 7 Motoren\n') } }); if (l === 'XB' && notify) notify({ target: { value: new TextEncoder().encode('XB Powerbank\n') } }); } } };
+    const rx = { addEventListener: (n, f) => { notify = f; }, startNotifications: async () => {} }; const horcher = {};
+    const dev = { name: 'Welle', addEventListener: (n, f) => { horcher[n] = f; }, gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async id => id.startsWith('6e400002') ? tx : rx }) }), disconnect() { horcher.gattserverdisconnected(); } } };
+    let filter = null; Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async o => { filter = o.filters; return dev; } } });
+    await welleAddBle(); await warte(1700); const o = { filter: JSON.stringify(filter), verbunden: welleConnected(), status: document.getElementById('welleStatus').textContent, knopf: document.getElementById('welleBleBtn').textContent, block: edgeBlock() };
+    const nimm = async (cmd, ms) => { zeilen = []; const ok = edgeCommand(cmd); await warte(ms); return ok + ' ' + zeilen.join(' | '); };
+    o.kreis = await nimm('edge kreisen schnell sanft 5s', 400); o.leben = await nimm('edge schnurren 5s', 2100); o.akzent = await nimm('edge akzent funkeln stark 1s', 100); o.rein = await nimm('edge rein 1s', 400); o.raus = await nimm('edge raus 1s', 400);
+    o.reinraus = await nimm('edge rein-raus schnell 5s', 1500); o.klopf = await nimm('edge klopf 3', 300); o.morse = await nimm('edge morse ja', 300); o.ort = await nimm('edge ort links 3s', 200); o.quatsch = await nimm('edge blabla 3s', 50); o.aus = await nimm('edge aus', 300);
+    edge.override = null; device1.connectNow(); await warte(500); zeilen = []; stroker.length = 0; device1.setMotion({ low: 200, high: 800, bpm: 40, texture: 'smooth' }); await warte(6500);
+    o.kopp = zeilen.filter(l => /^XG/.test(l)); o.l0 = stroker.filter(l => /^L0/.test(l)).length; welle.koppel = 'gegen'; zeilen = []; welleStroke(100, 900, 500, 50, 950); o.gegen = zeilen.concat(welle.queue).join('|'); await warte(50); o.gegen += zeilen.join('|');
+    zeilen = []; stopEverythingElse(); await warte(60); o.stopp = zeilen.join('|'); device1.setMotion({ texture: 'stop' }); await warte(1000); zeilen = []; await warte(900); o.nachStopp = zeilen.join('|');
+    o.maxTeil = maxTeil; dev.gatt.disconnect(); o.getrennt = !welleConnected(); return o;
+  });
+  expect(/Welle/.test(r.filter) && r.verbunden && /verbunden · Powerbank/.test(r.status) && /trennen/.test(r.knopf), 'Verbinden: ' + JSON.stringify([r.filter, r.verbunden, r.status, r.knopf]));
+  expect(r.maxTeil <= 20, 'Bluetooth-Häppchen zu groß: ' + r.maxTeil);
+  expect(/^true .*XS160 XA45 XP15/.test(r.kreis), 'Muster: ' + r.kreis); expect((r.leben.match(/XK/g) || []).length >= 1 && (r.leben.match(/XP27/g) || []).length === 1, 'Lebenszeichen: ' + r.leben);
+  expect(/^true XO9:1000:100/.test(r.akzent), 'Akzent: ' + r.akzent); expect(/XG\d{1,3}:0:100 XG999:\d{3,4}:100/.test(r.rein), 'rein: ' + r.rein); expect(/XG\d{3}:0:100 XG0:\d{3,4}:100/.test(r.raus), 'raus: ' + r.raus);
+  expect((r.reinraus.match(/XG999:/g) || []).length >= 2 && (r.reinraus.match(/XG0:/g) || []).length >= 1, 'rein-raus: ' + r.reinraus);
+  expect(/XM\.\.\.:100/.test(r.klopf), 'Klopfen: ' + r.klopf); expect(/XM\.---\/\.-:100/.test(r.morse), 'Morse: ' + r.morse); expect(/W000000[0-9A-F]{2}000000/.test(r.ort), 'Ort: ' + r.ort); expect(/^false/.test(r.quatsch) && /W00000000000000/.test(r.aus), 'aus: ' + r.quatsch + ' / ' + r.aus);
+  expect(r.l0 >= 3 && r.kopp.length >= 3 && r.kopp.some(l => /^XG9\d\d:/.test(l)) && r.kopp.some(l => /^XG\d{1,2}:/.test(l)), 'Kopplung: ' + r.l0 + ' ' + r.kopp.join('|')); expect(/XG0:500:/.test(r.gegen), 'gegenläufig: ' + r.gegen);
+  expect(/DSTOP/.test(r.stopp) && !/XG|XP|XF/.test(r.nachStopp), 'Stopp: ' + r.stopp + ' / ' + r.nachStopp);
+  expect(/Eigenbau „Welle“/.test(r.block) && /edge rein/.test(r.block) && /Lieblingsmuster/.test(r.block), 'Prompt fehlt'); expect(r.getrennt, 'Trennen');
+  expect(!errors.length, errors.join(' | ')); await ctx.close();
+});
+
+test('5.58: Welle - „hinein"/„heraus" im Text, Muster-Vorschau, Edge 2 kann die neuen Muster auch', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100' } });
+  const r = await page.evaluate(() => {
+    welle.ws = { readyState: 1, bufferedAmount: 0, send() {} };
+    const w = t => w7WordCues(t).map(x => x.dir).join(',');
+    const o = { a: w('Ich schiebe ihn ganz langsam hinein. Dann ziehe ich ihn wieder heraus.'), b: w('Ich drücke dir ein Glas in die Hand und ziehe mich aus.'), c: w('Nein, ich schiebe ihn noch nicht hinein.'), d: w('Vorsichtig führe ich ihn ein.') };
+    const stumm = Object.keys(W7_MUSTER).filter(k => { let m = 0; for (let t = 0; t < 14; t += 0.05) for (let c = 0; c < 7; c++) { const v = w7Muster(W7_MUSTER[k][0], c, t); if (!(v >= -0.2 && v <= 1.05)) return true; m = Math.max(m, v); } return m < 0.3; });
+    edgeCommand('edge kreisen 5s'); const l = []; for (let i = 0; i < 18; i++) { edge.override.t0 = Date.now() - i * 100; l.push(edgeFollowLevels(0.1)); } o.edge2 = Math.max(...l.map(x => x[0])) > 10 && Math.max(...l.map(x => x[1])) > 10;
+    edgeCommand('edge welle 5s'); o.alt = edge.override.kind; edge.override = null; const p = mvEdgeSim('rein', 4000); o.sim = p[0][1] < p[p.length - 1][1]; o.lieb = w7Lieblinge('Vanessa').length === 2 && w7Lieblinge('Vanessa').join() === w7Lieblinge('Vanessa').join(); o.liste = document.querySelectorAll('#welleMuster option').length; welle.ws = null; return Object.assign(o, { stumm });
+  });
+  expect(r.a === 'rein,raus' && r.b === '' && r.c === '' && r.d === 'rein', 'Worte: ' + JSON.stringify(r)); expect(!r.stumm.length, 'Muster: ' + r.stumm); expect(r.edge2 && r.alt === 'welle' && r.sim && r.lieb && r.liste === 29, 'Edge/Vorschau: ' + JSON.stringify(r));
+  expect(!errors.length, errors.join(' | ')); await ctx.close();
+});
+
 test('The Handy (Cloud): Verbindung, HDSP-Modus, Position aus TCode, Aufsatz im Protokoll', async ({ browser, base }) => {
   const calls = [];
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_d1_ip: 'handy:TestKey123', companion_d1_sleeve: 'handy-truegrip2' } });
