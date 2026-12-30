@@ -671,6 +671,12 @@ function stopSigMoment(stopDevice) {
   try { speechSynthesis.cancel(); } catch (e) { quietErr(e); }
   if (stopDevice && sigBarEl && document.body.contains(sigBarEl)) { try { if (device1.isConnected()) device1.runSequence([{ type: 'stop' }]); } catch (e) { quietErr(e); } sigBarEl.remove(); sigBarEl = null; }
 }
+// Sie hat ausgeredet: den laufenden Schritt noch zu Ende führen (höchstens gut 4 s), dann Ruhe - kein Abbruch mitten in der Bewegung
+function endSigMoment(sofort) {
+  const L = sigMoment.lauf; sigMoment.lauf = null; if (!L) return; if (sofort) { stopSigMoment(true); return; }
+  const e = (Date.now() - L.t0) % L.runde; let t = 0, rest = 4000; for (const s of L.steps.concat(L.steps)) { t += s.ms || 0; if (t - e >= 800) { rest = Math.min(4200, t - e); break; } }
+  sigMoment.timers.push(setTimeout(() => stopSigMoment(true), rest));
+}
 async function sigWordAudio(v, figId, text) {
   const source = localStorage.getItem('companion_ttsSource') || 'browser';
   if (!(source === 'elevenlabs' && v.elevenVoice && apiKeyFor('companion_elevenKey'))) return null;
@@ -681,8 +687,8 @@ async function sigWordAudio(v, figId, text) {
 }
 async function playSigMoment(v, figId, opts) {
   opts = opts || {}; const steps = parseSigMotion(v.sigMotion); if (!steps) { if (!opts.quiet) showToast('Noch keine gültige Gerätebewegung', true); return false; }
-  // dauer: so lange soll es laufen (sie redet noch) - ganze Durchgänge, der letzte darf ein wenig überstehen
-  const runde = steps.reduce((t, x) => t + (x.ms || 0), 0), n = opts.dauer && runde ? Math.max(1, Math.min(12, Math.ceil(opts.dauer / runde - 0.35))) : 1, lauf = Array.from({ length: n }, () => steps).flat();
+  // endlos: läuft weiter, bis endSigMoment es ausklingen lässt (sie spricht noch) - höchstens etwa vier Minuten
+  const runde = steps.reduce((t, x) => t + (x.ms || 0), 0), n = opts.endlos && runde ? Math.ceil(240000 / runde) : 1, lauf = Array.from({ length: n }, () => steps).flat();
   stopSigMoment(false); const my = ++sigMoment.token;
   const words = opts.noWords ? [] : sigWordsOf(v);
   let blobs = [];
@@ -691,7 +697,7 @@ async function playSigMoment(v, figId, opts) {
   const onDev = device1.isConnected();
   if (onDev) { device1.runSequence(lauf.concat([{ type: 'stop' }])); logEvent('msg', { role: 'system', text: `Markenzeichen vorgeführt: ${v.name}` }); }
   else if (!opts.quiet && !playSigMoment.told) { playSigMoment.told = true; showToast('Gerät 1 ist nicht verbunden - du hörst und siehst das Markenzeichen nur'); }
-  sigBar(v.name, lauf);
+  sigMoment.lauf = opts.endlos ? { t0: Date.now(), steps, runde } : null; sigBar(v.name, steps, !!opts.endlos);
   words.forEach((w, i) => sigMoment.timers.push(setTimeout(() => {
     if (my !== sigMoment.token) return;
     if (blobs[i]) { const a = new Audio(URL.createObjectURL(blobs[i])); sigMoment.audios.push(a); a.play().catch(quietErr); }
@@ -701,7 +707,7 @@ async function playSigMoment(v, figId, opts) {
 }
 // Sichtbar machen, dass (und was) das Gerät gerade vorführt: Leiste mit Ablauf und Fortschritt
 let sigBarEl = null, sigBarTimer = null;
-function sigBar(name, steps) {
+function sigBar(name, steps, endlos) {
   try {
     const total = steps.reduce((t, x) => t + (x.ms || 0), 0); if (!total) return;
     if (sigBarEl) sigBarEl.remove(); clearInterval(sigBarTimer);
@@ -713,8 +719,8 @@ function sigBar(name, steps) {
       <div class="sb-now" style="margin-top:4px; opacity:0.8; font-size:12px;"></div>`;
     document.body.appendChild(el);
     const human = sigMotionHuman(steps).split(' · ');
-    const t0 = Date.now(); const tick = () => { const e = Date.now() - t0; if (e >= total || !document.body.contains(el)) { clearInterval(sigBarTimer); if (document.body.contains(el)) setTimeout(() => el.remove(), 600); return; }
-      el.querySelector('.sb-p').style.left = (e / total * 100) + '%'; el.querySelector('.sb-t').textContent = Math.ceil((total - e) / 1000) + ' s';
+    const t0 = Date.now(); const tick = () => { const e = endlos ? (Date.now() - t0) % total : Date.now() - t0; if (e >= total || !document.body.contains(el)) { clearInterval(sigBarTimer); if (document.body.contains(el)) setTimeout(() => el.remove(), 600); return; }
+      el.querySelector('.sb-p').style.left = (e / total * 100) + '%'; el.querySelector('.sb-t').textContent = endlos ? '' : Math.ceil((total - e) / 1000) + ' s';
       const cur = human.find(h => { const m = h.match(/^([\d,]+)-([\d,]+) s/); return m && e / 1000 >= parseFloat(m[1].replace(',', '.')) && e / 1000 < parseFloat(m[2].replace(',', '.')); }); el.querySelector('.sb-now').textContent = cur ? cur.replace(/^[\d,]+-[\d,]+ s /, '') : ''; };
     tick(); sigBarTimer = setInterval(tick, 200);
     el.querySelector('.sb-x').onclick = () => { try { device1.setMotion({ texture: 'stop' }); } catch (e) { quietErr(e); } clearInterval(sigBarTimer); el.remove(); };

@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.53';
+const APP_VERSION = '5.54';
 const CHANGELOG = [
+  { v: '5.54', date: '2026-12-30', items: [
+    '💘 Durchwischen: Das Markenzeichen läuft jetzt sofort los, wenn eine Figur erscheint, auch während ihre Stimme noch entsteht. Es wiederholt sich, bis sie ausgeredet hat, und klingt dann weich aus.',
+    'Sie stellt sich dabei erst ganz normal vor und kommentiert das Markenzeichen danach. Vorhandene Aufnahmen bleiben und kosten nichts neu.',
+  ] },
   { v: '5.53', date: '2026-12-30', items: [
     'Ein Knopf statt zwei: „✨ Figuren überarbeiten“ ist jetzt Teil von „⟳ Alle auf aktuellen Stand“. Was die Figur selbst verändert (z. B. ein doppelter Name), zeigt die App am Ende zur Auswahl. Mit „Alles so lassen“ fragt sie nicht wieder.',
     'Zwei bis drei ähnliche Figuren sind in Ordnung. Erst ab der vierten sehr ähnlichen gibt es einen Hinweis.',

@@ -1527,7 +1527,7 @@ async function pvSpeak(P, i) {
 // =====================================================================
 // ======================= 💘 DURCHSWIPEN: SIE STELLEN SICH VOR =======================
 // =====================================================================
-// Jede Figur stellt sich mit ihrer Stimme vor, wie ein gesprochenes Dating-Profil; ihr Markenzeichen läuft mittendrin mit (5.52).
+// Jede Figur stellt sich mit ihrer Stimme vor, wie ein gesprochenes Dating-Profil; ihr Markenzeichen läuft von Anfang an mit (5.54).
 // Erzeugt wird das je Figur einmal und dann aufbewahrt.
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
@@ -1547,9 +1547,10 @@ async function swvPlay(f, card, manual, nurZeichen) {
   const cap = card.querySelector('.swv-cap'), btn = card.querySelector('.swv-btn'), zeig = t => { if (btn) btn.textContent = t; };
   const show = text => { if (localStorage.getItem('companion_swCap') !== 'true') return;   // Untertitel überdeckte das Bild - nur noch Stimme
     if (cap && text) { cap.innerHTML = `<div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(v.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:17px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(text))}</div>`; cap.style.opacity = '1'; } };
-  const done = () => { if (weg()) return; card.classList.remove('swv-live'); zeig('🔊'); setTimeout(() => { if (!weg() && cap) cap.style.opacity = '0'; }, 1800); };
+  const done = () => { if (weg()) return; card.classList.remove('swv-live'); zeig('🔊'); setTimeout(() => { if (!weg() && cap) cap.style.opacity = '0'; }, 1800); endSigMoment(); };
   const zeichen = () => { if (!weg() && localStorage.getItem('companion_swipeSigAuto') !== '0') playSigMoment(v, f.id, { quiet: true }).catch(quietErr); };   // ohne Vorstellung wenigstens das Markenzeichen
   if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && (!v.elevenVoice || !apiKeyFor('companion_elevenKey'))) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); zeichen(); return; }
+  introMotion(v, f.id, seq, nurZeichen);   // sofort, auch während ihre Stimme noch entsteht - keine Stille beim Wischen
   const alt = loadIntroMap()[f.id], fertig = alt && alt.fp === introFingerprint(v);
   if (!manual && !fertig) { await new Promise(r => setTimeout(r, 900)); if (weg()) return; }   // nur wer hängen bleibt, löst Kosten aus
   zeig('…'); let R = null;
@@ -1560,9 +1561,9 @@ async function swvPlay(f, card, manual, nurZeichen) {
     const a = new Audio(URL.createObjectURL(R.blob)); swv.audio = a;
     try { routeAudio(a, 'voice', v.name, P.clean); } catch (e) { quietErr(e); }
     if (nurZeichen) a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) a.currentTime = a.duration * P.frac; }, { once: true });
-    introMotion(v, f.id, R.text, seq, a, nurZeichen);
+    a.addEventListener('pause', () => { if (!a.ended && !weg()) endSigMoment(true); });
     a.onended = () => { URL.revokeObjectURL(a.src); done(); }; a.onerror = done; a.play().catch(done);
-  } else { introMotion(v, f.id, R.text, seq, null, nurZeichen); await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done(); }
+  } else { await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done(); }
 }
 // Während sie spricht, wird die Nächste schon vorbereitet - dann gibt es beim Weiterwischen keine Wartezeit
 function swvNext(f) {
@@ -1571,10 +1572,11 @@ function swvNext(f) {
   introReady(v, n.id).catch(quietErr);
 }
 {
-  const orig = renderSwipe;
+  const orig = renderSwipe; let lauf = 0;
   renderSwipe = async function () {
-    swvStop();
+    const mein = ++lauf; swvStop();
     await orig.apply(this, arguments);
+    if (mein !== lauf) return;   // schon weitergewischt: nur der letzte Wechsel startet Stimme und Bewegung (sonst doppelt)
     const card = els.swStage.querySelector('.sw-card'); if (!card) return;
     const f = sw.list[sw.i]; if (!f || f.pair) return;
     const has = !!loadIntroMap()[f.id];
@@ -1590,7 +1592,7 @@ function swvNext(f) {
     b.addEventListener('pointerup', e => e.stopPropagation());
     b.onclick = e => { e.stopPropagation(); if (card.classList.contains('swv-live')) { swvStop(); b.textContent = '🔊'; } else swvPlay(f, card, true); };
     card.appendChild(b);
-    if (swv.on) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') swvPlay(f, card, false); }, 450);
+    if (swv.on) setTimeout(() => { if (mein === lauf && sw.list[sw.i] === f && els.swipeView.style.display !== 'none') swvPlay(f, card, false); }, 120);
   };
   const oAct = swipeAct;
   swipeAct = function (kind) { swvStop(); return oAct(kind); };

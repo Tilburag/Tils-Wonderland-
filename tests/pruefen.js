@@ -1684,7 +1684,7 @@ test('5.50: Karten des Abends - jede Karte andere Figuren und anderes Thema, fal
   } finally { await ctx.close(); }
 });
 
-test('5.52: Durchwischen - gesprochenes Profil, Markenzeichen läuft mittendrin mit, Fehlendes wird geholt, Weiterwischen bricht ab', async ({ browser, base }) => {
+test('5.54: Durchwischen - gesprochenes Profil, Markenzeichen läuft vom ersten Moment an mit, Fehlendes wird geholt, Weiterwischen bricht ab', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
     const r = await page.evaluate(async () => {
@@ -1692,14 +1692,15 @@ test('5.52: Durchwischen - gesprochenes Profil, Markenzeichen läuft mittendrin 
       const mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen und baut Uhren.', traits: [], core: 'Motiv: Geduld.', signature: 'Sie zählt leise bis drei und sagt dann: „Jetzt gehörst du mir.“ Danach wartet sie.', sigMotion: 'wiegen 200-800@30 2s | halten 1s', sigWords: '[{"t":0,"x":"Los."}]' }, x)] });
       const A = 'Ich baue Uhren, seit ich denken kann, und ich hasse Eile. ', Z = 'Mmh, bleib so. Wer mich hetzt, verliert, und wer wartet, bekommt alles von mir, langsam und bis zum letzten Schlag.';
       figureArchive = ['Uta', 'Wilma', 'Zita'].map((n, i) => mk('u' + i, n)); localStorage.setItem('companion_ttsSource', 'browser'); saveIntroMap({ u0: { fp: 'alt', tp: 'alt', text: 'Uralt.' } });
-      const lauf = []; device1.isConnected = () => true; device1.runSequence = s => { lauf.push(s); if (s.length > 1) o.ab.push('Bewegung'); };
+      const lauf = []; device1.isConnected = () => true; device1.runSequence = s => { lauf.push(s); o.ab.push(s.length > 1 ? 'Bewegung' : 'Ruhe'); };
       let reden = 4500; speakWithBrowser = async t => { o.ab.push('spricht'); o.text = t; await warte(reden); o.ab.push('fertig'); };
       const echt = callProvider; callProvider = async (p, s) => { o.sys.push(s); return o.sys.length === 1 ? A + '||| Jetzt spürst du mich.' : A + '||| ' + Z; };
       o.teile = introParts(A + '||| ' + Z); o.ohne = introParts('Hallo du.').frac;
-      sw.pairMode = false; swv.on = true; await openSwipe(); sw.list = figureArchive.slice(); sw.i = 0; o.ab = []; await renderSwipe(); await warte(6600);
+      sw.pairMode = false; swv.on = true; await openSwipe(); sw.list = figureArchive.slice(); sw.i = 0; o.ab = []; const b0 = Date.now(); renderSwipe(); while (!o.ab.includes('Bewegung') && Date.now() - b0 < 3000) await warte(20); o.nach = Date.now() - b0; await warte(9000);
+      { const st = [], sT = setTimeout; for (const e of [500, 2460]) { sigMoment.lauf = { t0: Date.now() - e, runde: 3000, steps: [{ ms: 2000 }, { ms: 1000 }] }; window.setTimeout = (fn, ms) => { st.push(Math.round(ms / 100)); return 0; }; endSigMoment(); window.setTimeout = sT; } o.ausklang = st.join(); }
       o.erst = o.ab.join(); o.gesagt = o.text; o.runden = lauf.length && lauf[lauf.length - 1].length; await warte(200);
       o.vorbereitet = !introStale(figureArchive[0]) && !introStale(figureArchive[1]) && introStale(figureArchive[2]); o.anfragen = o.sys.length;
-      o.ab = []; sw.i = 1; await renderSwipe(); await warte(700); const vor = o.ab.join(); swvStop(); await warte(4500); o.abbruch = vor + '/' + o.ab.join();
+      o.ab = []; sw.i = 1; await renderSwipe(); await warte(700); const vor = o.ab.join(); o.ab.push('weg'); swvStop(); await warte(4500); o.abbruch = vor + '/' + o.ab.join();
       const n = o.sys.length; sw.i = 2; await renderSwipe(); await warte(600); swvStop(); await warte(900); o.kurz = o.sys.length - n;   // nur vorbeigewischt: nichts erzeugt
       o.ab = []; reden = 100; const card = els.swStage.querySelector('.sw-card'); sw.i = 0; const c0 = figureArchive[0]; await swvPlay(c0, card, true, true); await warte(300); o.sprung = o.text === Z && o.ab.join();
       swvStop(); const v = latestVersion(c0); v.v = 2; v.image = 'x'; o.nurBild = introStale(c0); v.notes = 'Sie ist Pilotin.'; o.neu = introStale(c0);
@@ -1711,10 +1712,10 @@ test('5.52: Durchwischen - gesprochenes Profil, Markenzeichen läuft mittendrin 
       callProvider = async () => A + '||| ' + Z; await Promise.all([introReady(v, 'u0'), introReady(v, 'u0')]); await introReady(v, 'u0'); o.ton = ton; o.marke = gesagt[0].includes('|');
       callProvider = echt; els.swipeView.style.display = 'none'; return o;
     });
-    expect(r.erst === 'spricht,Bewegung,fertig' && r.runden >= 5 && !r.gesagt.includes('|') && /Mmh, bleib so/.test(r.gesagt), 'Ablauf: ' + JSON.stringify(Object.assign({}, r, { sys: 0, sys0: 0 })));
+    expect(r.erst === 'Bewegung,spricht,fertig,Ruhe' && r.nach < 700 && r.runden === 1 && r.ausklang === '15,25' && !r.gesagt.includes('|') && /Mmh, bleib so/.test(r.gesagt), 'Ablauf: ' + JSON.stringify([r.erst, r.nach, r.runden, r.ausklang, r.gesagt]));
     expect(r.teile.frac > 0.2 && r.teile.frac < 0.45 && r.ohne === 0.35 && r.vorbereitet && r.anfragen === 3, 'Holen und vorbereiten: ' + JSON.stringify([r.teile, r.vorbereitet, r.anfragen]));
-    expect(r.abbruch === 'spricht/spricht,fertig' && r.kurz === 0 && r.sprung === 'spricht,fertig,Bewegung', 'Abbruch/Sprung: ' + JSON.stringify([r.abbruch, r.kurz, r.sprung]));
-    expect(/\|\|\|/.test(r.sys0) && /NICHT an/.test(r.sys0) && /Motiv: Geduld/.test(r.sys0) && r.einstieg, 'Anweisung: ' + r.sys0);
+    expect(r.abbruch === 'Bewegung,spricht/Bewegung,spricht,weg,Ruhe,fertig' && r.kurz === 0 && r.sprung === 'Bewegung,spricht,fertig', 'Abbruch/Sprung: ' + JSON.stringify([r.abbruch, r.kurz, r.sprung]));
+    expect(/\|\|\|/.test(r.sys0) && /NICHT an/.test(r.sys0) && /ganz normal vor/.test(r.sys0) && /Motiv: Geduld/.test(r.sys0) && r.einstieg, 'Anweisung: ' + r.sys0);
     expect(!r.nurBild && r.neu && r.sig[0] && r.sig[1] === '' && r.wesen && r.ton === 1 && !r.marke, 'Texte: ' + JSON.stringify([r.nurBild, r.neu, r.sig, r.wesen, r.ton, r.marke])); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
