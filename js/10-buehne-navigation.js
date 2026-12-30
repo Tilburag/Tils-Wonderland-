@@ -534,11 +534,7 @@ Format: „Name: Text", je eine Zeile.`, [{ role: 'user', content: 'Los.' }], 0.
     const names = spd.results.map(r => latestVersion(r.f).name);
     const lines = String(raw).split('\n').map(l => l.match(/^\s*\**\s*([^:*\n]{1,40}?)\s*\**\s*:\s*(.+)$/)).filter(Boolean).map(m => ({ role: matchSpeakerName(m[1], names), text: m[2].trim() })).filter(x => x.role);
     characters = spd.results.map(r => characterFromVersion(r.f));
-    for (const ln of lines) {
-      if (!spd.active) break;
-      st.q('.sd-com').insertAdjacentHTML('beforeend', `<div style="margin:6px 0;"><b style="color:var(--gold);">${esc(ln.role.split(' ')[0])}:</b> ${esc(stripAudioTags(ln.text))}</div>`);
-      try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
-    }
+    await speakLines(lines, () => spd.active, ln => st.q('.sd-com').insertAdjacentHTML('beforeend', `<div style="margin:6px 0;"><b style="color:var(--gold);">${esc(ln.role.split(' ')[0])}:</b> ${esc(stripAudioTags(ln.text))}</div>`));
   } catch (e) { quietErr(e); }
   if (!spd.active) return;
   st.q('.st-buttons').innerHTML = `<button type="button" class="btn-primary sd-go" style="width:auto; height:50px; padding:0 22px;">💬 Weiter mit ${esc(wv.name.split(' ')[0])}</button><button type="button" class="btn-secondary sd-end" style="width:auto; height:50px; padding:0 18px;">Beenden</button>`;
@@ -878,7 +874,7 @@ function avaHtml(name, image) {
 }
 function castForHome() {
   if (currentMode === 'live') return characters.filter(c => !c.isUser && !c.isNarrator);
-  try { const raw = JSON.parse(localStorage.getItem(castKey('live')) || 'null'); if (Array.isArray(raw)) return raw.filter(c => !c.isUser && !c.isNarrator); } catch (e) { quietErr(e); }
+  try { const raw = JSON.parse(localStorage.getItem(castKey('live')) || 'null'); if (Array.isArray(raw)) return castFill(raw).filter(c => !c.isUser && !c.isNarrator); } catch (e) { quietErr(e); }
   return characters.filter(c => !c.isUser && !c.isNarrator);
 }
 function gameTileDefs() {

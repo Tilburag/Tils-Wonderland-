@@ -12,13 +12,20 @@
 // Übernatürliche Figuren sind an die Grenzen nicht gebunden. Verlangt Til gerade „schneller", gelten sie auch nicht.
 const BODY_TRAVEL_M = 0.15;   // angenommener Weg für 0-999
 const BODY = {
-  hand:      { name: 'Hand',        acc: 30, cad: 240, bpm: [55, 105, 190], low: 60,  high: 940, ratio: 1.0,  bottom: 0.4,  short: 0.3,  len: 1.3, src: 'geschätzt' },
-  mund:      { name: 'Mund',        acc: 20, cad: 200, bpm: [50, 105, 175], low: 40,  high: 950, ratio: 1.06, bottom: 0.45, short: 0.45, len: 0.8, src: 'gemessen' },
-  busen:     { name: 'Brüste',      acc: 18, cad: 170, bpm: [90, 130, 150], low: 10,  high: 980, ratio: 1.27, bottom: 0.85, short: 0.06, len: 2.2, src: 'gemessen' },
-  reiten:    { name: 'Reiten',      acc: 11, cad: 150, bpm: [55, 105, 145], low: 0,   high: 640, ratio: 1.23, bottom: 0.82, short: 0.2,  len: 1.8, src: 'gemessen' },
-  doggy:     { name: 'Von hinten',  acc: 24, cad: 200, bpm: [80, 130, 185], low: 0,   high: 860, ratio: 1.0,  bottom: 0.62, short: 0.12, len: 1.8, src: 'gemessen' },
-  missionar: { name: 'Missionar',   acc: 18, cad: 170, bpm: [50, 95, 150],  low: 0,   high: 860, ratio: 1.08, bottom: 0.7,  short: 0.22, len: 1.4, src: 'geschätzt' },
-  loeffel:   { name: 'Löffelchen',  acc: 10, cad: 140, bpm: [40, 70, 110],  low: 20,  high: 620, ratio: 1.05, bottom: 0.7,  short: 0.3,  len: 1.4, src: 'geschätzt' },
+  hand:      { name: 'Hand',        acc: 30, cad: 240, bpm: [55, 105, 190], low: 60,  high: 940, ratio: 1.0,  bottom: 0.4,  short: 0.3,  len: 1.3, src: 'geschätzt',
+    lauf: 'locker umfassen, langsam auf und ab, dann fester und kürzer; zwischendurch nur oben kreisen, Griff wechseln' },
+  mund:      { name: 'Mund',        acc: 20, cad: 200, bpm: [50, 105, 175], low: 40,  high: 950, ratio: 1.06, bottom: 0.45, short: 0.45, len: 0.8, src: 'gemessen',
+    lauf: 'oben beginnen mit kurzen Zügen, einzelne tiefe dazwischen, dann gleichmäßiger; Atempausen mit kurzem Halten' },
+  busen:     { name: 'Brüste',      acc: 18, cad: 170, bpm: [90, 130, 150], low: 10,  high: 980, ratio: 1.27, bottom: 0.85, short: 0.06, len: 2.2, src: 'gemessen',
+    lauf: 'von Anfang an lange, gleichmäßige Züge, kaum Wechsel, ab und zu ein kurzer Halt' },
+  reiten:    { name: 'Reiten',      acc: 11, cad: 150, bpm: [55, 105, 145], low: 0,   high: 640, ratio: 1.23, bottom: 0.82, short: 0.2,  len: 1.8, src: 'gemessen',
+    lauf: 'langsam hinabsinken und verharren, wiegen, dann auf und ab mit ihrem Gewicht (runter schneller als hoch), dazwischen unten sitzen bleiben und kreisen (kurz und tief)' },
+  doggy:     { name: 'Von hinten',  acc: 24, cad: 200, bpm: [80, 130, 185], low: 0,   high: 860, ratio: 1.0,  bottom: 0.62, short: 0.12, len: 1.8, src: 'gemessen',
+    lauf: 'langsam ganz hinein, ein paar lange Züge, dann in Stufen schneller und fester; kurze Pausen ganz tief' },
+  missionar: { name: 'Missionar',   acc: 18, cad: 170, bpm: [50, 95, 150],  low: 0,   high: 860, ratio: 1.08, bottom: 0.7,  short: 0.22, len: 1.4, src: 'geschätzt',
+    lauf: 'langsam und tief beginnen, eng bleiben, lange ruhige Züge, dann drängender und kürzer im unteren Teil' },
+  loeffel:   { name: 'Löffelchen',  acc: 10, cad: 140, bpm: [40, 70, 110],  low: 20,  high: 620, ratio: 1.05, bottom: 0.7,  short: 0.3,  len: 1.4, src: 'geschätzt',
+    lauf: 'klein und träge, eng aneinander, viel Halten, nur langsam mehr' },
 };
 function bodyOn() { return localStorage.getItem('companion_bodyModel') !== '0'; }
 // Höchstes Tempo für eine Hublänge (0-999): Sinusbewegung, größte Beschleunigung = (2πf)² · Weg/2
@@ -92,8 +99,49 @@ function bodyShape(req) {
 }
 function bodyHint() {
   const B = bodyActive(); if (!B) return '';
-  return `\n\nSTELLUNG GERADE: ${B.name}. Dafür typisch: Bereich etwa ${B.low}-${B.high}, ruhig ${B.bpm[0]}, mittel ${B.bpm[1]}, treibend ${B.bpm[2]} Hübe pro Minute; bei kürzeren Hüben bleibt meist das ${B.bottom >= 0.5 ? 'untere' : 'obere'} Ende stehen. Bleib in dieser Art, bis der Text etwas anderes beschreibt - der Text geht immer vor.`;
+  return `\n\nSTELLUNG GERADE: ${B.name}. Dafür typisch: Bereich etwa ${B.low}-${B.high}, ruhig ${B.bpm[0]}, mittel ${B.bpm[1]}, treibend ${B.bpm[2]} Hübe pro Minute; bei kürzeren Hüben bleibt meist das ${B.bottom >= 0.5 ? 'untere' : 'obere'} Ende stehen. Bleib in dieser Art, bis der Text etwas anderes beschreibt - der Text geht immer vor.
+Üblicher Ablauf: ${B.lauf}.${flCourseText(bodyNow.key)}`;
 }
+// 5.59: Verlauf aus Tils eigenen Mitschnitten, je Stellung: Tempo und Hub am Anfang, in der Mitte, am Ende. Wird bei jedem Laden der
+// Mitschnitte neu gerechnet - neue Aufnahmen fließen also von selbst in das ein, was die Figuren wissen. Gespeichert werden nur diese Zahlen.
+const FL_COURSE_KEY = 'companion_flCourse';
+function flThird(rows) {
+  // Wendepunkte mit etwas Abstand (Teilfahrten in dieselbe Richtung zählen zusammen); lange Lücken trennen
+  const L = [], T = []; let last = null, dir = 0, ext = null;
+  rows.forEach(([t, p, ms]) => { const at = t + ms;
+    if (ext && at - ext.at > 4000) { last = null; dir = 0; ext = null; }
+    if (!ext) { ext = { at, p }; last = ext; return; }
+    const d = Math.sign(p - ext.p); if (!d) return;
+    if (!dir || d === dir) { dir = dir || d; ext = { at, p }; return; }
+    if (Math.abs(p - ext.p) < 60) return;
+    if (last && last !== ext) { L.push(Math.abs(ext.p - last.p)); T.push(ext.at - last.at); }
+    last = ext; dir = d; ext = { at, p };
+  });
+  const med = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  return L.length < 6 ? null : { bpm: Math.round(30000 / Math.max(80, med(T))), len: Math.round(med(L)) };
+}
+function flCourse(recs) {
+  const by = {};
+  recs.forEach(r => { if (!r.art || !BODY[r.art] || r.rows.length < 60) return;
+    const a = r.rows[0][0], d = (r.rows[r.rows.length - 1][0] - a) / 3; if (!(d > 5000)) return;
+    const parts = [0, 1, 2].map(k => flThird(r.rows.filter(z => z[0] >= a + k * d && z[0] < a + (k + 1) * d + (k === 2 ? 1 : 0))));
+    if (parts.every(Boolean)) (by[r.art] = by[r.art] || []).push(parts); });
+  const out = {}, med = L => { const s = L.slice().sort((x, y) => x - y), m = s.length >> 1; return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2); };
+  Object.entries(by).forEach(([k, L]) => { out[k] = { n: L.length, v: [0, 1, 2].map(i => [med(L.map(x => x[i].bpm)), med(L.map(x => x[i].len))]) }; });
+  return out;
+}
+function flCourseText(key) {
+  try { const x = (JSON.parse(localStorage.getItem(FL_COURSE_KEY) || '{}') || {})[key]; if (!x || !Array.isArray(x.v)) return '';
+    return ` In Tils eigenen Aufnahmen dazu (${x.n}): ${['Anfang', 'Mitte', 'Ende'].map((w, i) => `${w} etwa ${x.v[i][0]} Hübe pro Minute mit Hub ${x.v[i][1]}`).join(', ')}.`; } catch (e) { return ''; }
+}
+// Einmal am Tag im Hintergrund nach neuen Mitschnitten sehen
+function flCourseDaily() {
+  try {
+    const d = new Date().toDateString(); if (localStorage.getItem('companion_flCourseDay') === d || typeof rpOn !== 'function' || !rpOn() || navigator.onLine === false || (typeof inSession === 'function' && inSession())) return;
+    localStorage.setItem('companion_flCourseDay', d); flLoad(true).catch(quietErr);
+  } catch (e) { quietErr(e); }
+}
+setTimeout(flCourseDaily, 60000);
 
 // =====================================================================
 // ============= 🎞 MITSCHNITTE: abspielen oder neu mischen =============
@@ -173,6 +221,7 @@ async function flLoad(force) {
       }
     } catch (e) { logEvent('msg', { role: 'system', text: '🎞 Mitschnitte konnten nicht geladen werden: ' + e.message }); }
     fapLib.recs = flApplySorting(Object.keys(store.files).sort().map(n => flParse(n, store.files[n].csv)), store.sorting);
+    try { if (fapLib.recs.length) safeSet(FL_COURSE_KEY, JSON.stringify(flCourse(fapLib.recs))); } catch (e) { quietErr(e); }
     return fapLib.recs;
   })();
   try { return await fapLib.loading; } finally { fapLib.loading = null; }

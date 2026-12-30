@@ -1380,7 +1380,7 @@ const pv = { token: 0, added: [], obs: null, cur: -1, auto: localStorage.getItem
     const origCall = callProvider;
     callProvider = function (prov, sys, msgs, temp, budget, opts) {
       if (typeof sys === 'string' && sys.includes(sysMark)) {
-        sys = sys.replace(sysMark, `Dazu je Karte "voice": Die Figuren der Karte stellen sie Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. 1 bis 3 Zeilen, jede von einer Figur dieser Karte (bei mehreren Figuren gern abwechselnd, auch mal frech übereinander), zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
+        sys = sys.replace(sysMark, `Dazu je Karte "voice": Die Figuren der Karte stellen sie Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. 1 bis 3 Zeilen, jede von einer Figur dieser Karte (bei mehreren Figuren ein kleiner Wortwechsel: die zweite greift auf, was die erste gerade gesagt hat; jede Zeile ist ein fertiger Gedanke), zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
 Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "...", "voice": [{"name": "...", "text": "..."}]}]}`);
         budget = Math.max(budget || 0, taskBudget('draft', 3900));
       }
@@ -1407,7 +1407,7 @@ async function pvVoice(P, i) {
     const sys = `Karte für heute Abend: „${c.title}" - ${c.teaser}
 Szene: ${c.scene}
 Figuren: ${figs.map(v => v.name + ': ' + figureGist(v)).join('\n')}
-Die Figuren stellen diese Karte Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. Erwachsene, erotisch, in ihrer eigenen Art zu sprechen. 1 bis 3 Zeilen, jede von einer dieser Figuren, zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
+Die Figuren stellen diese Karte Til SELBST vor, gesprochen und direkt an ihn: wer sie sind (ein Halbsatz, mit Namen), was sie heute Abend mit ihm vorhaben, ein verlockender Ausblick, der Lust macht, ohne alles zu verraten. Erwachsene, erotisch, in ihrer eigenen Art zu sprechen. 1 bis 3 Zeilen, jede von einer dieser Figuren (bei mehreren ein kleiner Wortwechsel: die zweite greift auf, was die erste gerade gesagt hat), zusammen höchstens 60 Wörter. Audio-Tags wie [lacht leise], [flüstert], [seufzt] sind erlaubt.
 Antworte NUR als JSON: {"voice": [{"name": "...", "text": "..."}]}`;
     try {
       const provider = localStorage.getItem('companion_llmProvider') || 'venice';
@@ -1455,16 +1455,12 @@ async function pvSpeak(P, i) {
   if (!lines.length) { if (btn) btn.textContent = '🔊 Vorstellen'; return; }
   pvEnsure(lines.map(l => l.name));
   card.classList.add('pv-live');
-  for (const l of lines) {
-    if (my !== pv.token) return;
+  await speakLines(lines.map(l => ({ role: l.name, name: l.name, text: l.text })), () => my === pv.token, l => {
     const v = latestVersion(figureByName(l.name) || { versions: [] }) || {};
     cap.innerHTML = `<div style="display:flex; gap:10px; align-items:flex-start;"><div style="flex:0 0 44px; height:44px; border-radius:50%; overflow:hidden; border:2px solid var(--gold, #d9ad62); background:#2a1a24;">${v.image ? `<img src="${esc(v.image)}" style="position:static; width:100%; height:100%; object-fit:cover; object-position:50% 18%;">` : ''}</div>
       <div><div style="font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(l.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:18px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(l.text))}</div></div></div>`;
     cap.style.opacity = '1';
-    try { await prepareSpeech(l.text, l.name, false, { level: 0 }).play(); } catch (e) { quietErr(e); }
-    if (my !== pv.token) return;
-    await new Promise(r => setTimeout(r, 350));
-  }
+  });
   if (my !== pv.token) return;
   card.classList.remove('pv-live');
   if (btn) btn.textContent = '🔊 Nochmal';

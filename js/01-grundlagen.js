@@ -153,6 +153,10 @@ function safeSet(storageKey, value) {
     localStorage.setItem(storageKey, value);
     return true;
   } catch (err) {
+    // 5.59: Erst selbst Platz schaffen und noch einmal versuchen. Ist es nur Beiwerk (Statistik, Merker), geht es ohne weiter -
+    // vorher brach daran eine ganze Antwort ab, oder eine Figur kam nicht in die Besetzung.
+    try { if (typeof storageRescue === 'function' && storageRescue(storageKey)) { localStorage.setItem(storageKey, value); return true; } } catch (e) { quietErr(e); }
+    if (/phrases|recent|liveLearn|spend|[Ss]een|Last$|Stats?$|Day$/.test(storageKey)) { quietErr(err); return false; }
     throw new Error(`Speicher voll beim Schreiben von "${storageKey}" `
       + `(${(localStorageBytes() / 1024).toFixed(0)} KB belegt). `
       + `Meist liegt es an Bildern im Figurenarchiv.`);
@@ -1560,8 +1564,19 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.58';
+const APP_VERSION = '5.59';
 const CHANGELOG = [
+  { v: '5.59', date: '2026-12-30', items: [
+    'Behoben: Eine Stimme las die ganze Antwort mit allen Namen vor. Ursache war der volle kleine Speicher - die Figuren kamen nicht in die Besetzung. Die App schafft jetzt selbst Platz und holt Figuren dazu, die in der Antwort sprechen.',
+    'Speicher: Vorschaubilder werden in Stufen verkleinert, bevor es eng wird. Die Originale bleiben unverändert in der Galerie.',
+    'Ein neuer Abend übernimmt keine alte Szene mehr, die nur von anderen Figuren handelt.',
+    'Schaltet ElevenLabs eine Stimme ab, bekommt nur diese Figur eine neue. Vorher wechselten alle Figuren auf ein älteres Stimmmodell. Ebenso wechselt eine einzelne Ablehnung durch Venice nicht mehr das Modell der ganzen Sitzung.',
+    'Sprechen mehrere Figuren, wartet die nächste jetzt, bis die erste ihren Satz beendet hat. Sie setzt dann direkt nach dem letzten Wort ein, ohne Loch. Das gilt im Gespräch, bei den Karten des Abends, am Lagerfeuer und beim Speed-Dating.',
+    'Zwischenlaute hören beim Sprecherwechsel auf und kommen nie von der Figur, die gleich selbst spricht. Nur kurze Einwürfe wie „Oh ja“ dürfen noch knapp ins letzte Wort hineinragen (abschaltbar beim Raumklang).',
+    'Die Figuren greifen auf, was die andere gerade gesagt hat, statt aneinander vorbeizureden. Bei den Karten gilt das für neu gezogene.',
+    'Bewegungsmuster hat einen neuen Reiter „🔥 Gelernt“: jede gemerkte Bewegung einzeln, zum Abspielen, Benennen und Löschen. Mit Namen können die Figuren sie gezielt abrufen. Dazu die beliebtesten Bewegungen jeder Figur und die Muster aus deinen Aufnahmen.',
+    'Die Figuren wissen jetzt, wie so etwas abläuft: ankommen, Rhythmus finden, in Stufen steigern, ausklingen, beim Wechsel kurz innehalten - auch für Bewegungen, die sie selbst erfinden. Neue FapTap-Aufnahmen mit Zuordnung fließen von selbst ein.',
+  ] },
   { v: '5.58', date: '2026-12-30', items: [
     'Welle (Eigenbau-Vibrator) jetzt mit allen 7 Motoren und per Bluetooth: Einstellungen → Verbindungen → „Welle hinzufügen“, in der Liste antippen, fertig. Kein WLAN und keine Adresse nötig.',
     'Gekoppelt mit dem Stroker: Jede Fahrt schickt den Puls mit gleichem Tempo durch den Körper. Wählbar: gemeinsam, gegenläufig oder als Echo.',

@@ -685,7 +685,7 @@ function shortVocab() {
   // Kommt später ein neues Muster dazu, fehlt es hier nicht, sondern steht mit seiner langen Beschreibung da
   const list = Object.keys(PATTERN_INFO).map(k => { const t = k in SHORT_PATTERNS ? SHORT_PATTERNS[k] : PATTERN_INFO[k]; return t ? `${k} (${t})` : k; }).join('; ');
   return `\n\nBEWEGUNGSWORTSCHATZ - fertige Abläufe mit Tempo langsam, mittel oder schnell, im Marker <<muster welle schnell>>, auch in einer Folge <<zu 500 in 1s | muster zittern_oben mittel>>. gestalt_… gehört zu Verwandlungen, Wellen zu Übernatürlichem:\n${list}.
-Nimm ein Muster, wenn es genau passt, sonst freie Werte. Maßstab: neckend 45-75 Hübe/min, mittel 80-110, treibend 120-180. Kurze Hübe sitzen oben oder unten, selten in der Mitte. Steigern in klaren Stufen; Änderungen mindestens ein Viertel, sonst spürt man sie nicht. Zittern nur als kurzer Akzent. Verlangt der Text langsam, bleibt es langsam.`;
+Nimm ein Muster, wenn es genau passt, sonst freie Werte. Maßstab: neckend 45-75 Hübe/min, mittel 80-110, treibend 120-180. Kurze Hübe sitzen oben oder unten, selten in der Mitte. Steigern in klaren Stufen; Änderungen mindestens ein Viertel, sonst spürt man sie nicht. Zittern nur als kurzer Akzent. Verlangt der Text langsam, bleibt es langsam.${MOTION_COURSE}`;
 }
 function shortMotionBlock(device, textures, enum_) {
   const n = exampleName();
@@ -1038,7 +1038,7 @@ function buildEnsemblePrompt(autoStep, isRetry, photo) {
   const full = `${buildCastBlock()}
 
 ${scene ? `Die Szene:\n${scene}\n` : ''}
-Schreibe den nächsten Ausschnitt dieses Gesprächs. Es soll klingen wie in einem gut geschriebenen Buch: Die Figuren reden natürlich miteinander, fallen sich auch mal ins Wort, reagieren aufeinander statt abwechselnd Monologe zu halten. Nicht jede Figur muss in jedem Ausschnitt vorkommen.
+Schreibe den nächsten Ausschnitt dieses Gesprächs. Es soll klingen wie in einem gut geschriebenen Buch: Die Figuren reden natürlich miteinander statt abwechselnd Monologe zu halten: Wer als Nächste spricht, greift den letzten Satz der anderen auf - stimmt zu, widerspricht, neckt, führt ihn weiter. Jede Zeile ist ein zu Ende gesprochener Gedanke, keine mitten im Satz abgebrochene. Nicht jede Figur muss in jedem Ausschnitt vorkommen.
 
 ${ensembleFormatBlock()}${inlineMotionBlock(short)}${styleBlock()}
 
@@ -1762,7 +1762,8 @@ async function askEnsemble(userText, options) {
       let fillWait = 0, ttsT0 = Date.now();
       if (firstOne) { fillWait = await settleFillers(); wishOnReplyStart(); }
       else if (!pieces.__ovPrev) await preBreath(piece, pieces[i - 1], generation);
-      const ovMs = i < pieces.length - 1 ? overlapFor(piece, pieces[i + 1]) : 0;
+      const plan = handoverPlan(piece, pieces[i + 1]), wechsel = !!(plan && piece.role !== 'narrator' && pieces[i + 1].role !== 'narrator');
+      if (i && pieces[i - 1].role !== piece.role) backchStop();
       pieces.__ovPrev = false;
       await current.play((timeline) => {
         window.__speechTick = Date.now();
@@ -1780,13 +1781,13 @@ async function askEnsemble(userText, options) {
         }
         const all = holdNow ? [] : (piece.cues || []).concat(unitCues).sort((a, b) => a.at - b.at);
         if (all.length) ctl = scheduleCues(all, timeline, () => playbackGeneration === generation);
-        backchannel(piece, generation);
-      }, ovMs ? { overlapMs: ovMs } : undefined);
+        backchannel(piece, generation, pieces[i + 1]);
+      }, plan);
       if (ctl) ctl.flush();
       // Früh freigegeben: kein Zwischenlaut, die nächste Stimme setzt direkt ein
-      const overlapped = ovMs > 0 && typeof currentElevenAudio !== 'undefined' && lingerAudios.has(currentElevenAudio);
+      const overlapped = !!(plan && plan.overlapMs && currentElevenAudio && currentElevenAudio.__overlapped && lingerAudios.has(currentElevenAudio));
       pieces.__ovPrev = overlapped;
-      if (!overlapped && i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
+      if (!overlapped && !wechsel && i < pieces.length - 1 && playbackGeneration === generation) await interludeFiller(piece.text, generation);
       // Fotoshooting: Nach einer Pose kurz verharren, statt ohne Punkt und Komma weiterzureden
       if (i < pieces.length - 1 && playbackGeneration === generation && typeof ps !== 'undefined' && ps.active) {
         const posing = /\b(lege|lehne|setze|drehe|beuge|strecke|hebe|ziehe|schiebe|knie|stelle|spreize|öffne|gleite|rutsche|werfe|halte|verharre|posiere)\b/i.test(piece.text);
@@ -3137,17 +3138,14 @@ async function campfireLoop() {
     const got = String(raw).split('\n').map(l => l.match(/^\s*\**\s*([^:*\n]{1,40}?)\s*\**\s*:\s*(.+)$/)).filter(Boolean)
       .map(m => ({ role: matchSpeakerName(m[1], names), text: m[2].trim() })).filter(x => x.role && x.text);
     if (!got.length) continue;
+    const zeigen = ln => { cf.lines.push(ln); cfAddLine(ln.role, ln.text); els.cfStatus.textContent = ''; };
     for (const ln of got) {
-      if (!cf.running) break;
       // 4.99: Handlungen in Klammern (mehr als zwei Wörter) nicht mitsprechen
       ln.text = ln.text.replace(/\[([^\]]+)\]\s*/g, (all, x) => x.trim().split(/\s+/).length > 2 ? '' : all).trim();
-      if (!ln.text) continue;
-      cf.lines.push(ln);
-      cfAddLine(ln.role, ln.text);
-      els.cfStatus.textContent = '';
-      if (cf.read) await new Promise(r => setTimeout(r, 900 + ln.text.length * 25));
-      else { try { await prepareSpeech(ln.text, ln.role, false, { level: 0 }).play(); } catch (e) { quietErr(e); } }
     }
+    const L = got.filter(ln => ln.text);
+    if (!cf.read) await speakLines(L, () => cf.running && !cf.read, zeigen);
+    for (const ln of L) if (cf.running && cf.read && !cf.lines.includes(ln)) { zeigen(ln); await new Promise(r => setTimeout(r, 900 + ln.text.length * 25)); }
   }
   if (!cf.ended && cf.lines.length) finishCampfire();
 }

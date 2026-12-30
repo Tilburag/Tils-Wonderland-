@@ -862,6 +862,7 @@ function interruptPlayback() {
   if (typeof abortAllRequests === 'function') abortAllRequests();
   if (typeof setThinking === 'function') setThinking('');
   speechSynthesis.cancel();
+  try { backchStop(); } catch (e) { quietErr(e); }
   if (currentElevenAudio) {
     try { currentElevenAudio.pause(); } catch (e) { quietErr(e); }
     if (currentElevenResolve) { currentElevenResolve(); currentElevenResolve = null; }
@@ -1084,7 +1085,7 @@ async function replayLast() {
   logEvent('msg', { role: 'system', text: 'Wiederholt (per Stimme): ' + pick.map(p => p.text).join(' / ') });
   interruptPlayback();
   const gen = playbackGeneration;
-  for (const p of pick) { if (playbackGeneration !== gen) break; try { await prepareSpeech(p.text, p.role, false, { whisper: !!p.whisper }).play(); } catch (e) { quietErr(e); } }
+  for (let i = 0; i < pick.length; i++) { const p = pick[i]; if (playbackGeneration !== gen) break; try { await prepareSpeech(p.text, p.role, false, { whisper: !!p.whisper }).play(undefined, handoverPlan(p, pick[i + 1])); } catch (e) { quietErr(e); } }
 }
 const HANDSFREE_HELP = '🎙 Sag einfach: „Pause" · „weiter" · „mehr davon" · „wer ist noch da?" · „lauter"/„leiser" · „sprich langsamer/schneller" · „sprich normal" · „nochmal" · dazu fürs Gerät „langsamer", „schneller", „härter", „stopp"; „Licht aus/an"; „Für Claude speichern" (danach kurz sagen, warum - geht nur ins Protokoll).';
 // ---------- 4.86: „Für Claude speichern“ ----------
@@ -1925,7 +1926,26 @@ function isV3(modelId) {
   return typeof modelId === 'string' && (modelId.startsWith('eleven_v3') || modelId.startsWith('eleven_v4'));
 }
 // true, wenn der Fehler das Modell betraf und neu versucht werden soll.
-function convFailed(modelId, status, detail) {
+// 5.59: Manchmal liegt es an der Stimme, nicht am Modell (vom Besitzer abgeschaltet, gelöscht). Vorher wurden dann ALLE Figuren auf ein
+// älteres Modell gesetzt. Jetzt bekommt nur diese Figur eine andere passende Stimme aus deinem Konto.
+const goneVoices = new Set((() => { try { return JSON.parse(localStorage.getItem('companion_goneVoices') || '[]'); } catch (e) { return []; } })());
+const voiceTries = {}, voiceDone = new Set();
+function voiceFault(detail) { return /voice\b[^.]{0,60}\b(disabled|deleted|removed|not found|does not exist|no longer)|voice_not_found|voice_disabled/i.test(String(detail || '')); }
+function voiceReplace(id) {
+  if (!id) return false;
+  if (!goneVoices.has(id)) { goneVoices.add(id); try { safeSet('companion_goneVoices', JSON.stringify([...goneVoices].slice(-60))); } catch (e) { quietErr(e); } }
+  if (!elevenVoiceCache.length) { loadElevenVoices(true).then(() => { if (elevenVoiceCache.length) voiceReplace(id); }).catch(quietErr); return false; }
+  let n = 0;
+  figureArchive.forEach(f => { const v = latestVersion(f); if (!v || v.elevenVoice !== id) return;
+    const p = pickVoiceFor(v, voicePool(v).filter(x => !goneVoices.has(x.voice_id)), f.id); if (!p) return;
+    v.elevenVoice = p.voice_id; characters.forEach(c => { if (c.figureId === f.id) c.elevenVoice = p.voice_id; }); n++;
+    const msg = `Die Stimme von ${v.name} gibt es bei ElevenLabs nicht mehr - sie spricht jetzt mit „${String(p.name).split(/\s[-–]\s/)[0]}". Im Editor kannst du eine andere wählen.`;
+    logEvent('msg', { role: 'system', text: msg }); addMsg('system', msg); });
+  if (n) { voiceDone.add(id); try { saveArchive(); saveCharacters(); } catch (e) { quietErr(e); } }
+  return n > 0;
+}
+function convFailed(modelId, status, detail, voiceId) {
+  if (voiceFault(detail)) { const n = voiceTries[voiceId] = (voiceTries[voiceId] || 0) + 1; return (voiceReplace(voiceId) || voiceDone.has(voiceId)) && n <= 8; }   // auch die zweite, gleichzeitig laufende Zeile gleich neu versuchen
   if (![ELEVEN_V4T, ELEVEN_V4, ELEVEN_CONV].includes(modelId) || brokenModels.has(modelId)) return false;
   if (![400, 403, 404, 422].includes(status)) return false;
   // Ein Fehler am Inhalt (z. B. nur Regieanweisungen, kein Text) sagt nichts
@@ -2211,15 +2231,22 @@ async function preBreath(piece, prevPiece, generation) {
 }
 // 4.14: Zwischenreaktion - während eine Figur spricht, reagiert ab und zu eine andere leise von ihrem Platz aus
 // („mhm", Kichern, ein Seufzer, passend zu dem, was gerade passiert). Höchstens alle 25 s, nur mit ElevenLabs.
-const backch = { at: 0 };
+const backch = { at: 0, audio: null };
+// 5.59: Beim Sprecherwechsel ist Schluss mit dem Zwischenlaut - er ragte sonst in den Satz der nächsten hinein
+function backchStop() {
+  const a = backch.audio; backch.audio = null; if (!a) return;
+  try { if (a.__gains) { const ctx = ensureAudioCtx(); a.__gains.forEach(([node]) => { node.gain.setTargetAtTime(0, ctx.currentTime, 0.06); }); } else a.volume = 0; } catch (e) { quietErr(e); }
+  setTimeout(() => { try { a.pause(); } catch (e) { quietErr(e); } }, 250);
+}
 function backchannelOn() { return localStorage.getItem('companion_backchannel') !== '0'; }
-async function backchannel(piece, generation) {
+async function backchannel(piece, generation, next) {
   try {
     if (!backchannelOn() || !fillersEnabled() || isMuted) return;
     if ((localStorage.getItem('companion_ttsSource') || 'browser') !== 'elevenlabs') return;
     if (!piece || piece.role === 'narrator' || piece.whisper || String(piece.text || '').length < 70) return;
     if (introPhase(sceneStep) || Date.now() - backch.at < 25000 || Math.random() > 0.4) return;
-    const others = aiCharacters().filter(c => !c.isNarrator && c.name !== piece.role);
+    const others = aiCharacters().filter(c => !c.isNarrator && c.name !== piece.role && !(next && next.role === c.name));   // wer gleich selbst spricht, holt nicht vorher Luft
+    const mine = currentElevenAudio;
     if (!others.length) return;
     const who = others[Math.floor(Math.random() * others.length)];
     const fv = fillerVoice(who.name); if (!fv) return;
@@ -2235,7 +2262,9 @@ async function backchannel(piece, generation) {
     if (!url) return;
     await new Promise(r => setTimeout(r, 900 + Math.random() * 1600));
     if (playbackGeneration !== generation || isMuted) return;
-    const a = new Audio(url); a.volume = 0.55;
+    // Nur, solange die Sprecherin noch gut zwei Sekunden hat
+    if (!mine || currentElevenAudio !== mine || mine.paused || mine.ended || (isFinite(mine.duration) && mine.duration - mine.currentTime < 2.2)) return;
+    const a = new Audio(url); a.volume = 0.55; backch.audio = a; a.onended = () => { if (backch.audio === a) backch.audio = null; };
     routeAudio(a, 'filler', who.name, '');
     try { (a.__gains || []).forEach(([node, v]) => { node.gain.value = v * 0.55; }); } catch (e) { quietErr(e); }
     a.play().catch(quietErr);
@@ -2308,7 +2337,7 @@ async function fillerUrlRaw(voiceId, modelId, rawText, fetchIfMissing) {
         ? { stability: 0.0, similarity_boost: 0.75 }
         : { stability: 0.3, similarity_boost: 0.75, style: 0.6, use_speaker_boost: true } }),
     });
-    if (!res.ok) { convFailed(modelId, res.status, await errorDetail(res)); return null; }
+    if (!res.ok) { convFailed(modelId, res.status, await errorDetail(res), voiceId); return null; }
     blob = await res.blob();
     dbPut(STORE_AUDIO, k, blob).catch(quietErr); audioMetaTouch(k);
   }
@@ -2615,7 +2644,7 @@ function fetchElevenAudio(text, role, ctx) {
       body: JSON.stringify(Object.assign({ text: r.text, model_id: modelId, voice_settings: r.settings }, continuityFields(ctx, modelId)))
     });
     let res = await send(rq);
-    if (!res.ok && convFailed(modelId, res.status, await errorDetail(res))) {
+    if (!res.ok && convFailed(modelId, res.status, await errorDetail(res), voiceId)) {
       const again = fetchElevenAudio(text, role, ctx);
       if (again) return again;
     }
@@ -2649,18 +2678,18 @@ function fetchElevenAudio(text, role, ctx) {
 
 let elevenStreamBroken = false;
 function elevenStreamUrl(res, cacheKey) {
-  const ms = new MediaSource(), url = URL.createObjectURL(ms), parts = [];
+  const ms = new MediaSource(), url = URL.createObjectURL(ms), parts = []; let fertig; clipBlobs.set(url, new Promise(r => { fertig = r; }));
   ms.addEventListener('sourceopen', async () => {
-    let sb; try { sb = ms.addSourceBuffer('audio/mpeg'); } catch (e) { elevenStreamBroken = true; try { ms.endOfStream('decode'); } catch (e2) { quietErr(e2); } return; }
+    let sb; try { sb = ms.addSourceBuffer('audio/mpeg'); } catch (e) { elevenStreamBroken = true; fertig(null); try { ms.endOfStream('decode'); } catch (e2) { quietErr(e2); } return; }
     const rd = res.body.getReader(), until = () => new Promise(r => { if (!sb.updating) r(); else sb.addEventListener('updateend', r, { once: true }); });
     // 5.41: 30 s ohne Daten = abgebrochen. Vorher galten 30 s insgesamt, und das halbe Stück wurde als ganzes gespeichert.
     let stall = 0, cut = false; const watch = () => { clearTimeout(stall); stall = setTimeout(() => { cut = true; try { rd.cancel(); } catch (e) { quietErr(e); } }, 30000); };
     watch();
     try {
       for (;;) { const { done, value } = await rd.read(); if (done) break; watch(); parts.push(value); await until(); sb.appendBuffer(value); }
-      await until(); clearTimeout(stall); if (ms.readyState === 'open') ms.endOfStream();
+      await until(); clearTimeout(stall); if (ms.readyState === 'open') ms.endOfStream(); fertig(cut ? null : new Blob(parts, { type: 'audio/mpeg' }));
       if (!cut && audioCacheEnabled() && parts.length) dbPut(STORE_AUDIO, cacheKey, new Blob(parts, { type: 'audio/mpeg' })).catch(quietErr);
-    } catch (e) { clearTimeout(stall); try { if (ms.readyState === 'open') ms.endOfStream('network'); } catch (e2) { quietErr(e2); } }
+    } catch (e) { clearTimeout(stall); fertig(null); try { if (ms.readyState === 'open') ms.endOfStream('network'); } catch (e2) { quietErr(e2); } }
   }, { once: true });
   return { url, streaming: true };
 }

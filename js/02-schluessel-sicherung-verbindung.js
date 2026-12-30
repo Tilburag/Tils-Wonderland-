@@ -152,35 +152,57 @@ async function storageHousekeeping() {
       if (n) logEvent('msg', { role: 'system', text: `Speicher: ${n} alte gesprochene Sätze gelöscht (${(freed / 1048576).toFixed(0)} MB).` });
     }
   } catch (e) { quietErr(e); }
-  try {
-    if (localStorageBytes() > 4.2 * 1048576) {
-      let shrunk = 0;
-      for (const f of figureArchive) for (const v of f.versions) {
-        if (!v.image || !v.imageKey || v.image.length < 40000) continue;
-        // Nur verkleinern, wenn das Original wirklich in der Bild-Datenbank liegt -
-        // sonst wäre die Vorschau die einzige Kopie.
-        const full = await dbGet(STORE_IMAGES, v.imageKey).catch(() => null);
-        if (!full || !(full.size > 20000)) continue;
-        const small = await shrinkDataUrl(v.image, 384, 0.82).catch(() => null);
-        if (small && small.length < v.image.length) { v.image = small; shrunk++; }
-      }
-      if (shrunk) { saveArchive(); logEvent('msg', { role: 'system', text: `Speicher: ${shrunk} Vorschaubilder verkleinert (Originale bleiben in der Galerie).` }); }
-    }
-  } catch (e) { quietErr(e); }
+  await storageShrink();
 }
-function shrinkDataUrl(dataUrl, maxW, q) {
+// 5.59: Vorschaubilder in Stufen verkleinern, bis wieder Luft ist: erst alte Fassungen, dann alle Figuren auf 320, zuletzt auf 256
+// Punkte Breite. Nur wo das Original in der Bild-Datenbank liegt - Karten und Galerie zeigen ohnehin das Original.
+const LS_WARN = 4.0 * 1048576, LS_GOAL = 3.5 * 1048576;
+let thumbSafe = null, shrinking = false;
+async function storageShrink() {
+  if (shrinking || localStorageBytes() <= LS_WARN) return 0;
+  shrinking = true; let n = 0; const before = localStorageBytes(); let total = before;
+  try {
+    const keys = new Set((await dbKeys(STORE_IMAGES)).map(String)); thumbSafe = keys;
+    const stufen = [[160, 0.65, 9000, false], [320, 0.75, 24000, true], [256, 0.7, 15000, true]];
+    for (const [w, q, min, aktuell] of stufen) for (const f of figureArchive) for (const v of f.versions) {
+      if (total <= LS_GOAL) break;
+      if ((v === latestVersion(f)) !== aktuell || !v.image || !v.imageKey || v.image.length < min || !/^data:/.test(v.image) || !keys.has(String(v.imageKey))) continue;
+      const full = await dbGet(STORE_IMAGES, v.imageKey).catch(() => null); if (!full || !(full.size > 20000)) continue;
+      const alt = v.image, small = await shrinkDataUrl(alt, w, q, 'image/webp').catch(() => null);
+      if (small && small.length < alt.length * 0.9 && v.image === alt) { v.image = small; characters.forEach(c => { if (c.image === alt) c.image = small; }); total -= alt.length - small.length; n++; }
+    }
+    if (n) { saveArchive(); try { saveCharacters(); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: `Speicher: ${n} Vorschaubilder verkleinert, ${(before / 1024).toFixed(0)} → ${(localStorageBytes() / 1024).toFixed(0)} KB (Originale bleiben in der Galerie).` }); }
+    if (localStorageBytes() > 4.6 * 1048576) logEvent('msg', { role: 'system', text: 'Speicher weiterhin fast voll - größte Einträge: ' + storageTop() });
+  } catch (e) { quietErr(e); } finally { shrinking = false; }
+  return n;
+}
+function storageTop(n) { return Object.keys(localStorage).map(k => [k, (localStorage.getItem(k) || '').length]).sort((a, b) => b[1] - a[1]).slice(0, n || 6).map(([k, l]) => `${k.replace('companion_', '')} ${Math.round(l / 1024)} KB`).join(', '); }
+// Notfall, sofort: Bilder alter Fassungen loslassen (nur mit Original in der Datenbank), der Rest wird im Hintergrund verkleinert
+function storageRescue(key) {
+  if (storageRescue.busy) return false; storageRescue.busy = true;
+  try {
+    setTimeout(storageShrink, 200);
+    let n = 0;
+    if (thumbSafe) figureArchive.forEach(f => { const l = latestVersion(f); f.versions.forEach(v => { if (v !== l && v.image && v.imageKey && thumbSafe.has(String(v.imageKey))) { v.image = ''; n++; } }); });
+    if (n) localStorage.setItem('companion_figureArchive', JSON.stringify(figureArchive));
+    ['live', 'story'].forEach(m => { const raw = localStorage.getItem(castKey(m)); if (raw && /"image":"data:/.test(raw)) { localStorage.setItem(castKey(m), castJson(JSON.parse(raw))); n++; } });
+    logEvent('msg', { role: 'system', text: `Speicher war voll beim Sichern von ${key.replace('companion_', '')} - Platz geschaffen (größte Einträge: ${storageTop()}).` });
+    return n > 0;
+  } catch (e) { quietErr(e); return false; } finally { storageRescue.busy = false; }
+}
+function shrinkDataUrl(dataUrl, maxW, q, type) {
   return new Promise((resolve, reject) => {
     const im = new Image();
     im.onload = () => {
       const sc = Math.min(1, maxW / im.naturalWidth);
       const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      resolve(c.toDataURL('image/jpeg', q));
+      resolve(c.toDataURL(type || 'image/jpeg', q));
     };
     im.onerror = reject; im.src = dataUrl;
   });
 }
-setTimeout(() => { storageHousekeeping(); }, 20000);
+setTimeout(() => { storageHousekeeping(); }, localStorageBytes() > 4.5 * 1048576 ? 2500 : 20000);
 function audioCacheEnabled() {
   return (localStorage.getItem('companion_audioCache') ?? 'true') === 'true';
 }
@@ -260,7 +282,7 @@ async function refreshStorageDiag() {
     const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
     const pers = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null;
     storageDiag = `Bild-Datenbank ${ik.length} Einträge · Galerie ${gal.length} (Original fehlt ${miss}, Vorschau fehlt ${missT}) · Porträts mit Original ${portraits} (fehlt ${portMiss}) · Töne ${ak.length}`
-      + (est ? ` · belegt ${(est.usage / 1048576).toFixed(0)} von ${(est.quota / 1048576).toFixed(0)} MB` : '') + ` · dauerhaft ${pers === null ? '?' : pers ? 'ja' : 'nein'} · kleiner Speicher ${(localStorageBytes() / 1024).toFixed(0)} KB`;
+      + (est ? ` · belegt ${(est.usage / 1048576).toFixed(0)} von ${(est.quota / 1048576).toFixed(0)} MB` : '') + ` · dauerhaft ${pers === null ? '?' : pers ? 'ja' : 'nein'} · kleiner Speicher ${(localStorageBytes() / 1024).toFixed(0)} KB (${storageTop(5)})`;
   } catch (e) { storageDiag = 'Datenbank nicht lesbar: ' + (e && e.message); }
 }
 setTimeout(refreshStorageDiag, 4000); setInterval(refreshStorageDiag, 60000);
@@ -2197,8 +2219,15 @@ function ftbDictStop() { const r = ftbDict.rec; ftbDict.rec = null; if (r) { try
 // wechselnde Hublängen und das unterschiedliche Tempo hoch und runter erhalten.
 const LM_KEY = 'companion_learnedMoves';
 function lmLoad() { try { const L = JSON.parse(localStorage.getItem(LM_KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
-function lmSave(L) { safeSet(LM_KEY, JSON.stringify(L.slice(-30))); lmSyncInfo(); }
-function lmSyncInfo() { try { if (lmLoad().length) PATTERN_INFO.gelernt = 'eine echte, menschliche Bewegung, die Til selbst (bei FapTap) mit 🔥/👍 markiert hat - weiche Kurven, wechselnde Hublängen, natürlicher Rhythmus. Wähle sie, wenn es sich besonders echt anfühlen soll'; else delete PATTERN_INFO.gelernt; } catch (e) { quietErr(e); } }
+// 5.59: Höchstens 30. Benannte bleiben immer, sonst fällt die älteste heraus
+function lmSave(L) { L = L.slice(); while (L.length > 30) { const i = L.findIndex(x => !x.name); L.splice(i < 0 ? 0 : i, 1); } safeSet(LM_KEY, JSON.stringify(L)); lmSyncInfo(); }
+// Ein Name macht daraus ein eigenes Muster, das die Figuren gezielt abrufen: „Sanfter Anfang" -> gelernt_sanfter_anfang
+function lmSlug(name) { return String(name || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24).replace(/_+$/, ''); }
+function lmByKey(key) { const k = String(key || '').replace(/^gelernt_/, ''); return lmLoad().find(x => x.name && lmSlug(x.name) === k) || null; }
+function lmWords(x) { const s = x.stats || lmStats(x.strokes); return `${s.bpm || '?'} Hübe pro Minute, Hub um ${s.len}, Bereich ${s.lo}-${s.hi}`; }
+function lmSyncInfo() { try { Object.keys(PATTERN_INFO).forEach(k => { if (/^gelernt_/.test(k)) delete PATTERN_INFO[k]; });
+  lmLoad().forEach(x => { if (x.name && lmSlug(x.name)) PATTERN_INFO['gelernt_' + lmSlug(x.name)] = `von Til markiert, „${x.name}": ${lmWords(x)}`; });
+  if (lmLoad().length) PATTERN_INFO.gelernt = 'eine echte, menschliche Bewegung, die Til selbst (bei FapTap) mit 🔥/👍 markiert hat - weiche Kurven, wechselnde Hublängen, natürlicher Rhythmus. Wähle sie, wenn es sich besonders echt anfühlen soll'; else delete PATTERN_INFO.gelernt; } catch (e) { quietErr(e); } }
 function lmStrokes(windowMs) {
   const now = Date.now();
   const pts = ftb.rec.filter(r => r.t >= now - windowMs).map(r => ({ at: r.t + r.ms, p: r.p }));
@@ -2366,7 +2395,9 @@ setInterval(() => { try { ftbHrCheck(); const m = document.getElementById('ftbSh
 function lmPatternSteps(tempoIdx) {
   const L = lmLoad(); if (!L.length) return null;
   const bag = []; L.forEach(x => { const w = x.weight || (x.kind === 'fire' ? 2 : 1); for (let i = 0; i < w; i++) bag.push(x); });
-  const pick = bag[Math.floor(Math.random() * bag.length)];
+  return lmSteps(bag[Math.floor(Math.random() * bag.length)], tempoIdx);
+}
+function lmSteps(pick, tempoIdx) {
   const f = [1.3, 1, 0.8][tempoIdx == null ? 1 : tempoIdx];
   const steps = [];
   for (let r = 0; r < 2; r++) pick.strokes.forEach(([p, ms]) => { const d = Math.max(90, Math.round(ms * f)); steps.push({ type: 'move', to: p, ms: d, ease: d >= 230 ? 'sine' : false }); });

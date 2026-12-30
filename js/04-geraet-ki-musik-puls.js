@@ -288,7 +288,7 @@ function fetchElevenAudioTimed(text, role, ctx) {
       body: JSON.stringify(Object.assign({ text: r.text, model_id: modelId, voice_settings: r.settings }, continuityFields(ctx, modelId))),
     });
     let res = await send(rq);
-    if (!res.ok && convFailed(modelId, res.status, await errorDetail(res))) {
+    if (!res.ok && convFailed(modelId, res.status, await errorDetail(res), voiceId)) {
       const again = fetchElevenAudioTimed(text, role, ctx);
       if (again) return again;
     }
@@ -652,15 +652,45 @@ function overlapFor(cur, next) {
   const nt = stripAudioTags(String(next.text || '')).trim();
   if (!nt) return 0;
   const reaction = /^(ja|jaa+|oh+|ohh|ah+|mmh+|mhm|hihi|haha|hm+|uh+|wow|genau|oh ja|o+h gott|nein|na|hey|psst|komm)\b/i.test(nt);
-  // 5.05: seltener - Til fand es zu häufig. Höchstens ein Überlappen alle 12 s, und auch dann nur mit Wahrscheinlichkeit.
-  if (Date.now() - (overlapFor.lastAt || 0) < 12000) return 0;
-  let ms = 0;
-  if (next.whisper) ms = Math.random() < 0.6 ? 1100 : 0;                 // eine flüstert dir dazwischen ins Ohr
-  else if (reaction && nt.length < 70) ms = Math.random() < 0.5 ? 900 : 0; // kurzer Einwurf der anderen
-  else if (nt.length < 45) ms = Math.random() < 0.2 ? 600 : 0;
-  else ms = Math.random() < 0.08 ? 400 : 0;                               // selten ein natürliches Ins-Wort-Fallen
-  if (ms) overlapFor.lastAt = Date.now();
-  return ms;
+  // 5.59: Ganze Sätze fallen sich nicht mehr ins Wort - die erste sprach dabei einfach weiter, das klang nach Fehler.
+  // Übrig bleibt der kurze Einwurf („Oh ja", „Mhm"), der knapp in das letzte Wort hineinragt. Höchstens alle 12 s.
+  if (Date.now() - (overlapFor.lastAt || 0) < 12000 || !reaction || nt.length > 40 || Math.random() > 0.5) return 0;
+  overlapFor.lastAt = Date.now();
+  return 350;
+}
+// 5.59: Sauberer Sprecherwechsel. Aufnahmen enden fast nie genau mit dem letzten Wort, oft hängt bis zu einer Sekunde Stille dran.
+// Die App misst diese Stille und lässt die nächste Figur kurz nach dem letzten Wort einsetzen - nicht zu früh und ohne Loch.
+const HANDOVER_GAP_MS = 180;
+const clipBlobs = new Map();   // Adresse einer gestreamten Aufnahme -> fertige Aufnahme
+function handoverPlan(cur, next) {
+  if (!cur || !next || cur.silent || next.silent || cur.role === next.role) return undefined;
+  return { handover: true, overlapMs: overlapFor(cur, next) };
+}
+// Stille am Ende in ms. data = Tonwerte; „leise" heißt unter 4 % der lautesten Stelle
+function tailSilence(data, rate) {
+  const n = Math.max(1, Math.round(rate * 0.02)), lv = [];
+  for (let i = 0; i + n <= data.length; i += n) { let q = 0; for (let k = i; k < i + n; k++) q += data[k] * data[k]; lv.push(Math.sqrt(q / n)); }
+  const top = lv.reduce((a, b) => Math.max(a, b), 0); if (!top) return 0;
+  let k = lv.length; while (k > 0 && lv[k - 1] < top * 0.04) k--;
+  return (lv.length - k) * 20;
+}
+async function clipTail(url) {
+  try {
+    const blob = clipBlobs.has(url) ? await clipBlobs.get(url) : await (await fetch(url)).blob(); if (!blob) return 0;
+    const buf = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());
+    return Math.min(2500, tailSilence(buf.getChannelData(0), buf.sampleRate));
+  } catch (e) { return 0; }
+}
+// Mehrere Zeilen nacheinander, wie ein Gespräch: die nächste wird schon vertont, während die vorige noch spricht
+async function speakLines(lines, alive, before) {
+  const prep = [], get = i => i < lines.length ? prep[i] || (prep[i] = prepareSpeech(lines[i].text, lines[i].role, false, { level: 0 })) : null;
+  for (let i = 0; i < lines.length; i++) {
+    if (!alive()) return false;
+    if (before) before(lines[i], i);
+    const h = get(i); get(i + 1);
+    try { await h.play(undefined, handoverPlan(lines[i], lines[i + 1])); } catch (e) { quietErr(e); }
+  }
+  return alive();
 }
 // 4.90: Hast du ihr ins Wort gefallen (Stimme leiser), fängt sie keinen neuen Satz mehr an. Sie wartet, bis
 // deine neue Antwort kommt (dann entfällt der Rest) oder klar ist, dass es nur ein Geräusch war (dann geht es weiter).
@@ -690,25 +720,33 @@ function playElevenUrlNow(objectUrl, onStart, text, role, starts, whisper, popts
     currentElevenResolve = resolve;
     let begun = false;
     let settled = false;
-    const done = () => { if (settled) return; settled = true; lingerAudios.delete(audio); URL.revokeObjectURL(objectUrl); resolve(); };
+    const done = () => { if (settled) return; settled = true; lingerAudios.delete(audio); clipBlobs.delete(objectUrl); URL.revokeObjectURL(objectUrl); resolve(); };
     audio.onended = done;
     // 4.61: Früh freigeben - die nächste Stimme setzt ein, diese klingt leiser aus (die Datei bleibt, bis sie wirklich zu Ende ist)
     const ov = popts && popts.overlapMs > 0 ? popts.overlapMs : 0;
-    if (ov) {
-      let released = false;
-      audio.addEventListener('timeupdate', () => {
-        if (released || settled || !begun || audio.paused) return;
-        const d = audio.duration; if (!isFinite(d) || d <= 0 || d * 1000 < ov + 1200) return;
-        if ((d - audio.currentTime) * 1000 / (audio.playbackRate || 1) > ov) return;
+    if (popts && popts.handover) {
+      let released = false, tail = 0, timer = null;
+      clipTail(objectUrl).then(t => { tail = t; });
+      const lead = () => tail ? ov + Math.max(0, tail - (ov ? 0 : HANDOVER_GAP_MS)) : 0;   // so viele ms vor dem Dateiende ist sie fertig
+      const rest = () => { const d = audio.duration; return isFinite(d) && d > 0 ? (d - audio.currentTime) * 1000 / (audio.playbackRate || 1) - lead() : Infinity; };
+      const release = () => {
+        timer = null;
+        if (released || settled || audio.paused) return;
+        const r = rest(); if (r > 40) { if (r < 400) timer = setTimeout(release, r); return; }
         released = true; lingerAudios.add(audio);
-        try {
-          if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.15); } catch (e) { quietErr(e); } }); }
-          else audio.volume = 0.6;
-        } catch (e) { quietErr(e); }
+        if (ov) {
+          try {
+            if (audio.__gains) { const ctx = ensureAudioCtx(); audio.__gains.forEach(([node, base]) => { try { node.gain.setTargetAtTime(base * 0.6, ctx.currentTime, 0.1); } catch (e) { quietErr(e); } }); }
+            else audio.volume = 0.6;
+          } catch (e) { quietErr(e); }
+          audio.__overlapped = true;
+          try { logEvent('msg', { role: 'system', text: `Stimmen überlappen: kurzer Einwurf, ${(ov / 1000).toFixed(1).replace('.', ',')} s in das letzte Wort von ${String(role).split(' ')[0]}.` }); } catch (e) { quietErr(e); }
+        }
         if (currentElevenResolve === resolve) currentElevenResolve = null;
-        try { logEvent('msg', { role: 'system', text: `Stimmen überlappen: ${String(role).split(' ')[0]} klingt aus, die nächste setzt ${(ov / 1000).toFixed(1).replace('.', ',')} s früher ein.` }); } catch (e) { quietErr(e); }
         resolve();
-      });
+      };
+      // Erst prüfen, wenn der Wechsel nah ist und die Aufnahme lang genug war
+      audio.addEventListener('timeupdate', () => { if (!released && !timer && begun && lead() > 0 && audio.duration * 1000 > lead() + 500 && rest() < 400) release(); });
     }
     // 4.37: Fehler beim Abspielen standen nie im Protokoll - der Text erschien, die Stimme blieb einfach stumm
     audio.onerror = () => { if (!begun) { try { logEvent('msg', { role: 'system', text: `Stimme: Ton ließ sich nicht abspielen (Fehler ${(audio.error && audio.error.code) || '?'}) - Abschnitt übersprungen.` }); } catch (e) { quietErr(e); } } done(); };

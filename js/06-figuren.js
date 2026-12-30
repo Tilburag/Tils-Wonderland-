@@ -367,9 +367,14 @@ function dedupeCast() {
   return before - characters.length;
 }
 
+// 5.59: Das Bild steht schon im Figurenarchiv - in der Besetzung nicht noch einmal mitspeichern (je Figur bis zu 40 KB)
+function castImage(c) { const f = c && c.figureId ? getFigure(c.figureId) : null; return f ? ((f.versions.find(v => v.v === c.version) || latestVersion(f) || {}).image || '') : ''; }
+function castJson(list) { return JSON.stringify(list, function (k, v) { return k === 'image' && typeof v === 'string' && v && castImage(this) === v ? undefined : v; }); }
+function castFill(list) { if (Array.isArray(list)) list.forEach(c => { if (c && !c.image) c.image = castImage(c); }); return list; }
+// Klappt das Speichern nicht, bleibt die Besetzung trotzdem im laufenden Gespräch - vorher brach das Dazuholen mittendrin ab
 function saveCharacters() {
   dedupeCast();
-  safeSet(castKey(activeCastMode), JSON.stringify(characters));
+  try { safeSet(castKey(activeCastMode), castJson(characters)); } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: 'Besetzung gilt nur bis zum Schließen der App: ' + e.message }); }
 }
 
 // Live-Gespräch und Geschichte haben je eine eigene Besetzung und einen
@@ -383,14 +388,13 @@ function narratorKey(mode, what) { return `companion_${mode}_narrator${what}`; }
 
 function activateCast(mode) {
   if (mode === activeCastMode) return;
-  dedupeCast();
-  safeSet(castKey(activeCastMode), JSON.stringify(characters));
+  saveCharacters();
   safeSet(narratorKey(activeCastMode, 'Figure'), localStorage.getItem('companion_narratorFigure') || '');
   safeSet(narratorKey(activeCastMode, 'Enabled'), localStorage.getItem('companion_narratorEnabled') || 'false');
 
   try {
     const raw = localStorage.getItem(castKey(mode));
-    if (raw) characters = JSON.parse(raw);
+    if (raw) characters = castFill(JSON.parse(raw));
     else characters = JSON.parse(JSON.stringify(characters));   // erster Besuch: Kopie
   } catch (e) { /* bleibt, wie es ist */ }
   if (!Array.isArray(characters)) characters = [];
@@ -3142,7 +3146,7 @@ async function elevenIntroAudio(text, v) {
     headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, model_id: modelId, voice_settings: voiceSettings }),
   });
-  if (!res.ok && convFailed(modelId, res.status, await errorDetail(res))) return elevenIntroAudio(text, v);
+  if (!res.ok && convFailed(modelId, res.status, await errorDetail(res), v.elevenVoice)) return elevenIntroAudio(text, v);
   if (!res.ok) {
     let detail = '';
     try { const b = await res.json(); detail = b?.detail?.message || JSON.stringify(b).slice(0, 200); } catch (e) { quietErr(e); }
@@ -4323,6 +4327,7 @@ function seedStarterFigures() {
 }
 loadCharacters();
 loadArchive();
+castFill(characters);
 setTimeout(() => { try { if (seedStarterFigures()) { saveArchive(); logEvent('msg', { role: 'system', text: 'Startpaket angelegt: Vera Lindqvist, Nele Brandt, Amara Okoye, Die Erzählerin, Alex (Beispiel-Ich).' }); } } catch (e) { quietErr(e); } }, 0);
 try {
   if (!figureArchive.length) {

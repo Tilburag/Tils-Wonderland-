@@ -168,6 +168,7 @@ function expandPattern(name, tempo) {
   };
   const key = String(name || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z_]/g, '');
   if (patterns[key]) return patterns[key]();
+  if (/^gelernt_/.test(key)) { const x = lmByKey(key); return x ? lmSteps(x, t) : patterns.gelernt(); }   // 5.59: eine bestimmte, von dir benannte Bewegung
   // 4.90: Kleiner Tippfehler der KI („halbeweg_anhalten") - der nächste bekannte Name mit höchstens einem Zeichen Unterschied
   const near = key.length >= 8 ? Object.keys(patterns).find(k => Math.abs(k.length - key.length) <= 1 && editDist1(k, key)) : null;
   return near ? patterns[near]() : null;
@@ -180,6 +181,12 @@ function editDist1(a, b) {
   return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
 }
 
+// 5.59: Wie so etwas bei Menschen abläuft - gilt für jede Bewegung, auch für frei erfundene. Stufen, Serien und Ermüdung sind in
+// Tils Mitschnitten gemessen, der Rest ist allgemeines Wissen.
+const MOTION_COURSE = `
+SO LÄUFT ES BEI MENSCHEN AB - trag das im Kopf, auch wenn du eine Bewegung selbst erfindest:
+- Ankommen: erst berühren, wenige langsame, noch nicht ganz tiefe Züge, kurz verharren. - Rhythmus finden: dieselbe Bewegung läuft eine Weile (etwa 5 bis 15 Hübe), dann ändern sich ein oder zwei Dinge (Tiefe, Tempo oder Stelle), selten alles auf einmal - das ist dann eine Überraschung. - Steigern: zwei Stufen schneller, eine zurück; kurz vor dem Höhepunkt gleichmäßig bleiben oder bewusst aufhören. - Ausklingen: langsamer, weicher, stillhalten.
+- Griff- oder Stellungswechsel: 1 bis 2 Sekunden Halt, dann langsam neu ansetzen, nie im vollen Tempo weiter. Nach langem schnellem Teil werden Menschen kurz langsamer. Schnell heißt kürzer, tief und lang heißt langsamer.`;
 function vocabBlock(format) {
   if (!motionVocabOn()) return '';
   const list = Object.entries(PATTERN_INFO).map(([k, v]) => `${k} (${v})`).join('; ');
@@ -187,7 +194,7 @@ function vocabBlock(format) {
     ? 'Im Marker so: <<muster welle schnell>> - auch mitten in einer Folge: <<zu 500 in 1s | muster zittern_oben mittel>>.'
     : 'Statt low/high/bpm/texture kannst du dann schreiben: {"muster": "welle", "tempo": "schnell"}.';
   return `\n\nBEWEGUNGSWORTSCHATZ - Wechselst du Tempo oder Tiefe, dann deutlich spürbar (mindestens ein Viertel mehr oder weniger) - kleinere Änderungen spürt man nicht. Zittern ist ein Akzent: gern kurz und gezielt eingesetzt, nicht dauernd. Dazu fertige, erprobte Abläufe, die du beim Namen abrufen kannst, mit Tempo langsam, mittel oder schnell: ${list}. ${how} Nutze ein Muster, wenn es genau zur Situation passt; sonst beschreibe die Bewegung frei.
-SO BEWEGEN SICH ECHTE MENSCHEN (gemessen, als Maßstab für freie Bewegungen): neckend 45-75 Hübe/min, mittlerer Zug 80-110, treibend 120-180. Kurze Hübe (Abstand 200-300) sitzen fast immer am oberen oder unteren Ende, selten in der Mitte, und sind dabei schneller als lange. Beim Wechsel bleibt oft ein Umkehrpunkt gleich, nur der andere wandert. Gesteigert wird in klaren Stufen mit kleinen Rückschritten, nicht gleichmäßig. Einzelne Hübe variierst du nicht selbst, das macht die App. Übernatürliche Muster dürfen davon bewusst abweichen, wenn es zur Figur oder Szene passt. Verlangt der Text ausdrücklich langsam, bleibt es langsam.`;
+SO BEWEGEN SICH ECHTE MENSCHEN (gemessen, als Maßstab für freie Bewegungen): neckend 45-75 Hübe/min, mittlerer Zug 80-110, treibend 120-180. Kurze Hübe (Abstand 200-300) sitzen fast immer am oberen oder unteren Ende, selten in der Mitte, und sind dabei schneller als lange. Beim Wechsel bleibt oft ein Umkehrpunkt gleich, nur der andere wandert. Gesteigert wird in klaren Stufen mit kleinen Rückschritten, nicht gleichmäßig. Einzelne Hübe variierst du nicht selbst, das macht die App. Übernatürliche Muster dürfen davon bewusst abweichen, wenn es zur Figur oder Szene passt. Verlangt der Text ausdrücklich langsam, bleibt es langsam.${MOTION_COURSE}`;
 }
 
 function patternLabel(item) {
@@ -1150,6 +1157,13 @@ function fixLine(text, keepEnglish) {
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 function parseEnsembleText(text) {
+  // 5.59: Spricht in der ganzen Antwort nur, wer gar nicht dabei ist, kommen diese Figuren dazu. Vorher flogen alle Zeilen
+  // raus, und eine Ersatzstimme las die komplette Antwort samt Namen am Stück vor.
+  let nurAbwesende = false;
+  try {
+    const da = characters.map(c => c.name), wer = [...String(text || '').matchAll(/^[^\p{L}\n]*([\p{L}][^:*\n]{1,23}):\s*\S/gmu)].map(m => m[1]);
+    nurAbwesende = currentMode === 'live' && !(typeof cpPrivate === 'function' && cpPrivate()) && wer.length > 0 && !wer.some(n => matchSpeakerName(n, da));
+  } catch (e) { quietErr(e); }
   const names = characters.map(c => c.name).filter(Boolean);
   const out = [];
 
@@ -1237,9 +1251,9 @@ function parseEnsembleText(text) {
       const absent = matchSpeakerName(m[1], archiveNames) || (want.length >= 3 && !/\s/.test(want) ? archiveNames.find(n => n.toLowerCase().split(/\s+/)[0] === want) : null) || null;
       // 4.27: Hat Til sie gerade selbst gerufen („Felurian rein"), kommt sie jetzt dazu und spricht - statt dass
       // alle ihre Zeilen verworfen werden und er nichts von ihr hört
-      if (absent && absentWanted(absent)) {
+      if (absent && (absentWanted(absent) || nurAbwesende)) {
         const f = figureArchive.find(x => (latestVersion(x) || {}).name === absent);
-        if (f && !characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: `Besetzung: ${absent} auf deinen Wunsch dazugeholt (sie sprach schon mit).` }); showToast(absent.split(' ')[0] + ' ist jetzt dabei'); }
+        if (f && !characters.some(c => c.figureId === f.id)) { addFigureToCast(f.id); try { ensureVoiceReady(f.id); saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); } logEvent('msg', { role: 'system', text: `Besetzung: ${absent} ${nurAbwesende ? 'dazugeholt - in der ganzen Antwort sprach niemand aus der Besetzung' : 'auf deinen Wunsch dazugeholt (sie sprach schon mit)'}.` }); showToast(absent.split(' ')[0] + ' ist jetzt dabei'); }
         if (!names.includes(absent)) names.push(absent);
         matchedName = absent;
       } else if (absent) {
@@ -1271,5 +1285,5 @@ function parseEnsembleText(text) {
     });
   });
 
-  return out.length ? out : [{ role: 'character', text: text.trim() }];
+  return out.length ? out : [{ role: 'character', text: text.trim().replace(/^[\p{L}][^:*\n]{1,23}:\s*/gmu, '') }];   // nie die Namen vorlesen
 }

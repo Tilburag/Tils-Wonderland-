@@ -475,6 +475,13 @@ function eveningGreeting(names) {
   const late = new Date().getHours() >= 22 || new Date().getHours() < 4;
   return `(Der Abend beginnt gerade: Til kommt herein, die Kopfhörer sind auf, es ist ${late ? 'schon spät in der Nacht' : 'Abend'}. ${names.length > 1 ? 'Die Figuren sind schon da und begrüßen ihn - jede kurz, mit ihrer eigenen Art, gern auch untereinander ein Blick oder eine Bemerkung.' : 'Sie ist schon da und begrüßt ihn.'} Sagt in ein, zwei Sätzen, wo ihr seid und wie es sich gerade anfühlt, und holt ihn dann zu euch - mit einer Frage oder einer Einladung. Noch keine Bewegung, noch nichts vorwegnehmen.)`;
 }
+// 5.59: Handelt die gemerkte Szene nur von Figuren, die heute gar nicht dabei sind? Dann ließ die KI diese sprechen.
+function sceneStrangers(scene) {
+  const t = String(scene || ''), first = n => String(n || '').split(/\s+/)[0], esc1 = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const inn = n => n.length >= 4 && new RegExp('(?<!\\p{L})(?<!\\b(?:im|der|den|des|dem|ein|jeden) )' + esc1(n) + 's?(?!\\p{L})', 'u').test(t);
+  if (!t || characters.some(c => !c.isUser && !c.isNarrator && inn(first(c.name)))) return '';
+  return [...new Set(figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator).map(v => first(v.name)))].filter(inn).slice(0, 3).join(', ');
+}
 function startEvening(opts) {
   opts = opts || {};
   const cast = opts.figureId ? [1] : castForHome();
@@ -498,6 +505,7 @@ function startEvening(opts) {
     try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); }
   }
   try { renderLivePanel(); } catch (e) { quietErr(e); }
+  try { const alt = els.liveScene.value, wer = sceneStrangers(alt); if (wer) { els.liveScene.value = ''; safeSet('companion_sceneDesc', ''); logEvent('msg', { role: 'system', text: `Szene von einem anderen Abend weggelassen (sie handelt von ${wer}).` }); } } catch (e) { quietErr(e); }
   try { els.gameSelect.value = ''; } catch (e) { quietErr(e); }   // ein Abend ist freies Gespräch, kein Spiel
   logEvent('msg', { role: 'system', text: (opts.figureId ? '📞 Angenommen: ' : '🌒 Abend gestartet mit ') + castNames().join(', ') });
   try { noteRecent('evening'); } catch (e) { quietErr(e); }
@@ -1408,8 +1416,20 @@ function mvClassify(steps) {
   if (new Set(osc.map(s => (s.texture || 'smooth') + Math.round((s.low + s.high) / 300))).size >= 3) k.add('wechsel');
   return { z: [...z], k: [...k] };
 }
+// 5.59: Alles Gelernte einzeln: was du markiert hast, was bei jeder Figur ankam, und die Muster aus deinen Aufnahmen
+function mvLearned() {
+  const T = { langsam: 0, mittel: 1, schnell: 2 }, wann = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const wie = { fire: 'mit 🔥 markiert', up: 'mit 👍 markiert', puls: 'dein Puls ist gestiegen' };
+  const eigene = lmLoad().slice().reverse().map(x => ({ id: 'lm' + x.t, lm: x.t, tempo: true, ruf: x.name && lmSlug(x.name) ? 'gelernt_' + lmSlug(x.name) : 'gelernt', name: `${LM_KIND[x.kind] || '🔥'} ${x.name || wann(x.t)}`,
+    info: `Aus FapTap, ${wann(x.t)}, ${wie[x.kind] || 'markiert'}: ${lmWords(x)}. ${x.name ? 'Hat einen Namen - die Figuren können sie gezielt abrufen.' : 'Ohne Namen kommt sie zufällig dran, wenn eine Figur „gelernt" abruft.'}`, steps: () => lmSteps(x, T[mv.tempo]) }));
+  const O = fmLoad(), figuren = [];
+  figureArchive.forEach(f => { const v = latestVersion(f); if (!v || !O[f.id]) return; fmTop(f.id, 3).forEach((m, i) => figuren.push({ id: `fm${f.id}:${i}`, name: `💃 ${v.name.split(' ')[0]}${i ? ' ' + (i + 1) : ''}`, img: v.image, info: `${v.name}: ${motionInWords(m.st)}. Kam ${m.n || 1}× gut bei dir an - sie weiß das und greift es wieder auf.`, steps: () => [Object.assign({ type: 'osc', ms: 0 }, m.st)] })); });
+  const echt = Object.keys(PATTERN_INFO).filter(k => /^ECHT/.test(PATTERN_INFO[k])).map(k => ({ id: k, tempo: true, name: '🎞 ' + k.replace(/_/g, ' '), info: PATTERN_INFO[k], steps: () => expandPattern(k, mv.tempo) }));
+  return eigene.concat(figuren, echt);
+}
 function mvItems() {
-  if (mv.tab === 'muster') return Object.keys(PATTERN_INFO).filter(n => !/^(markenzeichen|duett)$/.test(n)).map(n => ({ id: n, name: n.replace(/_/g, ' ').replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü'), info: PATTERN_INFO[n], steps: () => expandPattern(n, mv.tempo), tempo: true }));
+  if (mv.tab === 'gelernt') return mvLearned();
+  if (mv.tab === 'muster') return Object.keys(PATTERN_INFO).filter(n => !/^(markenzeichen|duett|gelernt.*)$/.test(n)).map(n => ({ id: n, name: n.replace(/_/g, ' ').replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü'), info: PATTERN_INFO[n], steps: () => expandPattern(n, mv.tempo), tempo: true }));
   if (mv.tab === 'sig') return figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator && parseSigMotion(v.sigMotion)).sort((a, b) => a.name.localeCompare(b.name)).map(v => ({ id: 'sig:' + v.name, name: v.name, info: (v.signature || '') + (sigWordsOf(v).length ? '  ·  Sie sagt dabei: ' + sigWordsOf(v).map(w => '„' + w.x + '"').join(' … ') : ''), img: v.image, steps: () => parseSigMotion(v.sigMotion) }));
   if (mv.tab === 'edge') return Object.keys(EDGE_PATTERN_INFO).map(n => ({ id: n, name: n, info: EDGE_PATTERN_INFO[n], edge: true }));
   return [];
@@ -1447,7 +1467,7 @@ function mvStart(item, where) {
   mv.raf = requestAnimationFrame(tick);
 }
 function mvGapsHtml() {
-  const all = Object.keys(PATTERN_INFO).filter(n => !/^(markenzeichen|duett)$/.test(n)).map(n => ({ n, c: mvClassify(expandPattern(n, 'mittel') || []) }));
+  const all = Object.keys(PATTERN_INFO).filter(n => !/^(markenzeichen|duett|gelernt.*)$/.test(n)).map(n => ({ n, c: mvClassify(expandPattern(n, 'mittel') || []) }));
   const sigs = figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator && parseSigMotion(v.sigMotion)).map(v => ({ n: v.name, c: mvClassify(parseSigMotion(v.sigMotion)), sig: true }));
   const cell = (z, k) => all.filter(x => x.c.z.includes(z) && x.c.k.includes(k));
   const missing = [];
@@ -1465,7 +1485,7 @@ function mvRender() {
   const v = document.getElementById('mvView'); if (!v) return; const keep = v.scrollTop;
   const items = mvItems(); if (mv.idx >= items.length) mv.idx = 0;
   const it = items[mv.idx];
-  const tabs = [['muster', '🎛️ Muster'], ['sig', '💋 Figuren'], ['edge', '〰️ Edge'], ['luecken', '🧩 Lücken']].map(([k, l]) => `<button type="button" class="mv-tab" data-k="${k}" style="flex:1; min-width:0; padding:8px 4px; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:${mv.tab === k ? 'rgba(255,107,139,0.25)' : 'transparent'}; color:#fff; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l}</button>`).join('');
+  const tabs = [['muster', '🎛️ Muster'], ['gelernt', '🔥 Gelernt'], ['sig', '💋 Figuren'], ['edge', '〰️ Edge'], ['luecken', '🧩 Lücken']].map(([k, l]) => `<button type="button" class="mv-tab" data-k="${k}" style="flex:1 0 auto; padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.16); background:${mv.tab === k ? 'rgba(255,107,139,0.25)' : 'transparent'}; color:#fff; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l}</button>`).join('');
   let body = '';
   if (mv.tab === 'luecken') body = mvGapsHtml();
   else if (!it) body = `<p class="hint">${mv.tab === 'sig' ? 'Noch keine Figur hat eine eigene Markenzeichen-Bewegung. Im Editor einer Figur entsteht sie mit „💋 Neues Markenzeichen", für alle fehlenden mit „⟳ Alle auf aktuellen Stand".' : 'Nichts da.'}</p>`;
@@ -1489,19 +1509,27 @@ function mvRender() {
       <div style="display:flex; gap:8px; margin-bottom:10px;">${devBtns}</div>
       ${it.edge ? '' : `<div style="margin:0 0 10px;"><label style="font-size:13px; font-weight:normal; display:flex; justify-content:space-between;"><span>⏱ Bild-Verzögerung zum Gerät</span><b class="mv-dlv">${+localStorage.getItem('companion_mvDelay') || 0} ms</b></label><input type="range" class="mv-dl" min="0" max="1500" step="25" value="${+localStorage.getItem('companion_mvDelay') || 0}" style="width:100%;"><p class="hint" style="margin:2px 0 0;">Spiel ein Muster am Gerät ab und schieb, bis die Hülse im Bild genau mit deinem Gerät mitgeht. Wirkt sofort, auch während es läuft.</p></div>`}
       ${human ? `<details style="margin-bottom:10px;"><summary style="cursor:pointer; font-size:13.5px;">Ablauf in Worten</summary><p class="hint" style="margin:6px 0 0; line-height:1.5;">${esc(human)}</p></details>` : ''}
-      ${it.tempo ? `<p class="hint" style="margin:0 0 10px;">So rufen die Figuren es ab: <code>&lt;&lt;muster ${esc(it.id)} ${mv.tempo}&gt;&gt;</code></p>` : ''}
+      ${it.tempo ? `<p class="hint" style="margin:0 0 10px;">So rufen die Figuren es ab: <code>&lt;&lt;muster ${esc(it.ruf || it.id)} ${mv.tempo}&gt;&gt;</code></p>` : ''}
+      ${it.lm ? '<div style="display:flex; gap:8px; margin-bottom:10px;"><button type="button" class="btn-secondary mv-name" style="flex:1;">✏️ Benennen</button><button type="button" class="btn-secondary mv-del" style="flex:1;">🗑 Löschen</button></div>' : ''}
       <h3 style="font-size:15px; margin:12px 0 6px;">Alle ${items.length}</h3>
       <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px;">${items.map((x, i) => { let mini = '';
         try { if (x.edge) mini = mvEdgeSvg(mvEdgeSim(x.id, 4000), 140, 46, 4000); else { const st = x.steps() || []; const tt = mvTotal(st) || 12000; mini = mvSvg(mvSim(st, tt), 140, 46, tt, { sw: 1.3 }); } } catch (e) { quietErr(e); }
         return `<button type="button" class="mv-pick" data-i="${i}" style="text-align:left; padding:6px; border-radius:10px; border:1px solid ${i === mv.idx ? 'var(--gold, #ffcf4d)' : 'rgba(255,255,255,0.12)'}; background:rgba(255,255,255,0.03); color:#fff; min-width:0;"><div style="font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:3px;">${esc(x.name)}</div>${mini}</button>`; }).join('')}</div>`;
   }
   v.innerHTML = `<div style="display:flex; align-items:center; gap:10px;"><h2 style="margin:0; flex:1; font-size:22px;">🎛️ Bewegungsmuster</h2><button type="button" class="btn-secondary mv-x" style="width:44px; height:44px; padding:0;">✕</button></div>
-    <div style="display:flex; gap:6px; margin:12px 0 10px;">${tabs}</div>${body}`;
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 10px;">${tabs}</div>${body}`;
   v.scrollTop = keep;
   v.querySelector('.mv-x').onclick = () => closeMoves();
   v.querySelectorAll('.mv-tab').forEach(b => b.onclick = () => { mvStopPlay(true); mv.tab = b.dataset.k; mv.idx = 0; mvRender(); v.scrollTop = 0; });
   const go = d => { mvStopPlay(true); mv.idx = (mv.idx + d + items.length) % items.length; mvRender(); };
   const p = v.querySelector('.mv-prev'), n = v.querySelector('.mv-next'); if (p) p.onclick = () => go(-1); if (n) n.onclick = () => go(1);
+  const nm = v.querySelector('.mv-name'), del = v.querySelector('.mv-del');
+  const lmChange = fn => { const L = lmLoad(), i = L.findIndex(x => x.t === it.lm); if (i < 0) return; if (fn(L, i) === false) return; mvStopPlay(true); lmSave(L); mvRender(); };
+  if (nm) nm.onclick = () => lmChange((L, i) => { const t = prompt('Wie soll die Bewegung heißen? (leer = ohne Namen)', L[i].name || ''); if (t === null) return false; const n = t.trim().slice(0, 30), s = lmSlug(n);
+    if (n && !s) { showToast('Bitte einen Namen mit Buchstaben nehmen', true); return false; }
+    if (n && L.some((x, k) => k !== i && x.name && lmSlug(x.name) === s)) { showToast('Den Namen gibt es schon', true); return false; }
+    if (n) L[i].name = n; else delete L[i].name; });
+  if (del) del.onclick = () => lmChange((L, i) => { if (!confirm('Diese gemerkte Bewegung löschen?')) return false; L.splice(i, 1); });
   v.querySelectorAll('.mv-tempo').forEach(b => b.onclick = () => { mvStopPlay(true); mv.tempo = b.dataset.t; mvRender(); });
   const dl = v.querySelector('.mv-dl'); if (dl) dl.oninput = () => { const old = +localStorage.getItem('companion_mvDelay') || 0, nw = +dl.value; safeSet('companion_mvDelay', String(nw)); v.querySelector('.mv-dlv').textContent = nw + ' ms'; if (mv.play && mv.play.dev) mv.play.t0 += nw - old; };
   v.querySelectorAll('.mv-pick').forEach(b => b.onclick = () => { mvStopPlay(true); mv.idx = +b.dataset.i; mvRender(); v.scrollTop = 0; });

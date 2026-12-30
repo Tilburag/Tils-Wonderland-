@@ -755,8 +755,11 @@ async function callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, mo
     const errText = await apiErrorText(res);
     const next = isVenice && VENICE_SUCCESSOR[model];
     if (next && [400, 404, 410, 422].includes(res.status) && /model|not found|unknown|does not exist|retired|deprecat|invalid/i.test(errText)) {
-      veniceSwapped[model] = next;
-      logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ab jetzt ${next}.` });
+      // 5.59: Lehnt Venice nur den Inhalt dieser einen Anfrage ab, bleibt das eingestellte Modell für alles Weitere
+      // (vorher sprach danach die ganze Sitzung ein anderes)
+      const inhalt = /content policy|violates/i.test(errText);
+      if (!inhalt) veniceSwapped[model] = next;
+      logEvent('msg', { role: 'system', text: `🧠 Venice lehnt ${model} ab (${res.status}: ${String(errText).slice(0, 120)}) - nehme ${inhalt ? 'nur für diese Anfrage' : 'ab jetzt'} ${next}.` });
       return callOpenAiCompatible(systemPrompt, endpoint, apiKeyStorageKey, modelStorageKey, defaultModel, Object.assign({ __spend, __trim }, extraBody), messages, temperature, maxTokens, next, timeoutMs, taskName, onDelta);
     }
     throw new Error(`${res.status}: ${errText}`);

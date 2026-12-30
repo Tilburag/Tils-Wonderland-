@@ -477,8 +477,9 @@ function voiceUsage(exceptFigId) { const m = {}; figureArchive.forEach(x => { co
 function voicePool(v) {
   const want = v.gender === 'weiblich' ? 'female' : v.gender === 'maennlich' ? 'male' : '';
   const g = vc => String(((vc.labels || {}).gender) || '').toLowerCase();
-  const pool = elevenVoiceCache.filter(vc => !want || g(vc) === want || (!g(vc) && new RegExp(want === 'female' ? 'frau|female|woman|weib' : 'mann|male|man\\b', 'i').test((vc.name || '') + ' ' + (vc.description || ''))));
-  return pool.length ? pool : elevenVoiceCache.slice();
+  const da = elevenVoiceCache.filter(vc => !goneVoices.has(vc.voice_id));
+  const pool = da.filter(vc => !want || g(vc) === want || (!g(vc) && new RegExp(want === 'female' ? 'frau|female|woman|weib' : 'mann|male|man\\b', 'i').test((vc.name || '') + ' ' + (vc.description || ''))));
+  return pool.length ? pool : da;
 }
 function pickVoiceFor(v, pool, figId) {
   pool = pool || voicePool(v); if (!pool.length) return null;
@@ -589,7 +590,7 @@ So soll es sein:
 - und ein Rhythmus, den man am Gerät spürt (z. B. Pause - Zählen - drei harte Stöße, ganz langsames Herausziehen bis zur Spitze, Zittern oben, Kreisen) - so beschrieben, dass die Bewegung eindeutig ist
 - abgeleitet aus ihrem Charakter, ihrem Motiv und ihren Vorlieben/Fetischen; unverwechselbar und deutlich anders als die Markenzeichen der anderen
 1-2 Sätze, höchstens 320 Zeichen, in der dritten Person ("Sie ...").
-Dazu "geraet": genau diese Bewegung als Folge für das Gerät - ${SIG_FIT} ${SIG_LIVELY} ${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+Dazu "geraet": genau diese Bewegung als Folge für das Gerät - ${SIG_FIT} ${SIG_LIVELY} ${SIG_SHAPE} ${isMagicalFigure(c) ? '' : MOTION_COURSE.trim() + '\n'}${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 ${describeCharacter(c)}
 ${othersSigs.length ? 'MARKENZEICHEN DER ANDEREN (nichts davon wiederholen, auch nicht ähnlich):\n' + othersSigs.map(x => '- ' + x).join('\n') : ''}
@@ -640,7 +641,7 @@ ${sigEssence(c)}
 Markenzeichen: ${c.signature}
 Art am Gerät: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)}
 ${old ? `BISHERIGE BEWEGUNG: ${old}\nTil kennt sie so. Behalte ihre Geste, ihre Pausen und die Überraschung als Kern. Mach sie lebendiger (steife Fahrten und gleichförmige Teile werden weich und natürlich) und gib ihr Auftakt und Ausklang, damit sie Zeit hat zu wirken.\n` : ''}${SIG_FIT} ${SIG_LIVELY}
-${magic ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+${magic ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${magic ? '' : MOTION_COURSE.trim() + '\n'}${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 ${old ? 'Dazu "signature": ihr Markenzeichen-Text, behutsam an die Bewegung angepasst - dieselbe Handlung, ihr typischer Satz WÖRTLICH erhalten, Auftakt und Ausklang ergänzt, dritte Person, höchstens 380 Zeichen.\n' : ''}Antworte NUR als JSON: {${old ? '"signature": "...", ' : ''}"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
   let best = null; const sec = m => rvSigInfo(m, magic).sec, nat = m => rvSigInfo(m, magic).natural; sigMotionFor.lastWords = sigMotionFor.lastSig = '';

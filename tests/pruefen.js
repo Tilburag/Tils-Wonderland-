@@ -1706,6 +1706,104 @@ test('5.57: Markenzeichen und Worte passen zusammen - an der Kommentarstelle beg
   } finally { await ctx.close(); }
 });
 
+test('5.59: Sprecherwechsel - die nächste setzt kurz nach dem letzten Wort ein, nie davor; gestoppt ist gestoppt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300, store: { companion_ttsSource: 'elevenlabs', companion_elevenKey: 'test-attrappe' } });
+  try {
+    await page.mouse.click(5, 5);
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(z => setTimeout(z, ms));
+      // Aufnahme: ton Sekunden Klang, danach stille Sekunden Ruhe
+      const wav = (ton, stille) => { const R = 22050, n = Math.round(R * (ton + stille)), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (p, s) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, R, true); v.setUint32(28, R * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        for (let i = 0; i < R * ton; i++) v.setInt16(44 + i * 2, Math.sin(i / 12) * 9000, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); };
+      o.stille = Math.abs(await clipTail(wav(1, 0.8)) - 800) < 60 && await clipTail(wav(1, 0)) < 60;
+      const N = ['Uta', 'Wilma']; characters = N.map(n => ({ name: n, figureId: n }));
+      let ton = 1.6, ruhe = 0.9; fetchElevenAudio = async () => wav(ton, ruhe); const start = [], pn = playElevenUrlNow; playElevenUrlNow = (u, f, ...x) => pn(u, () => { start.push(performance.now()); if (f) f(); }, ...x);
+      const satz = 'Das ist ein ganz normaler, vollständiger Satz ohne Eile.', Z = (r, t) => ({ role: r, text: t || satz });
+      const abstand = async (L, zuf) => { start.length = 0; overlapFor.lastAt = 0; const m = Math.random; if (zuf != null) Math.random = () => zuf; try { await speakLines(L, () => true); } finally { Math.random = m; } return start.slice(1).map((x, i) => Math.round(x - start[i])); };
+      o.wechsel = await abstand([Z('Uta'), Z('Wilma')], 0); o.gleiche = await abstand([Z('Uta'), Z('Uta')]); 
+      const iP = introPhase; introPhase = () => false; safeSet('companion_spatial', 'true'); o.an = overlapOn(); o.satz = overlapFor(Z('Uta'), Z('Wilma')); o.einwurf = await abstand([Z('Uta'), Z('Wilma', 'Oh ja, genau.')], 0); introPhase = iP;
+      let k = 0; start.length = 0; const p = speakLines([Z('Uta'), Z('Wilma')], () => k === 0); await warte(700); k = 1; interruptPlayback(); await p; await warte(1500); o.stopp = start.length;
+      return o;
+    });
+    expect(r.stille, 'Stille messen'); expect(r.wechsel[0] > 1640 && r.wechsel[0] < 2100, 'Wechsel nach ' + r.wechsel); expect(r.gleiche[0] > 2350, 'Gleiche Stimme: ' + r.gleiche);
+    expect(r.an && r.satz === 0 && r.einwurf[0] > 1150 && r.einwurf[0] < 1600, 'Einwurf: ' + JSON.stringify(r)); expect(r.stopp === 1, 'Nach Stopp: ' + r.stopp); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.59: Gelernte Bewegungen einzeln, benennen macht sie abrufbar; Ablauf und eigene Aufnahmen stehen in den Anweisungen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, zug = (lo, hi, ms, n) => Array.from({ length: n || 10 }, (_, i) => [i % 2 ? hi : lo, ms]), mk = (t, k, s) => ({ t, kind: k, strokes: s, stats: lmStats(s), weight: 1 });
+      lmSave([mk(1000, 'fire', zug(100, 900, 500)), mk(2000, 'up', zug(600, 900, 250))]);
+      figureArchive = [{ id: 'u1', versions: [{ v: 1, name: 'Uta Test' }] }]; fmSave({ u1: { moves: [{ t: 1, st: { low: 100, high: 500, bpm: 60, texture: 'sine' }, w: 3, n: 2 }], fresh: 0 } });
+      openMoves('gelernt'); const v = () => document.getElementById('mvView'), namen = () => mvItems().map(x => x.name).join('|'); o.anzahl = mvItems().length; o.fig = /💃 Uta/.test(namen()) && /🎞 reiten/.test(namen()); o.erste = mvItems()[0].id;
+      window.prompt = () => 'Sanfter Übergang!'; v().querySelector('.mv-name').click(); o.name = Object.keys(PATTERN_INFO).filter(k => /^gelernt/.test(k)).join(); o.ruf = v().innerText.includes('gelernt_sanfter_uebergang');
+      const s = expandPattern('gelernt_sanfter_übergang', 'mittel'); o.genau = s.filter(x => x.type === 'move').every(x => x.to >= 600); o.marker = !!parseMotionStep && !!parseMotionStep('muster gelernt_sanfter_uebergang schnell'); o.muster = (mv.tab = 'muster', mvItems().some(x => /^gelernt/.test(x.id))); mv.tab = 'gelernt'; mvRender();
+      window.confirm = () => true; v().querySelector('.mv-del').click(); o.weg = lmLoad().length === 1 && !Object.keys(PATTERN_INFO).some(k => /^gelernt_/.test(k)); closeMoves();
+      lmSave([Object.assign(mk(1, 'up', zug(1, 900, 300)), { name: 'Alt' })].concat(Array.from({ length: 34 }, (_, i) => mk(10 + i, 'up', zug(1, 900, 300))))); o.bleibt = lmLoad().length === 30 && lmLoad()[0].name === 'Alt';
+      o.ablauf = [vocabBlock('json'), shortVocab()].every(x => x.includes('SO LÄUFT ES BEI MENSCHEN AB')) && Object.values(BODY).every(b => b.lauf);
+      // Mitschnitt: am Anfang langsam und kurz, am Ende schnell und lang; Fahrten in zwei Teilen
+      const rows = []; let t = 0; [[600, 300], [400, 500], [250, 800]].forEach(([ms, hub]) => { const e = t + 30000; let up = false; while (t < e) { for (const f of [0.5, 1]) { rows.push([t, Math.round(up ? 50 + hub * f : 50 + hub * (1 - f)), ms / 2]); t += ms / 2; } up = !up; } });
+      o.kurs = flCourse([{ art: 'mund', rows }]); localStorage.setItem('companion_flCourse', JSON.stringify(o.kurs)); Object.assign(bodyNow, { key: 'mund', at: Date.now(), conv: bodyConv() }); o.hint = bodyHint();
+      return o;
+    });
+    expect(r.anzahl >= 8 && r.fig && r.erste === 'lm2000', 'Liste: ' + JSON.stringify(r)); expect(r.name.includes('gelernt_sanfter_uebergang') && r.ruf && r.genau && r.marker && !r.muster, 'Name: ' + JSON.stringify(r)); expect(r.weg && r.bleibt, 'Löschen/Behalten');
+    const k = r.kurs.mund.v; expect(Math.abs(k[0][0] - 50) < 5 && Math.abs(k[2][0] - 120) < 10 && Math.abs(k[0][1] - 300) < 20 && Math.abs(k[2][1] - 800) < 30, 'Verlauf: ' + JSON.stringify(k));
+    expect(r.ablauf && /Üblicher Ablauf: oben beginnen.*In Tils eigenen Aufnahmen dazu \(1\): Anfang etwa/.test(r.hint), 'Anweisung: ' + r.hint); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.59: Voller Speicher - Platz schaffen, Besetzung bleibt vollständig, Bilder schrumpfen nur mit Original', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, bild = (w, k) => { const c = document.createElement('canvas'); c.width = w; c.height = w * 1.4; const g = c.getContext('2d'), d = g.createImageData(w, w * 1.4); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (i * k * 7919) % 256; g.putImageData(d, 0, 0); return c.toDataURL('image/jpeg', 0.9); };
+      const B = bild(384, 3); figureArchive = []; activeCastMode = 'live';
+      for (let i = 0; i < 8; i++) { const mk = (v, key) => ({ v, name: 'Figur' + i, gender: 'weiblich', traits: [], image: B, imageKey: key }); figureArchive.push({ id: 'f' + i, versions: [mk(1, 'alt' + i), mk(2, i === 7 ? 'fehlt' : 'neu' + i)] }); await dbPut(STORE_IMAGES, 'alt' + i, new Blob([new Uint8Array(30000)])); await dbPut(STORE_IMAGES, 'neu' + i, new Blob([new Uint8Array(30000)])); }
+      saveArchive(); characters = [0, 1, 2].map(i => characterFromVersion(figureArchive[i])); localStorage.setItem('companion_characters', JSON.stringify(characters)); saveCharacters();
+      o.ohneBild = !/data:image/.test(localStorage.getItem('companion_characters')); loadCharacters(); castFill(characters); o.gefuellt = characters.length === 3 && characters.every(c => c.image === B);
+      // Bis zum Rand füllen
+      const fill = () => { let n = 1 << 20, s = localStorage.getItem('zz_fuell') || ''; while (n > 64) { try { localStorage.setItem('zz_fuell', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch (e) { n >>= 1; } } };
+      thumbSafe = new Set(await dbKeys(STORE_IMAGES)); shrinking = true; fill();
+      characters.push(characterFromVersion(figureArchive[3])); let fehler = ''; try { saveCharacters(); } catch (e) { fehler = e.message; }
+      o.vier = !fehler && JSON.parse(localStorage.getItem('companion_characters')).length === 4; o.altWeg = figureArchive.every(f => !f.versions[0].image && f.versions[1].image);
+      fill(); try { o.beiwerk = safeSet('companion_phrases', 'y'.repeat(5000)) === false; } catch (e) { o.beiwerk = e.message; } try { safeSet('companion_wichtig', 'y'.repeat(5000)); o.wichtig = false; } catch (e) { o.wichtig = /Speicher voll/.test(e.message); }
+      localStorage.setItem('zz_fuell', 'x'.repeat(4.05 * 1048576)); shrinking = false; const vor = localStorageBytes(); await storageShrink(); o.kleiner = localStorageBytes() < vor - 100000; o.nurMitOriginal = figureArchive[7].versions[1].image === B && figureArchive[0].versions[1].image.length < B.length * 0.6 && characters[0].image === figureArchive[0].versions[1].image; localStorage.removeItem('zz_fuell');
+      return o;
+    });
+    expect(Object.values(r).every(x => x === true), 'Speicher: ' + JSON.stringify(r)); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.59: Eine Stimme liest nie für alle - Abwesende kommen dazu, alte Szene fällt weg, abgeschaltete Stimme wird ersetzt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300, store: { companion_ttsSource: 'elevenlabs', companion_elevenKey: 'test-attrappe' } });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, gender: 'weiblich', traits: [], notes: 'Sie ist erwachsen.', elevenVoice: 'st' + id }, x)] });
+      figureArchive = [mk('a', 'Carla'), mk('b', 'Marivel'), mk('c', 'Felurian'), mk('d', 'Sommer')]; const setz = () => { characters = [characterFromVersion(figureArchive[0])]; currentMode = 'live'; };
+      setz(); const T = 'Marivel: Hallo Til!\nFelurian: Hey, wie geht es dir?\nMarivel: Gut siehst du aus.'; o.rollen = parseEnsembleText(T).map(x => x.role).join(); o.dabei = characters.map(c => c.name).join();
+      setz(); o.gemischt = parseEnsembleText('Carla: Hallo Til!\nMarivel: Hey.').map(x => x.role).join(); setz(); currentMode = 'story'; o.namenlos = parseEnsembleText('Marivel: Hallo du!').map(x => x.text).join('|') + '|' + characters.length; currentMode = 'live';
+      o.szene = [sceneStrangers('Marivel steigt aus dem Wasser, Felurian wartet am Ufer.'), sceneStrangers('Carla und Marivel sitzen am Ufer.'), sceneStrangers('Ein Abend im Sommer am See.')].join('|');
+      // Stimme abgeschaltet: nur diese Figur wechselt, das Modell bleibt
+      elevenVoiceCache = [{ voice_id: 'stb', name: 'Weg', labels: { gender: 'female' } }, { voice_id: 'neu', name: 'Neu - warm', labels: { gender: 'female' } }]; const modell = elevenModelFor(true), m = "Voice 'stb' has been disabled by the owner.";
+      o.ersetzt = [convFailed(modell, 403, m, 'stb'), convFailed(modell, 403, m, 'stb'), latestVersion(figureArchive[1]).elevenVoice, latestVersion(figureArchive[0]).elevenVoice, elevenModelFor(true) === modell].join();
+      o.pool = voicePool(latestVersion(figureArchive[1])).map(x => x.voice_id).join(); let n = 0; while (convFailed(modell, 403, m, 'stb') && n < 50) n++; o.endlich = n < 50;
+      const vorher = elevenModelFor(true); o.modellfehler = convFailed(vorher, 403, 'Model not available on your plan', 'sta') === true && elevenModelFor(true) !== vorher;
+      // Venice: Inhalt abgelehnt gilt nur für diese Anfrage
+      const f = window.fetch, gesehen = []; let art = 'Your prompt violates the content policy of Venice.ai or the model provider'; const M = Object.keys(VENICE_SUCCESSOR).find(k => VENICE_SUCCESSOR[k] && !veniceSwapped[k]);
+      window.fetch = async (u, x) => { const mo = JSON.parse(x.body).model; gesehen.push(mo === M ? 'eins' : 'zwei'); return mo === M ? new Response(JSON.stringify({ error: art }), { status: 422 }) : new Response(JSON.stringify({ choices: [{ message: { content: 'gut' } }] }), { headers: { 'content-type': 'application/json' } }); };
+      const ruf = () => callOpenAiCompatible('x', 'https://api.venice.ai/api/v1/chat/completions', 'companion_apiKey_venice', 'companion_model_venice', M, {}, [{ role: 'user', content: 'x' }], 0.5, 100, M, 5000, 'chat');
+      await ruf(); await ruf(); o.inhalt = gesehen.join(); gesehen.length = 0; art = 'model not found'; await ruf(); await ruf(); o.weg = gesehen.join(); delete veniceSwapped[M]; window.fetch = f;
+      return o;
+    });
+    expect(r.rollen === 'Marivel,Felurian,Marivel' && r.dabei === 'Carla,Marivel,Felurian', 'Dazuholen: ' + JSON.stringify(r)); expect(r.gemischt === 'Carla' && r.namenlos === 'Hallo du!|1', 'Gemischt: ' + JSON.stringify([r.gemischt, r.namenlos]));
+    expect(r.szene === 'Marivel, Felurian||', 'Szene: ' + r.szene); expect(r.ersetzt === 'true,true,neu,sta,true' && r.pool === 'neu' && r.endlich && r.modellfehler, 'Stimme: ' + JSON.stringify(r));
+    expect(r.inhalt === 'eins,zwei,eins,zwei' && r.weg === 'eins,zwei,zwei', 'Venice: ' + r.inhalt + ' / ' + r.weg); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.55: Bericht - Durchwischen steht drin, Unvertontes wird neu geschrieben, keine Fehlalarme ohne Gespräch', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
