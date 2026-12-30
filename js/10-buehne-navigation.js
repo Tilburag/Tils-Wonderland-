@@ -2930,6 +2930,97 @@ function openRelations(focusId, suggestions) {
   if (suggestions) showSug(suggestions);
   v.querySelector('.rv-sug').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '✨ Denke nach …'; try { const S = await relSuggest(); showSug(S); if (!S.length) showToast('Keine Vorschläge bekommen', true); } catch (err) { showToast('Vorschläge gingen nicht: ' + err.message, true); } b.disabled = false; b.textContent = '✨ Vorschläge'; };
 }
+// ======================= 🧩 LÜCKEN FÜLLEN =======================
+// 5.51: Schaut alle Figuren durch, findet Bereiche, die noch keine abdeckt (Charakter, Hintergrund, Vorlieben), und erstellt dafür neue.
+// Zwei Blicke: gerechnet aus der Charakter-Karte (welche Mischung der acht Merkmale fehlt) und gelesen von der KI (welche Themen fehlen).
+function gapProfiles(D, count, rnd) {
+  const r = rnd || Math.random, K = Object.keys(CM_DIMS); if (D.length < 3) return [];
+  // Merkmale, bei denen sich fast alle auf einer Seite drängen: die leere Seite wird bevorzugt
+  const lean = Object.fromEntries(K.map(k => [k, D.reduce((t, d) => t + (d.d[k] || 0), 0) / D.length])), punkte = D.map(d => ({ d: d.d })), out = [];
+  for (let n = 0; n < count; n++) {
+    let best = null;
+    for (let i = 0; i < 400; i++) { const d = Object.fromEntries(K.map(k => [k, (r() < 0.5 - lean[k] * 0.5 ? 1 : -1) * (0.45 + r() * 0.45)])), s = Math.min(...punkte.map(p => cmDist(p, { d }))); if (!best || s > best.s) best = { d, s }; }
+    punkte.push(best);
+    const top = K.map(k => ({ k, w: Math.abs(best.d[k] - lean[k]) })).sort((a, b) => b.w - a.w).slice(0, 4).map(x => x.k);
+    out.push({ d: best.d, text: top.map(k => CM_DIMS[k][best.d[k] > 0 ? 3 : 2]).join('; '), kurz: top.slice(0, 3).map(k => CM_DIMS[k][best.d[k] > 0 ? 1 : 0]).join(', ') });
+  }
+  return out;
+}
+const GAP_ARTEN = ['Charakter', 'Vorliebe', 'Beruf & Welt', 'Herkunft', 'Wesen', 'Alter & Lebensphase', 'Rolle zu dir'];
+async function gapScan(onStep) {
+  const step = onStep || (() => {}), offen = charMapData().filter(d => !d.ai);
+  if (offen.length) { step(`Figuren einschätzen … 0/${offen.length}`); try { await rateFigures(offen.map(d => ({ f: d.f, v: d.v })), (i, n) => step(`Figuren einschätzen … ${Math.min(n, i + 6)}/${n}`)); } catch (e) { quietErr(e); } }
+  const D = charMapData(), prof = gapProfiles(D.filter(d => d.ai), 4), frau = D.filter(d => d.v.gender === 'weiblich').length, zeile = (c, re) => (String(c || '').match(re) || [''])[0].trim();
+  step('Lücken suchen …');
+  const sys = `Du prüfst die Figurensammlung einer privaten Rollenspiel-App für Erwachsene. Finde heraus, welche Bereiche die Figuren abdecken und wo blinde Flecken sind.
+FIGUREN (${D.length}):
+${D.map(d => `- ${d.v.name}: ${figureGist(d.v)}${isMagicalFigure(d.v) ? ' · kein Mensch' : ''}; ${[zeile(d.v.core, /Motiv:[^\n|]*/i), zeile(d.v.core, /(Vorlieben|Fetisch)[^:\n]*:[^\n|]*/i)].filter(Boolean).join(' · ').slice(0, 260)}; ${cleanNotes(d.v.notes, d.v.name).notes.slice(0, 220)}`).join('\n')}
+${prof.length ? `\nGERECHNET fehlen diese Mischungen im Wesen:\n${prof.map((p, i) => `${i + 1}. ${p.text}`).join('\n')}\nVerbinde sie mit den Themen, die du findest - so füllt eine neue Figur gleich zwei Lücken.\n` : ''}
+Schau auf: Charakter und Temperament, Vorlieben und Fetische, Beruf und Lebenswelt, Herkunft, Wesen (Mensch oder Fantasie), Lebensphase, Rolle gegenüber Til.
+"abgedeckt": 5-8 Bereiche, die gut besetzt sind, mit den Namen dazu. "luecken": genau 8 Bereiche, die KEINE oder höchstens eine Figur abdeckt - verschiedene Arten, darunter mindestens zwei Vorlieben. Je Lücke:
+- "bereich": 2-5 Wörter
+- "art": eines von ${GAP_ARTEN.join(', ')}
+- "warum": ein kurzer Satz, was bisher fehlt
+- "idee": 2-3 Sätze Vorgabe für eine neue, eigenständige Figur, die genau das ausfüllt: wer sie ist, wie sie tickt, was sie besonders macht. Kein Name.
+Grenzen: jede Figur ist mindestens ${MIN_AGE} und eindeutig erwachsen, alles geschieht einvernehmlich, keine realen Personen, nichts Schulisches oder Familiäres.${D.length && frau / D.length > 0.7 ? ' Die Sammlung besteht aus Frauen - bleib dabei.' : ''}
+Antworte NUR als JSON: {"abgedeckt": [{"bereich": "...", "namen": ["..."]}], "luecken": [{"bereich": "...", "art": "...", "warum": "...", "idee": "..."}]}`;
+  let lücken = [], abgedeckt = [], why = 'die Antwort der KI war nicht lesbar';
+  for (let k = 0; k < 2 && !lücken.length; k++) {
+    let j = null; try { j = parseJsonLoose(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.8, taskBudget('draft', 3500), { task: 'draft' })); } catch (e) { why = e.message; continue; }
+    const s = x => String(x || '').trim(), seen = new Set();
+    lücken = (j && Array.isArray(j.luecken) ? j.luecken : []).map(x => ({ bereich: s(x.bereich).slice(0, 60), art: GAP_ARTEN.includes(s(x.art)) ? s(x.art) : 'Charakter', warum: s(x.warum).slice(0, 200), idee: s(x.idee).slice(0, 700) }))
+      .filter(x => x.bereich && x.idee.length >= 30 && !ageIssue({ notes: x.bereich + '. ' + x.idee }) && !seen.has(x.bereich.toLowerCase()) && seen.add(x.bereich.toLowerCase())).slice(0, 8);
+    abgedeckt = (j && Array.isArray(j.abgedeckt) ? j.abgedeckt : []).map(x => ({ bereich: s(x.bereich).slice(0, 60), namen: (Array.isArray(x.namen) ? x.namen : []).map(s).filter(n => D.some(d => d.v.name === n || rvFirst(d.v.name) === n)).slice(0, 5) })).filter(x => x.bereich && x.namen.length).slice(0, 8);
+  }
+  if (!lücken.length) throw new Error(why);
+  logEvent('msg', { role: 'system', text: `🧩 Lücken gefunden: ${lücken.map(x => x.bereich).join(' · ')}` });
+  return { n: D.length, abgedeckt, lücken, prof };
+}
+// Neue Figur für eine Lücke. Bild, Kern, Markenzeichen, Stimme und Vorstellung richtet die App danach von selbst ein (setupNewFigure).
+async function gapCreate(x) {
+  const idee = `${x.idee}\nDiese Figur füllt eine Lücke in der Sammlung: ${x.bereich} (${x.art}). ${x.warum} Das soll man ihr in Wesen, Vorlieben und Verhalten deutlich anmerken.`;
+  const da = n => figureArchive.some(f => { const v = latestVersion(f); return v && !v.isUser && rvFirst(v.name).toLowerCase() === rvFirst(n).toLowerCase(); });
+  let c = await draftFigure(idee, false, false);
+  if (da(c.name)) c = await draftFigure(`${idee}\nDen Namen ${rvFirst(c.name)} gibt es schon - nimm einen anderen Vornamen.`, false, false);
+  addFigureToArchive(c); saveArchive(); try { renderFigureList(); } catch (e) { quietErr(e); }
+  return c.name;
+}
+const gap = { busy: false, stop: false, res: null };
+function openGaps() {
+  const wrap = sheetWrap('gapSheet', '🧩 Lücken füllen'), body = wrap.querySelector('.sheet-body') || wrap.querySelector('.sheet-panel');
+  let box = body.querySelector('.gap-box'); if (!box) { box = document.createElement('div'); box.className = 'gap-box'; body.appendChild(box); }
+  openSheet('gapSheet'); if (gap.busy) return;   // läuft noch: Stand einfach wieder zeigen
+  const start = async () => {
+    if (!charMapData().length) { box.innerHTML = '<p>Erst ein paar Figuren anlegen.</p>'; return; }
+    gap.busy = true; box.innerHTML = '<p class="hint gap-st" style="text-align:center; padding:30px 0;">Schaue alle Figuren durch …</p>';
+    try { gap.res = await gapScan(t => { const e = box.querySelector('.gap-st'); if (e) e.textContent = t; }); gap.busy = false; zeig(); }
+    catch (e) { gap.busy = false; box.innerHTML = `<p>Das ging nicht: ${esc(e.message)}</p><button type="button" class="btn-secondary gap-neu" style="width:100%;">Nochmal versuchen</button>`; box.querySelector('.gap-neu').onclick = start; }
+  };
+  const zeig = () => {
+    const G = gap.res;
+    box.innerHTML = `<p class="hint">${G.n} Figuren angeschaut. Wähle, welche Lücken eine neue Figur füllen soll.</p>
+      ${G.abgedeckt.length ? `<details style="margin:0 0 12px;"><summary style="cursor:pointer; font-size:14px;">Schon gut besetzt (${G.abgedeckt.length})</summary>${G.abgedeckt.map(a => `<p class="hint" style="margin:6px 0;"><b>${esc(a.bereich)}</b>: ${esc(a.namen.join(', '))}</p>`).join('')}</details>` : ''}
+      ${G.lücken.map((x, i) => `<div style="margin:0 0 12px;"><label style="display:flex; gap:10px; align-items:flex-start; margin:0; font-weight:normal;"><input type="checkbox" data-i="${i}"${i < 3 && !x.done ? ' checked' : ''}${x.done ? ' disabled' : ''} style="width:auto; margin-top:4px;"><span><b>${esc(x.bereich)}</b> <span class="hint">· ${esc(x.art)}</span><br><span class="hint">${esc(x.warum)}</span><br><span style="font-size:13.5px; line-height:1.45;">${esc(x.idee)}</span></span></label><span class="gap-res" style="display:block; margin-left:28px; color:var(--gold);">${x.done ? '✓ ' + esc(x.done) : ''}</span></div>`).join('')}
+      <button type="button" class="btn-primary gap-go" style="width:100%; margin-top:6px;"></button>
+      <p class="hint" style="margin:8px 0;">Jede neue Figur wird ganz eingerichtet: Profilbild und Bilder (Venice-Guthaben), Charakterkern, Markenzeichen, Stimme und Vorstellung. Das läuft danach im Hintergrund.</p>
+      <button type="button" class="btn-secondary gap-neu" style="width:100%;">🔄 Neu durchschauen</button>`;
+    const go = box.querySelector('.gap-go'), wahl = () => [...box.querySelectorAll('input[data-i]:checked:not(:disabled)')].map(c => +c.dataset.i);
+    const paint = () => { const n = wahl().length; go.textContent = n === 1 ? '1 Figur erstellen' : `${n} Figuren erstellen`; go.disabled = !n; };
+    box.querySelectorAll('input[data-i]').forEach(c => { c.onchange = paint; }); paint();
+    box.querySelector('.gap-neu').onclick = () => { if (!gap.busy) start(); };
+    go.onclick = async () => {
+      if (gap.busy) { gap.stop = true; go.textContent = 'Hält nach dieser Figur an …'; return; }
+      const L = wahl(); gap.busy = true; gap.stop = false; let ok = 0; box.querySelectorAll('input[data-i], .gap-neu').forEach(c => { c.disabled = true; });
+      for (let k = 0; k < L.length && !gap.stop; k++) {
+        const x = G.lücken[L[k]], out = box.querySelectorAll('.gap-res')[L[k]]; go.textContent = `Erstelle ${k + 1}/${L.length} - tippen hält an`; out.textContent = '… entsteht';
+        try { x.done = await gapCreate(x); ok++; out.textContent = '✓ ' + x.done; } catch (e) { out.textContent = '✗ ' + e.message; }
+      }
+      gap.busy = false; box.querySelectorAll('input[data-i]').forEach(c => { const d = G.lücken[+c.dataset.i].done; c.disabled = !!d; if (d) c.checked = false; }); box.querySelector('.gap-neu').disabled = false; paint();
+      if (ok) showToast(`${ok === 1 ? 'Eine neue Figur' : ok + ' neue Figuren'} erstellt - Bild, Stimme und Markenzeichen entstehen im Hintergrund`);
+    };
+  };
+  if (gap.res) zeig(); else start();
+}
 function openCharMap(noRate, viewId) {
   const D = charMapData(); if (!D.length) { showToast('Noch keine Figuren'); return; }
   let vid = viewId || localStorage.getItem('companion_cmView') || 'dyn'; if (!CM_VIEWS.some(w => w.id === vid)) vid = 'dyn';

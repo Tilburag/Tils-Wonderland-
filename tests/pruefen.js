@@ -1532,7 +1532,7 @@ test('5.46: Werkzeuge für alle Figuren - aufgeräumt, nichts abgeschnitten, Kn�
   try {
     const r = await page.evaluate(() => {
       showFigures(); figToolsBox.open = true; const zu = !figRareBox.open; figRareBox.open = true;
-      const ids = ['upgradeAllBtn', 'reviseAllBtn', 'memCleanBtn', 'charMapBtn', 'relBtn', 'movesBtn', 'deriveAllBtn', 'portfolioAllBtn', 'samplesAllBtn'], el = i => document.getElementById(i);
+      const ids = ['upgradeAllBtn', 'reviseAllBtn', 'memCleanBtn', 'charMapBtn', 'relBtn', 'gapBtn', 'movesBtn', 'deriveAllBtn', 'portfolioAllBtn', 'samplesAllBtn'], el = i => document.getElementById(i);
       return { zu, fehlt: ids.filter(i => !el(i)), eng: ids.filter(i => el(i) && (el(i).scrollWidth > el(i).clientWidth + 1 || el(i).clientHeight < 40)), weg: ['spreadVoicesBtn', 'sigAllBtn', 'sharpenAllBtn'].filter(el), ohne: ids.filter(i => i !== 'memCleanBtn' && !el(i).onclick), einzeln: typeof sharpenCharacter === 'function' && typeof freshSignature === 'function' && typeof spreadVoices === 'function' };
     });
     expect(r.zu && !r.fehlt.length && !r.eng.length && !r.weg.length && !r.ohne.length && r.einzeln, JSON.stringify(r));
@@ -1626,6 +1626,30 @@ test('5.48: Neue Figuren bekommen ein Profilbild - Geschichte nach denselben Reg
     expect(r.versuche === 2 && r.regeln, 'Regeln: ' + JSON.stringify(r));
     expect(r.leer && r.vorlage && r.editor && r.ohne && r.nachgeholt, 'Vorlage/Nachholen: ' + JSON.stringify(r));
     expect(r.galerie === 'galerie,galerie0true' && r.nochmal === 'da', 'Galerie: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.51: Lücken füllen - findet unbesetzte Bereiche, erstellt nur die gewählten, vollständig eingerichtet und erwachsen', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = { sys: [] }, warte = async f => { for (let i = 0; i < 100 && !f(); i++) await new Promise(z => setTimeout(z, 40)); return !!f(); };
+      const K = Object.keys(CM_DIMS), D = Array.from({ length: 8 }, (_, i) => ({ d: Object.fromEntries(K.map((k, n) => [k, 0.6 - ((i + n) % 3) * 0.1])) })), p = gapProfiles(D, 4);
+      o.fern = p.every(x => Math.min(...D.map(d => cmDist(d, x))) > 1.5) && cmDist(p[0], p[1]) > 1 && p.every(x => x.text && x.kurz);
+      figureArchive = ['Anna', 'Berta', 'Clara'].map((name, i) => ({ id: 'f' + i, versions: [{ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen und kocht gern.', traits: [], core: 'Motiv: x' + i }] }));
+      rateFigures = async () => 0; const ein = []; queueNewFigure = id => ein.push(id);
+      const L = (bereich, idee, x) => Object.assign({ bereich, art: 'Vorliebe', warum: 'Das fehlt bisher.', idee }, x), lang = ' Sie lebt am Meer, repariert Boote und lacht viel dabei.';
+      callProvider = async (pr, sys) => { o.sys.push(sys); if (/blinde Flecken/.test(sys)) return JSON.stringify({ abgedeckt: [{ bereich: 'Köchinnen', namen: ['Anna', 'Niemand'] }], luecken: [L('Handwerk', 'Eine Bootsbauerin mit ruhigen Händen.' + lang), L('Bühne', 'Eine Zauberkünstlerin.' + lang), L('handwerk', 'Doppelt.' + lang), L('Zu jung', 'Eine 17 Jahre alte Seglerin.' + lang), L('Nacht', 'Eine Sternwartin.' + lang, { art: 'Quatsch' }), L('Leer', '')] });
+        const name = /gibt es schon - nimm/.test(sys) ? 'Runa' : /Bootsbauerin/.test(sys) ? 'Anna' : 'Zoe'; return JSON.stringify({ name, gender: 'weiblich', appearance: 'Art: Mensch, Frau\nAlter: 34 Jahre', traits: [], notes: 'Sie ist erwachsen und mag klare Worte.', styleExamples: 'Na dann.', voiceDescription: 'adult', temperature: 0.8 }); };
+      document.getElementById('gapBtn').onclick(); await warte(() => document.querySelector('.gap-go')); const box = document.querySelector('.gap-box');
+      o.titel = gap.res.lücken.map(x => x.bereich + ':' + x.art).join(); o.voll = gap.res.abgedeckt[0].namen.join(); o.knopf = box.querySelector('.gap-go').textContent;
+      const cb = box.querySelectorAll('input[data-i]'); cb[2].checked = false; cb[2].onchange(); o.knopf2 = box.querySelector('.gap-go').textContent;
+      await box.querySelector('.gap-go').onclick(); o.namen = figureArchive.map(f => latestVersion(f).name).join(); await warte(() => ein.length === 2); o.ein = ein.length; o.fertig = [cb[0].disabled, cb[1].disabled, cb[2].disabled].join(); o.regeln = /Bühne \(Vorliebe\)/.test(o.sys[o.sys.length - 1]);
+      return o;
+    });
+    expect(r.fern, 'gerechnete Lücken liegen zu nah'); expect(r.titel === 'Handwerk:Vorliebe,Bühne:Vorliebe,Nacht:Charakter' && r.voll === 'Anna', 'Lücken: ' + JSON.stringify([r.titel, r.voll]));
+    expect(r.knopf === '3 Figuren erstellen' && r.knopf2 === '2 Figuren erstellen' && r.namen === 'Anna,Berta,Clara,Runa,Zoe' && r.ein === 2 && r.fertig === 'true,true,false' && r.regeln, 'Erstellen: ' + JSON.stringify(Object.assign(r, { sys: 0 })));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.50';
+const APP_VERSION = '5.51';
 const CHANGELOG = [
+  { v: '5.51', date: '2026-12-30', items: [
+    '🧩 Neu unter Figuren → Werkzeuge: „Lücken füllen“. Der Knopf schaut alle Figuren durch und zeigt, welche Charaktere, Vorlieben, Berufe und Welten schon gut besetzt sind und welche noch fehlen.',
+    'Du hakst an, welche Lücken gefüllt werden sollen. Die App erstellt dafür neue Figuren und richtet sie ganz ein: Profilbild, Charakterkern, Markenzeichen, Stimme und Vorstellung.',
+  ] },
   { v: '5.50', date: '2026-12-30', items: [
     '🃏 Karten des Abends: Die App legt jetzt selbst fest, wer auf welche Karte kommt. Bei drei neuen Karten sind es immer verschiedene Figuren, und wer auf den letzten Karten war, muss warten.',
     'Auch die Themen liegen weit auseinander: eigene Welt, eigenes Spiel, eigene Wendung und neu eine eigene Stimmung je Karte. Was gerade dran war, kommt erst später wieder. Zu ähnliche Karten werden aussortiert und neu gemacht. Dazu zehn neue Welten.',

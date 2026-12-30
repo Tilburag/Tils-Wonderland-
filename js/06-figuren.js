@@ -3463,13 +3463,13 @@ function prefsHint() {
   PHANTOM_FIELDS.forEach(d => { const sel = (P[d.k] || []).map(en => (d.opts.find(o => o[0] === en) || [])[1]).filter(Boolean); if (sel.length) parts.push(`${d.label}: ${sel.join(' oder ')}`); });
   return parts.length ? `\n\nVORLIEBEN DES NUTZERS fürs Aussehen (bevorzugt daraus wählen, sofern die Idee nichts anderes vorgibt; abwechslungsreich kombinieren): ${parts.join('; ')}.` : '';
 }
-function buildFigureDraftPrompt(idea) {
+function buildFigureDraftPrompt(idea, narr = figureFilterNarrators) {
   const traitList = TRAIT_GROUPS
     .map(g => `${g.label}: ` + g.traits.map(([id, text]) => `"${id}" (${text})`).join(', '))
     .join('\n');
   const voices = voiceCatalog();
 
-  return `Entwirf genau eine Figur für ein Rollenspiel zwischen Erwachsenen${figureFilterNarrators ? ' - und zwar eine Erzählerstimme, die beschreibt, was geschieht, statt selbst mitzuspielen' : ''}.
+  return `Entwirf genau eine Figur für ein Rollenspiel zwischen Erwachsenen${narr ? ' - und zwar eine Erzählerstimme, die beschreibt, was geschieht, statt selbst mitzuspielen' : ''}.
 
 Meine Vorgabe: ${idea}
 
@@ -3480,7 +3480,7 @@ Wähle nur Eigenschaften, die wirklich passen - gern auch nur wenige oder aus ma
 
 "gender" ist einer dieser Werte: ${GENDERS.map(([v]) => `"${v}"`).join(', ')}. Pflicht: Nennt die Vorgabe ein Geschlecht oder ergibt es sich ("Kriegerin", "weibliches Wesen"), trägst du es ein - auch bei Fantasiewesen. "offen" nur, wenn die Vorgabe es ausdrücklich offen lässt.
 ${APPEARANCE_SCHEMA}
-"notes" sind fünf bis acht Sätze: ihr Wesen, ein wenig Hintergrund, wie sie spricht, wie sie sich verhält, wie sie mit mir umgeht, was sie mag und was nicht.
+"notes" sind fünf bis zehn Sätze: ihr Wesen, ein wenig Hintergrund, wie sie spricht, wie sie sich verhält, wie sie mit mir umgeht, was sie mag und was nicht.
 ${VOICE_SCHEMA}
 "styleExamples" sind drei bis vier Beispielzeilen, die genau so klingen, wie diese Figur reden würde - als Vorlage für Wortwahl und Detailgrad, mit Zeilenumbrüchen getrennt.
 "replyLength" ist einer dieser Werte: "kurz", "mittel", "lang", "sehrlang" - passend dazu, ob die Figur knapp ist oder ausschweifend.
@@ -3488,44 +3488,46 @@ ${VOICE_SCHEMA}
 "emotional" ist true, wenn die Figur hörbar lacht, seufzt und atmet, sonst false.
 "pitch" und "rate" sind Zahlen zwischen 0.8 und 1.2.
 ${voices ? `\nWähle eine Stimme, die zu Geschlecht, Alter und Wesen der Figur passt, und gib ihren Namen exakt so in "voiceName" an. Bevorzuge Stimmen, die noch nicht vergeben sind - jede Figur soll unverwechselbar klingen:\n${voices}\n` : ''}
-${figureFilterNarrators ? '' : '\n' + FIGURE_RULES + '\nVorhandene Figuren (Name und grobe Art - die neue soll sich deutlich davon abheben): ' + rvOthersBrief('') + '\n'}
+${narr ? '' : '\n' + FIGURE_RULES + '\nVorhandene Figuren (Name und grobe Art - die neue soll sich deutlich davon abheben): ' + rvOthersBrief('') + '\n'}
 Antworte AUSSCHLIESSLICH mit diesem JSON, ohne Markdown:
 {"name": "...", "gender": "...", "appearance": "...", "voiceDescription": "...", "traits": ["..."], "notes": "...", "styleExamples": "...", "replyLength": "mittel", "temperature": 0.8, "emotional": true, "pitch": 1.0, "rate": 1.0, "voiceName": "..."}`;
 }
 
+// Eine Figur aus einer Idee entwerfen (noch nicht gespeichert) - für „✨ Figur erzeugen" und für „🧩 Lücken füllen"
+async function draftFigure(idea, asMe, narr) {
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
+  let draft = null, clean = null, issue = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const extra = attempt === 0 ? '' : `\n\nPFLICHT: Die Figur ist mindestens ${MIN_AGE} Jahre alt und wird durchgehend als erwachsen beschrieben - in Aussehen, Notizen und Beispielzeilen.`;
+    const raw = await callProvider(
+      provider, (asMe ? buildMeDraftPrompt(idea) : buildFigureDraftPrompt(idea, narr) + prefsHint()) + extra,
+      [{ role: 'user', content: 'Gib die Figur als JSON zurück.' }],
+      0.8, taskBudget('draft', 4500), { persona: true, task: 'draft' }
+    );
+    draft = extractJson(raw);
+    clean = sanitizeSingleCharacter(draft);
+    issue = ageIssue(clean);
+    if (!issue) break;
+    logEvent('msg', { role: 'system', text: `Entwurf verworfen (${issue}), Versuch ${attempt + 1}.` });
+  }
+  if (issue) throw new Error(ageErrorText(clean, issue) + ' Bitte die Vorgabe anpassen.');
+  clean.isNarrator = asMe ? false : narr;
+  if (asMe) {
+    clean.isUser = true;
+    clean.userStyle = String((draft && draft.userStyle) || '').slice(0, 1500);
+    clean.elevenVoice = ''; clean.voice = '';
+  }
+  if (!clean.gender || clean.gender === 'offen') clean.gender = normalizeGender(draft && draft.gender, idea, clean.appearance, clean.notes);
+  return clean;
+}
 els.genFigureBtn.onclick = async () => {
   const idea = els.figureIdea.value.trim();
   if (!idea) { els.genFigureInfo.textContent = 'Bitte zuerst kurz beschreiben, wer das sein soll.'; return; }
 
-  const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   els.genFigureBtn.disabled = true;
   els.genFigureBtn.textContent = 'Erzeuge...';
   try {
-    const asMe = figureFilterMe;
-    let draft = null, clean = null, issue = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const extra = attempt === 0 ? '' : `\n\nPFLICHT: Die Figur ist mindestens ${MIN_AGE} Jahre alt und wird durchgehend als erwachsen beschrieben - in Aussehen, Notizen und Beispielzeilen.`;
-      const raw = await callProvider(
-        provider, (asMe ? buildMeDraftPrompt(idea) : buildFigureDraftPrompt(idea) + prefsHint()) + extra,
-        [{ role: 'user', content: 'Gib die Figur als JSON zurück.' }],
-        0.8, taskBudget('draft', 4500), { persona: true, task: 'draft' }
-      );
-      draft = extractJson(raw);
-      clean = sanitizeSingleCharacter(draft);
-      issue = ageIssue(clean);
-      if (!issue) break;
-      logEvent('msg', { role: 'system', text: `Entwurf verworfen (${issue}), Versuch ${attempt + 1}.` });
-    }
-    if (issue) throw new Error(ageErrorText(clean, issue) + ' Bitte die Vorgabe anpassen.');
-    clean.isNarrator = asMe ? false : figureFilterNarrators;
-    if (asMe) {
-      clean.isUser = true;
-      clean.userStyle = String((draft && draft.userStyle) || '').slice(0, 1500);
-      clean.elevenVoice = ''; clean.voice = '';
-    }
-    if (!clean.gender || clean.gender === 'offen') {
-      clean.gender = normalizeGender(draft && draft.gender, idea, clean.appearance, clean.notes);
-    }
+    const asMe = figureFilterMe, clean = await draftFigure(idea, asMe, figureFilterNarrators);
     // Keine automatische Ergänzung leerer Eigenschaftsgruppen mehr: Leer heißt
     // "keine Vorgabe" - die Figur ist dann über ihre Notizen beschrieben. Die
     // Standardwerte machten die Figuren einander nur ähnlicher.
