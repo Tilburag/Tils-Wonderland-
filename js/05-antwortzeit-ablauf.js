@@ -966,7 +966,7 @@ async function callProviderOnce(provider, systemPrompt, messages, temperature, m
     const t = (opts && opts.task) || 'chat', spend = (opts && opts.spend) || '';
     if (t === 'chat' && !spend) {
       const bl = promptBlocks(systemPrompt);
-      whyLog(`Anfrage Gespräch: Modell ${(opts && opts.model) || taskModelName('chat') || modelFor('companion_model_venice') || '(Standard)'}, Temperatur ${Math.round(temperature * 100) / 100}, höchstens ${maxTokens} Token, Anweisung ${Math.round(String(systemPrompt || '').length / 100) / 10}k Zeichen, ${(messages || (typeof history !== 'undefined' ? history : [])).length} Nachrichten im Verlauf${bl.length ? '; aktive Teile: ' + bl.join(' · ') : ''}`);
+      whyLog(`Anfrage ${(opts && opts.wofuer) || 'Gespräch'}: Modell ${(opts && opts.model) || taskModelName('chat') || modelFor('companion_model_venice') || '(Standard)'}, Temperatur ${Math.round(temperature * 100) / 100}, höchstens ${maxTokens} Token, Anweisung ${Math.round(String(systemPrompt || '').length / 100) / 10}k Zeichen, ${(messages || (typeof history !== 'undefined' ? history : [])).length} Nachrichten im Verlauf${bl.length ? '; aktive Teile: ' + bl.join(' · ') : ''}`);
     }
   } catch (e) { quietErr(e); }
   // 3.86: Sprache Englisch - alles, was Til liest oder hört, auf Englisch; die deutschen Anweisungen bleiben intern

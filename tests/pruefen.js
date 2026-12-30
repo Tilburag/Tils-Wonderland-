@@ -1551,7 +1551,7 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
       const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt. '.repeat(5).trim(), created: new Date().toISOString() }, basis, x)] });
       figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { image: '', notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
       relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
-      saveIntroMap(Object.fromEntries([0, 2].map(i => [figureArchive[i].id, { tp: introTp(latestVersion(figureArchive[i])), fp: '', text: 'Ich bin da.' }])));
+      saveIntroMap(Object.fromEntries([0, 2].map(i => [figureArchive[i].id, { tp: introTp(latestVersion(figureArchive[i])), fp: '', w: 2, text: 'Ich bin da.' }])));
       const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
       callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /gesprochenes Profil/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = o.vor || sys; return 'Meine Hände riechen fast immer nach Erde. ||| Mmh, setz dich zu mir. Ich bin Cora, und ich lasse mir gern Zeit.'; }
         return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 11s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
@@ -1681,6 +1681,30 @@ test('5.50: Karten des Abends - jede Karte andere Figuren und anderes Thema, fal
     expect(r.zahl[0] >= 20 && r.zahl[1] <= 40, 'gerecht verteilt: ' + r.zahl);
     const alle = r.cards.flat(); expect(r.cards.length === 3 && new Set(alle).size === alle.length && r.n === 2 && r.offen >= 1 && r.offen < 3 && r.gemerkt === 12, 'Karten: ' + JSON.stringify([r.cards, r.n, r.offen, r.gemerkt]));
     expect(r.gleich[0] && !r.gleich[1], 'Ähnlichkeit: ' + r.gleich); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.55: Bericht - Durchwischen steht drin, Unvertontes wird neu geschrieben, keine Fehlalarme ohne Gespräch', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(z => setTimeout(z, ms));
+      const mk = (id, name) => ({ id, versions: [{ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen.', traits: [], core: 'x', signature: 'y'.repeat(50), sigMotion: 'wiegen 200-800@30 2s | halten 1s' }] });
+      figureArchive = ['Uta', 'Wilma', 'Zita'].map((n, i) => mk('u' + i, n)); localStorage.setItem('companion_ttsSource', 'browser');
+      const [a, b, c] = figureArchive, tp = f => introTp(latestVersion(f)), fp = f => introFingerprint(latestVersion(f)), T = 'Ich bin da und erzähle dir etwas. ||| Mmh, bleib noch ein wenig hier bei mir.';
+      saveIntroMap({ u0: { fp: '', tp: tp(a), text: T }, u1: { fp: fp(b), tp: tp(b), text: T }, u2: { fp: '', tp: tp(c), w: 2, text: T } }); o.alt = figureArchive.map(introStale).map(Number).join('');
+      let n = 0; const it = introText; introText = async () => { n++; throw new Error('weg'); }; o.netz = (await introReady(latestVersion(a), 'u0')).text === T && n === 1;   // Neuschreiben ging nicht: alter Text statt Stille
+      introText = async () => { n++; return T + ' Neu.'; }; saveIntroMap({ u0: { fp: '', tp: tp(a), text: T } }); await writeIntro(a); o.danach = introStale(a); introText = it;
+      device1.isConnected = () => false; let reden = 1500; speakWithBrowser = async () => { await warte(reden); }; saveIntroMap({ u0: { fp: fp(a), tp: tp(a), text: T }, u1: { fp: fp(b), tp: tp(b), text: T } });
+      const z = () => sessionLog.filter(e => /^Durchwischen:/.test(e.text || '')).map(e => e.text); swv.on = true; sw.pairMode = false; await openSwipe(); await warte(100); sw.list = figureArchive.slice(0, 2); sw.i = 0; await renderSwipe(); await warte(1900);
+      reden = 9000; sw.i = 1; await renderSwipe(); await warte(1500); swvStop(); await renderSwipe(); await warte(300); swvStop(); o.z = z(); els.swipeView.style.display = 'none';
+      const leer = '# x\n[00:02.6] TEXT system: Speicher', voll = leer + '\n[01:00.0] TEXT Uta: Hallo', F = t => ({ title: t });
+      o.fa = ['Sitzung praktisch leer: keine Interaktion, nur Stop-Bewegungen', 'Nähe-Regler blieb über die gesamte Sitzung bei 0', '~35 Gesprächs-Anfragen ohne sichtbare Antworten', 'Geräte bleiben getrennt trotz verbundener Brücke', 'Mitschnitt-Upload fehlgeschlagen', 'Vorstellung von Uta ging nicht'].map(t => +wbFalseAlarm(F(t), leer)).join('') + '/' + +wbFalseAlarm(F('Nähe-Regler blieb bei 0'), voll);
+      return o;
+    });
+    expect(r.alt === '100' && r.netz && r.danach === false, 'Neu schreiben: ' + JSON.stringify(r));
+    expect(r.z.length === 2 && /Uta - Markenzeichen nicht spürbar \(Gerät 1 getrennt\); Stimme nach .*war fertig.*zu Ende gehört nach/.test(r.z[0]) && /Wilma .*weitergewischt nach 1,/.test(r.z[1]), 'Zeilen: ' + JSON.stringify(r.z));
+    expect(r.fa === '111000/0', 'Fehlalarme: ' + r.fa); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
 

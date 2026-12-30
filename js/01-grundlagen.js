@@ -1560,8 +1560,13 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.54';
+const APP_VERSION = '5.55';
 const CHANGELOG = [
+  { v: '5.55', date: '2026-12-30', items: [
+    'Durchwischen steht jetzt im Bericht: welche Figur, ob das Markenzeichen am Gerät lief, wie schnell die Stimme kam und wie lange du geblieben bist.',
+    '„⟳ Alle auf aktuellen Stand“ schreibt Vorstellungen neu, die noch nie vertont wurden. Dann kommt der Kommentar zum Markenzeichen erst nach der Vorstellung. Fertige Aufnahmen bleiben.',
+    'Mila meldet Sitzungen ohne Gespräch nicht mehr als Fehler.',
+  ] },
   { v: '5.54', date: '2026-12-30', items: [
     '💘 Durchwischen: Das Markenzeichen läuft jetzt sofort los, wenn eine Figur erscheint, auch während ihre Stimme noch entsteht. Es wiederholt sich, bis sie ausgeredet hat, und klingt dann weich aus.',
     'Sie stellt sich dabei erst ganz normal vor und kommentiert das Markenzeichen danach. Vorhandene Aufnahmen bleiben und kosten nichts neu.',

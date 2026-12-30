@@ -3050,11 +3050,14 @@ function introFingerprint(v) {
   const source = localStorage.getItem('companion_ttsSource') || 'browser';
   return [source, source === 'elevenlabs' ? (v.elevenVoice || '') : (v.voice || ''), introTp(v)].join('|');
 }
-function introStale(f) { const v = latestVersion(f), m = loadIntroMap()[f.id]; return !!v && !v.isUser && !v.isNarrator && !!((v.notes || '').trim() || (v.core || '').trim()) && (!m || m.tp !== introTp(v)); }
+// 5.55: Text von vor 5.54 (kommentiert das Markenzeichen zu früh) und noch nie vertont: neu schreiben kostet fast nichts. Fertige Aufnahmen bleiben.
+const INTRO_FASSUNG = 2;
+function introAlt(m) { return !!m && !m.fp && (m.w || 0) < INTRO_FASSUNG; }
+function introStale(f) { const v = latestVersion(f), m = loadIntroMap()[f.id]; return !!v && !v.isUser && !v.isNarrator && !!((v.notes || '').trim() || (v.core || '').trim()) && (!m || m.tp !== introTp(v) || introAlt(m)); }
 // Nur den Text schreiben (günstig). Vertont wird er einmal beim ersten Anhören; die alte Aufnahme fällt dann weg.
 async function writeIntro(f) {
   const v = latestVersion(f), text = await introText(v), m = loadIntroMap();
-  m[f.id] = { fp: '', tp: introTp(v), text }; saveIntroMap(m); await dbDelete(STORE_AUDIO, INTRO_PREFIX + f.id).catch(quietErr);
+  m[f.id] = { fp: '', tp: introTp(v), text, w: INTRO_FASSUNG }; saveIntroMap(m); await dbDelete(STORE_AUDIO, INTRO_PREFIX + f.id).catch(quietErr);
   return text;
 }
 // 5.52: „|||" im Text ist die Stelle, ab der sie ihr Markenzeichen kommentiert - davor stellt sie sich normal vor
@@ -3067,7 +3070,7 @@ function introParts(text) {
 async function introText(v) {
   let best = '';
   for (let k = 0; k < 2; k++) {
-    let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v) + (k ? '\nWICHTIG: Sag die Bewegung NICHT an, setze genau einmal ||| und sprich danach noch mindestens ein Drittel des Textes weiter.' : ''), [{ role: 'user', content: 'Stell dich vor.' }], 0.95, taskBudget('chat', 1100), { persona: true, task: 'chat' }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
+    let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v) + (k ? '\nWICHTIG: Sag die Bewegung NICHT an, setze genau einmal ||| und sprich danach noch mindestens ein Drittel des Textes weiter.' : ''), [{ role: 'user', content: 'Stell dich vor.' }], 0.95, taskBudget('chat', 1100), { persona: true, task: 'chat', wofuer: `Vorstellung ${v.name}` }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
     if (t.length > 1500) t = trimCutReply(t.slice(0, 1500));
     if (t.length < 40) continue;
     if (!best || t.includes('|||')) best = t;
@@ -3089,15 +3092,15 @@ async function introMake(v, id, force) {
   const put = x => { if (!id) return; const m = loadIntroMap(); m[id] = x; saveIntroMap(m); };
   if (!force && old && old.text && old.fp === fp) { const blob = await ton(); if (!eleven || blob) return { text: old.text, blob }; }
   const alter = ageIssue(v); if (alter) throw new Error(alter);
-  let text = !force && old && old.tp === tp ? old.text : '';
+  let text = !force && old && old.tp === tp && !introAlt(old) ? old.text : '';
   if (!text) {
-    try { text = await introText(v); } catch (e) { const blob = old && old.text ? await ton() : null; if (blob) return { text: old.text, blob }; throw e; }   // lieber die alte Vorstellung als keine
-    put({ fp: '', tp, text }); if (id) await dbDelete(STORE_AUDIO, INTRO_PREFIX + id).catch(quietErr);
+    try { text = await introText(v); } catch (e) { const blob = old && old.text ? await ton() : null; if (blob) return { text: old.text, blob }; if (force || !old || !old.text || old.tp !== tp) throw e; text = old.text; }   // lieber die alte Vorstellung als keine
+    put({ fp: '', tp, text, w: INTRO_FASSUNG }); if (id) await dbDelete(STORE_AUDIO, INTRO_PREFIX + id).catch(quietErr);
     logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} geschrieben: ${text}` });
   }
   let blob = null;
   if (eleven) { blob = await elevenIntroAudio(introParts(text).clean, v); if (id) await dbPut(STORE_AUDIO, INTRO_PREFIX + id, blob); }
-  put({ fp, tp, text });
+  put({ fp, tp, text, w: INTRO_FASSUNG });
   return { text, blob };
 }
 

@@ -473,6 +473,9 @@ function wbShorten(proto) {
   if (s.length > 15000) s = s.slice(0, 2500) + '\n(… gekürzt …)\n' + s.slice(-12000);
   return s;
 }
+// 5.55: Trotz Anweisung meldete die KI Sitzungen ohne Gespräch immer wieder als „leer" (W-57) oder den Nähe-Regler auf 0. Ohne Gespräch ist das kein Fehler.
+const WB_LEER = /sitzung.{0,20}leer|leere? sitzung|(?:keine|ohne|fehlende) (?:\S+ )?(?:interaktion|gespräch|eingabe|nutzer)|nur (?:die )?stop|nähe-regler|anfragen ohne/i;
+function wbFalseAlarm(f, protocol) { return !/^\[[^\]]+\] TEXT (?!system)/m.test(String(protocol || '')) && WB_LEER.test(String((f && f.title) || '')); }
 async function wbAnalyze(rec, opts) {
   opts = opts || {};
   if (!rec || !rec.protocol) return { added: 0, merged: 0, note: 'nichts gespeichert' };
@@ -492,7 +495,7 @@ Antworte NUR als JSON:
 
 REGELN
 - Nur echte Auffälligkeiten mit Beleg aus dem Protokoll: Fehlermeldungen, Abbrüche, Bilder ohne Vorlage, Gerät tat nicht, was die Bewegung sagte, lange Stille, Spiele, die nicht wie gedacht liefen, Programmfehler. Keine Vermutungen ohne Beleg. Lieber 0 als erfundene Punkte.
-- KEINE Fehler sind: Sitzungen ohne Gespräch oder nur mit Systemmeldungen (Til hat die App nur geöffnet, etwas eingestellt oder FapTap-Videos aufgenommen); getrennte Geräte, solange niemand sie verbinden wollte (FapTap lässt sich ohne Gerät mitschneiden); ein einzelnes „Stopp" beim Start; Entwurfsmodelle für Karten, Vorschläge oder Bilder im Hintergrund; die FapTap-Brücke, die einmal neu verbindet oder nach dem Ausschalten von Intiface nicht mehr erreichbar ist.
+- KEINE Fehler sind: Sitzungen ohne Gespräch oder nur mit Systemmeldungen (Til hat die App nur geöffnet, etwas eingestellt oder FapTap-Videos aufgenommen); getrennte Geräte, solange niemand sie verbinden wollte (FapTap lässt sich ohne Gerät mitschneiden); ein einzelnes „Stopp" beim Start; Entwurfsmodelle für Karten, Vorschläge oder Bilder im Hintergrund; „Anfrage Vorstellung …" (die App schreibt Vorstellungstexte, eine Antwort steht dafür nicht im Protokoll); „Durchwischen: …" (Til blättert durch die Figuren, Weiterwischen ist normal); die FapTap-Brücke, die einmal neu verbindet oder nach dem Ausschalten von Intiface nicht mehr erreichbar ist.
 - Inhalte des Gesprächs bewertest du nicht moralisch; es geht um Technik und Ablauf.
 - Einstellungen nur vorschlagen, wenn das Protokoll es klar nahelegt, und nur diese Schlüssel: ${Object.entries(WB_SETTINGS).map(([k, S]) => `${k} (${S.label}, jetzt ${wbShow(k, wbGet(k))}${S.vals ? ', erlaubt ' + S.vals.join('/') : S.bool ? ', an/aus' : `, ${S.min} bis ${S.max}`})`).join('; ')}.
 
@@ -520,7 +523,7 @@ ${wbShorten(fresh)}`;
   let added = 0, merged = 0;
   const now = Date.now();
   (parsed.findings || []).slice(0, 8).forEach(f => {
-    if (!f || !f.title) return;
+    if (!f || !f.title || wbFalseAlarm(f, rec.protocol)) return;
     const ev = (Array.isArray(f.evidence) ? f.evidence : [f.evidence]).filter(Boolean).map(x => String(x).slice(0, 240)).slice(0, 3);
     let it = f.same_as && wb.data.items.find(x => x.id === String(f.same_as).trim() && x.status !== 'verworfen');
     if (!it) it = wb.data.items.find(x => x.status === 'offen' && x.title.toLowerCase() === String(f.title).toLowerCase());
@@ -1532,7 +1535,7 @@ async function pvSpeak(P, i) {
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
   try { stopSigMoment(true); } catch (e) { quietErr(e); }
-  swv.token++; introSeq++;   // auch eine gerade entstehende Vorstellung nicht mehr abspielen
+  swvLog('weitergewischt'); swv.token++; introSeq++;   // auch eine gerade entstehende Vorstellung nicht mehr abspielen
   if (swv.audio) { try { swv.audio.pause(); } catch (e) { quietErr(e); } swv.audio = null; }
   if (previewAudio) { try { previewAudio.pause(); } catch (e) { quietErr(e); } previewAudio = null; }
   try { speechSynthesis.cancel(); } catch (e) { quietErr(e); }
@@ -1541,29 +1544,36 @@ function swvStop() {
 }
 // 5.52: Fehlt die Vorstellung oder passt sie nicht mehr zur Figur, holt die App sie jetzt selbst, sobald du kurz bei ihr bleibst
 // (vorher: Stille oder nur die kurzen Einwürfe des Markenzeichens). nurZeichen: gleich zur Stelle springen, an der es losgeht.
+function swvLog(ende) {
+  const L = swv.log; swv.log = null; if (!L) return; const s = ms => (Math.max(0, ms) / 1000).toFixed(1).replace('.', ',') + ' s', jetzt = Date.now();
+  if (ende === 'weitergewischt' && jetzt - L.t0 < 1000) return;   // nur vorbeigewischt
+  logEvent('msg', { role: 'system', text: `Durchwischen: ${L.name} - Markenzeichen ${L.sig}; ${L.ton ? `Stimme nach ${s(L.ton - L.t0)} (${L.neu ? 'neu erzeugt' : 'war fertig'})${L.dauer ? ', Aufnahme ' + s(L.dauer * 1000) : ''}, Kommentar ab ${Math.round(L.frac * 100)} %` : 'keine Stimme gehört'}; ${ende} nach ${s(jetzt - L.t0)}` });
+}
 async function swvPlay(f, card, manual, nurZeichen) {
   swvStop();
   const my = swv.token, seq = introSeq, v = latestVersion(f), weg = () => my !== swv.token; if (!v) return;
   const cap = card.querySelector('.swv-cap'), btn = card.querySelector('.swv-btn'), zeig = t => { if (btn) btn.textContent = t; };
   const show = text => { if (localStorage.getItem('companion_swCap') !== 'true') return;   // Untertitel überdeckte das Bild - nur noch Stimme
     if (cap && text) { cap.innerHTML = `<div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(v.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:17px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(text))}</div>`; cap.style.opacity = '1'; } };
-  const done = () => { if (weg()) return; card.classList.remove('swv-live'); zeig('🔊'); setTimeout(() => { if (!weg() && cap) cap.style.opacity = '0'; }, 1800); endSigMoment(); };
+  const done = ende => { if (weg()) return; swvLog(typeof ende === 'string' ? ende : 'Abspielen ging nicht,'); card.classList.remove('swv-live'); zeig('🔊'); setTimeout(() => { if (!weg() && cap) cap.style.opacity = '0'; }, 1800); endSigMoment(); };
   const zeichen = () => { if (!weg() && localStorage.getItem('companion_swipeSigAuto') !== '0') playSigMoment(v, f.id, { quiet: true }).catch(quietErr); };   // ohne Vorstellung wenigstens das Markenzeichen
   if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && (!v.elevenVoice || !apiKeyFor('companion_elevenKey'))) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); zeichen(); return; }
+  swv.log = { name: v.name, t0: Date.now(), sig: !parseSigMotion(v.sigMotion) ? 'fehlt' : localStorage.getItem('companion_swipeSig') === '0' || (!nurZeichen && localStorage.getItem('companion_swipeSigAuto') === '0') ? 'ausgeschaltet' : device1.isConnected() ? 'läuft am Gerät' : 'nicht spürbar (Gerät 1 getrennt)' };
   introMotion(v, f.id, seq, nurZeichen);   // sofort, auch während ihre Stimme noch entsteht - keine Stille beim Wischen
   const alt = loadIntroMap()[f.id], fertig = alt && alt.fp === introFingerprint(v);
   if (!manual && !fertig) { await new Promise(r => setTimeout(r, 900)); if (weg()) return; }   // nur wer hängen bleibt, löst Kosten aus
   zeig('…'); let R = null;
-  try { R = await introReady(v, f.id); } catch (e) { logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} ging nicht: ${e.message}` }); if (weg()) return; if (manual) showToast('Vorstellung ging nicht: ' + e.message, true); done(); zeichen(); return; }
+  try { R = await introReady(v, f.id); } catch (e) { logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} ging nicht: ${e.message}` }); if (weg()) return; if (manual) showToast('Vorstellung ging nicht: ' + e.message, true); done('Vorstellung fehlgeschlagen'); zeichen(); return; }
   if (weg()) return;
-  const P = introParts(R.text); card.classList.add('swv-live'); zeig('⏹'); show(P.clean); swvNext(f);
+  const P = introParts(R.text); if (swv.log) Object.assign(swv.log, { frac: P.frac, neu: !fertig }); card.classList.add('swv-live'); zeig('⏹'); show(P.clean); swvNext(f);
   if (R.blob) {
     const a = new Audio(URL.createObjectURL(R.blob)); swv.audio = a;
     try { routeAudio(a, 'voice', v.name, P.clean); } catch (e) { quietErr(e); }
     if (nurZeichen) a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) a.currentTime = a.duration * P.frac; }, { once: true });
     a.addEventListener('pause', () => { if (!a.ended && !weg()) endSigMoment(true); });
-    a.onended = () => { URL.revokeObjectURL(a.src); done(); }; a.onerror = done; a.play().catch(done);
-  } else { await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done(); }
+    a.addEventListener('playing', () => { if (swv.log && !weg() && !swv.log.ton) Object.assign(swv.log, { ton: Date.now(), dauer: isFinite(a.duration) ? a.duration : 0 }); });
+    a.onended = () => { URL.revokeObjectURL(a.src); done('zu Ende gehört'); }; a.onerror = done; a.play().catch(done);
+  } else { if (swv.log) swv.log.ton = Date.now(); await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done('zu Ende gehört'); }
 }
 // Während sie spricht, wird die Nächste schon vorbereitet - dann gibt es beim Weiterwischen keine Wartezeit
 function swvNext(f) {
