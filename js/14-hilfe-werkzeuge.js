@@ -1530,7 +1530,7 @@ async function pvSpeak(P, i) {
 // =====================================================================
 // ======================= 💘 DURCHSWIPEN: SIE STELLEN SICH VOR =======================
 // =====================================================================
-// Jede Figur stellt sich mit ihrer Stimme vor, wie ein gesprochenes Dating-Profil; ihr Markenzeichen läuft von Anfang an mit (5.54).
+// Jede Figur stellt sich mit ihrer Stimme vor, wie ein gesprochenes Dating-Profil; ihr Markenzeichen startet mit ihrer Stimme (5.57).
 // Erzeugt wird das je Figur einmal und dann aufbewahrt.
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
@@ -1547,7 +1547,7 @@ function swvStop() {
 function swvLog(ende) {
   const L = swv.log; swv.log = null; if (!L) return; const s = ms => (Math.max(0, ms) / 1000).toFixed(1).replace('.', ',') + ' s', jetzt = Date.now();
   if (ende === 'weitergewischt' && jetzt - L.t0 < 1000) return;   // nur vorbeigewischt
-  logEvent('msg', { role: 'system', text: `Durchwischen: ${L.name} - Markenzeichen ${L.sig}; ${L.ton ? `Stimme nach ${s(L.ton - L.t0)} (${L.neu ? 'neu erzeugt' : 'war fertig'})${L.dauer ? ', Aufnahme ' + s(L.dauer * 1000) : ''}, Kommentar ab ${Math.round(L.frac * 100)} %` : 'keine Stimme gehört'}; ${ende} nach ${s(jetzt - L.t0)}` });
+  logEvent('msg', { role: 'system', text: `Durchwischen: ${L.name} - Markenzeichen ${!L.ton && /^läuft/.test(L.sig) ? 'startet erst mit der Stimme' : L.sig}; ${L.ton ? `Stimme nach ${s(L.ton - L.t0)} (${L.neu ? 'neu erzeugt' : 'war fertig'})${L.dauer ? ', Aufnahme ' + s(L.dauer * 1000) : ''}, Kommentar ab ${Math.round(L.frac * 100)} %` : 'keine Stimme gehört'}; ${ende} nach ${s(jetzt - L.t0)}` });
 }
 async function swvPlay(f, card, manual, nurZeichen) {
   swvStop();
@@ -1559,7 +1559,6 @@ async function swvPlay(f, card, manual, nurZeichen) {
   const zeichen = () => { if (!weg() && localStorage.getItem('companion_swipeSigAuto') !== '0') playSigMoment(v, f.id, { quiet: true }).catch(quietErr); };   // ohne Vorstellung wenigstens das Markenzeichen
   if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && (!v.elevenVoice || !apiKeyFor('companion_elevenKey'))) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); zeichen(); return; }
   swv.log = { name: v.name, t0: Date.now(), sig: !parseSigMotion(v.sigMotion) ? 'fehlt' : localStorage.getItem('companion_swipeSig') === '0' || (!nurZeichen && localStorage.getItem('companion_swipeSigAuto') === '0') ? 'ausgeschaltet' : device1.isConnected() ? 'läuft am Gerät' : 'nicht spürbar (Gerät 1 getrennt)' };
-  introMotion(v, f.id, seq, nurZeichen);   // sofort, auch während ihre Stimme noch entsteht - keine Stille beim Wischen
   const alt = loadIntroMap()[f.id], fertig = alt && alt.fp === introFingerprint(v);
   if (!manual && !fertig) { await new Promise(r => setTimeout(r, 900)); if (weg()) return; }   // nur wer hängen bleibt, löst Kosten aus
   zeig('…'); let R = null;
@@ -1570,10 +1569,11 @@ async function swvPlay(f, card, manual, nurZeichen) {
     const a = new Audio(URL.createObjectURL(R.blob)); swv.audio = a;
     try { routeAudio(a, 'voice', v.name, P.clean); } catch (e) { quietErr(e); }
     if (nurZeichen) a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) a.currentTime = a.duration * P.frac; }, { once: true });
+    introMotion(v, f.id, seq, R.text, a, nurZeichen);
     a.addEventListener('pause', () => { if (!a.ended && !weg()) endSigMoment(true); });
     a.addEventListener('playing', () => { if (swv.log && !weg() && !swv.log.ton) Object.assign(swv.log, { ton: Date.now(), dauer: isFinite(a.duration) ? a.duration : 0 }); });
     a.onended = () => { URL.revokeObjectURL(a.src); done('zu Ende gehört'); }; a.onerror = done; a.play().catch(done);
-  } else { if (swv.log) swv.log.ton = Date.now(); await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done('zu Ende gehört'); }
+  } else { if (swv.log) swv.log.ton = Date.now(); introMotion(v, f.id, seq, R.text, null, nurZeichen, nurZeichen); await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done('zu Ende gehört'); }
 }
 // Während sie spricht, wird die Nächste schon vorbereitet - dann gibt es beim Weiterwischen keine Wartezeit
 function swvNext(f) {

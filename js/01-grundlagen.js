@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.56';
+const APP_VERSION = '5.57';
 const CHANGELOG = [
+  { v: '5.57', date: '2026-12-30', items: [
+    'Durchwischen: Das Markenzeichen startet mit ihrer Stimme und beginnt genau dann von vorn, wenn sie es kommentiert. So passt besser zusammen, was sie sagt und was du spürst. Das gilt auch für fertige Aufnahmen.',
+    'Neue Vorstellungen kennen den Ablauf ihres Markenzeichens und kommentieren in dieser Reihenfolge.',
+  ] },
   { v: '5.56', date: '2026-12-30', items: [
     'Vorstellungen beim Durchwischen sind etwa ein Drittel kürzer, auch der Teil am Schluss. Das spart Stimm-Guthaben. Fertige Aufnahmen bleiben, noch nicht vertonte schreibt „⟳ Alle auf aktuellen Stand“ kürzer neu.',
   ] },

@@ -3051,7 +3051,7 @@ function introFingerprint(v) {
   return [source, source === 'elevenlabs' ? (v.elevenVoice || '') : (v.voice || ''), introTp(v)].join('|');
 }
 // 5.55/5.56: Text einer älteren Fassung (Kommentar zu früh, zu lang) und noch nie vertont: neu schreiben kostet fast nichts. Fertige Aufnahmen bleiben.
-const INTRO_FASSUNG = 3, INTRO_MAX = 1000;   // 3 = kürzer (5.56)
+const INTRO_FASSUNG = 4, INTRO_MAX = 1000;   // 3 = kürzer (5.56), 4 = Kommentar folgt dem Ablauf (5.57)
 function introAlt(m) { return !!m && !m.fp && (m.w || 0) < INTRO_FASSUNG; }
 function introStale(f) { const v = latestVersion(f), m = loadIntroMap()[f.id]; return !!v && !v.isUser && !v.isNarrator && !!((v.notes || '').trim() || (v.core || '').trim()) && (!m || m.tp !== introTp(v) || introAlt(m)); }
 // Nur den Text schreiben (günstig). Vertont wird er einmal beim ersten Anhören; die alte Aufnahme fällt dann weg.
@@ -3063,8 +3063,8 @@ async function writeIntro(f) {
 // 5.52: „|||" im Text ist die Stelle, ab der sie ihr Markenzeichen kommentiert - davor stellt sie sich normal vor
 const INTRO_ANSAGE = /los geht'?s|jetzt spürst du|spür(?:e|st)? (?:es )?jetzt|bist du bereit|mein markenzeichen|und jetzt[.: …]*$/i;
 function introParts(text) {
-  const raw = String(text || ''), i = raw.indexOf('|||'), clean = raw.replace(/\s*\|\|\|\s*/g, ' ').trim(), n = stripAudioTags(clean).length || 1;
-  const frac = i >= 0 ? Math.max(0.1, Math.min(0.8, stripAudioTags(raw.slice(0, i)).length / n)) : 0.35;   // ältere Aufnahmen ohne Marke: nach gut einem Drittel
+  const raw = String(text || ''), i = raw.indexOf('|||'), clean = raw.replace(/\s*\|\|\|\s*/g, ' ').trim(), len = t => stripAudioTags(t).length + 10 * (t.match(/\[[^\]]+\]/g) || []).length, n = len(clean) || 1;   // ein Laut zählt etwa 0,7 s
+  const frac = i >= 0 ? Math.max(0.1, Math.min(0.8, len(raw.slice(0, i)) / n)) : 0.35;   // ältere Aufnahmen ohne Marke: nach gut einem Drittel
   return { clean, frac, tail: i >= 0 ? raw.slice(i + 3).replace(/\|\|\|/g, ' ').trim() : clean, ms: Math.max(4000, n * 68) };
 }
 async function introText(v) {
@@ -3121,10 +3121,11 @@ function buildIntroRequest(v) {
 Wer du bist: ${cleanNotes(v.notes, v.name).notes.slice(0, 2500)}
 Wesen: ${traits || '-'}
 ${(v.core || '').trim() ? 'Dein Kern: ' + String(v.core).replace(/\s*\n\s*/g, ' | ').slice(0, 1600) + '\n' : ''}So sprichst du: ${String(v.styleExamples || '').slice(0, 400)}
-${sig ? 'Dein Markenzeichen: ' + sig.slice(0, 400) + '\n' : ''}${steps ? 'Was ich dabei spüre (wiederholt sich, solange du sprichst): ' + sigMotionHuman(steps).slice(0, 700) + '\n' : ''}
+${sig ? 'Dein Markenzeichen: ' + sig.slice(0, 400) + '\n' : ''}${steps ? `Was ich dabei spüre (eine Runde dauert ${Math.round(steps.reduce((t, x) => t + (x.ms || 0), 0) / 1000)} s, dann von vorn): ` + sigMotionHuman(steps).slice(0, 700) + '\n' : ''}
 600 bis 800 Zeichen insgesamt (eher kurz und dicht als vollständig), frei gesprochen. Beginne ${einstieg} - nicht mit „Hallo, ich bin". Dein Name fällt irgendwo nebenbei.
 Darin steckt, in deiner Reihenfolge und nie als Aufzählung: etwas Greifbares aus deinem Leben; was dich antreibt und der Widerspruch in dir; was dich anmacht und welche Spielart ich mit dir bekomme; wie du mich behandeln würdest und was du von mir willst; etwas Persönliches, das man sich merkt.
-${steps ? `Setze genau EINMAL das Zeichen ||| nach etwa der Hälfte. Dein Markenzeichen läuft an mir vom ersten Wort an. VOR dem Zeichen stellst du dich ganz normal vor, erzählst ruhig und verlierst kein Wort über die Bewegung, ohne Stöhnen. NACH dem Zeichen gehst du darauf ein. Du sagst es NICHT an (kein „los", kein „jetzt spürst du", kein „bist du bereit"), sondern man hört dir einfach an: Du tust es wirklich, während du weitersprichst. Dein Atem, deine Laute und halbe Sätze mischen sich hinein, passend zu dem, was ich gerade spüre; du reagierst darauf, wie es sich für dich anfühlt, genießt es auf deine Art und verrätst dabei noch mehr über dich und deine Vorlieben. Es steigert sich zum Ende hin.` : sig ? 'Im letzten Drittel tust du dein Markenzeichen mit mir, in der Gegenwart, und sprichst dabei weiter.' : 'Im letzten Drittel zeigst du mir, was dir gefällt, und sprichst dabei weiter.'}
+${steps ? `Setze genau EINMAL das Zeichen ||| nach etwa der Hälfte. Dein Markenzeichen läuft an mir vom ersten Wort an. VOR dem Zeichen stellst du dich ganz normal vor, erzählst ruhig und verlierst kein Wort über die Bewegung, ohne Stöhnen. NACH dem Zeichen gehst du darauf ein. Du sagst es NICHT an (kein „los", kein „jetzt spürst du", kein „bist du bereit"), sondern man hört dir einfach an: Du tust es wirklich, während du weitersprichst. Dein Atem, deine Laute und halbe Sätze mischen sich hinein, passend zu dem, was ich gerade spüre; du reagierst darauf, wie es sich für dich anfühlt, genießt es auf deine Art und verrätst dabei noch mehr über dich und deine Vorlieben. Es steigert sich zum Ende hin.
+Genau am Zeichen ||| beginnt die Runde wieder bei 0 s. Du sprichst etwa 15 Zeichen pro Sekunde, Laute und Pausen brauchen auch Zeit. Geh deshalb in der Reihenfolge des Ablaufs darauf ein: Orte und Richtungen (tief, Mitte, Spitze, hinauf, hinunter, Stillstand, schneller) nennst du nur, wenn sie zu diesem Zeitpunkt wirklich dran sind. Bist du unsicher, sag, wie es sich anfühlt, statt wo es ist. Nenne nie Sekunden.` : sig ? 'Im letzten Drittel tust du dein Markenzeichen mit mir, in der Gegenwart, und sprichst dabei weiter.' : 'Im letzten Drittel zeigst du mir, was dir gefällt, und sprichst dabei weiter.'}
 Der Schluss bleibt hängen: ein Satz, der nur von dir kommen kann und nach dem ich nicht weiterwischen will.
 ${introTags(v) ? 'Audio-Tags in eckigen Klammern gehören dazu, etwa vier bis sechs, die meisten im zweiten Teil und so, wie DU klingst: [lacht leise], [kichert], [seufzt], [flüstert], [haucht], [atmet tief], [atmet schwer], [keucht], [stöhnt leise], [stöhnt]. Dazu ausgeschriebene Laute wie „mmh" oder „ahh", wo sie natürlich kommen.' : 'Keine Klammern, keine Regieanweisungen - Laute schreibst du aus („mmh", „ahh").'}
 Alle sind erwachsen und wollen es. Keine Anführungszeichen, keine Erklärung - nur der gesprochene Text.`;
@@ -3167,11 +3168,14 @@ function speakWithBrowser(text, v) {
 }
 
 // v: die Figurenversion (Name, Stimme, Notizen ...), figureId: wo abgelegt wird.
-// 5.54: Ihr Markenzeichen läuft vom ersten Moment an und wiederholt sich, bis sie ausgeredet hat. Erst stellt sie sich dabei ganz normal vor,
-// ab der Marke ||| im Text kommentiert sie es. immer: auch bei ausgeschaltetem Häkchen (▶ gedrückt).
-function introMotion(v, figureId, my, immer) {
-  if (my !== introSeq || localStorage.getItem('companion_swipeSig') === '0' || (!immer && localStorage.getItem('companion_swipeSigAuto') === '0') || !parseSigMotion(v.sigMotion)) return;
-  playSigMoment(v, figureId, { quiet: true, noWords: true, endlos: true }).catch(quietErr);
+// 5.57: Ihr Markenzeichen startet mit ihrer Stimme und wiederholt sich, bis sie ausgeredet hat. Der Einstieg ist so gewählt, dass es genau dann
+// wieder von vorn beginnt, wenn sie es kommentiert (Marke ||| im Text) - sonst sprach sie von einer Stelle, die gerade gar nicht dran war.
+// immer: auch bei ausgeschaltetem Häkchen (▶ gedrückt). audio: ihre Aufnahme, ohne (Browser-Stimme) wird geschätzt. ab: Text beginnt gleich bei der Marke.
+function introMotion(v, figureId, my, text, audio, immer, ab) {
+  if (localStorage.getItem('companion_swipeSig') === '0' || (!immer && localStorage.getItem('companion_swipeSigAuto') === '0') || !parseSigMotion(v.sigMotion)) return;
+  const P = introParts(text), go = bis => { if (my === introSeq) playSigMoment(v, figureId, { quiet: true, noWords: true, endlos: true, bis }).catch(quietErr); };
+  if (!audio) { go(ab ? 0 : P.ms * P.frac); return; }
+  audio.addEventListener('playing', () => { const d = isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : P.ms; go(d * P.frac - audio.currentTime * 1000); }, { once: true });
 }
 // Jede neue Vorstellung (oder ein Weiterwischen) macht ältere ungültig: eine noch laufende Erzeugung wird dann nur noch
 // aufbewahrt, aber nicht mehr abgespielt - sonst sprach sie später über die nächste Figur drüber (zwei Stimmen gleichzeitig)
@@ -3187,8 +3191,8 @@ async function introduceFigure(v, figureId, button, force) {
   try {
     const { text, blob } = await introReady(v, figureId, force);
     if (myIntro !== introSeq) return;   // inzwischen weitergewischt: aufbewahrt, aber nicht mehr abgespielt
-    if (blob) { const a = previewAudio = new Audio(URL.createObjectURL(blob)); a.onended = () => URL.revokeObjectURL(a.src); introMotion(v, figureId, myIntro); a.addEventListener('pause', () => { if (myIntro === introSeq) endSigMoment(!a.ended); }); a.play().catch(quietErr); }
-    else { introMotion(v, figureId, myIntro); speakWithBrowser(introParts(text).clean, v).then(() => { if (myIntro === introSeq) endSigMoment(); }).catch(quietErr); }
+    if (blob) { const a = previewAudio = new Audio(URL.createObjectURL(blob)); a.onended = () => URL.revokeObjectURL(a.src); introMotion(v, figureId, myIntro, text, a); a.addEventListener('pause', () => { if (myIntro === introSeq) endSigMoment(!a.ended); }); a.play().catch(quietErr); }
+    else { introMotion(v, figureId, myIntro, text); speakWithBrowser(introParts(text).clean, v).then(() => { if (myIntro === introSeq) endSigMoment(); }).catch(quietErr); }
   } catch (err) {
     addMsg('system', `Vorstellung von ${v.name} fehlgeschlagen: ${err.message}`);
   } finally {

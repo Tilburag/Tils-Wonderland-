@@ -685,10 +685,19 @@ async function sigWordAudio(v, figId, text) {
   if (!blob) { blob = await elevenIntroAudio(text, v); try { await dbPut(STORE_AUDIO, key, blob); } catch (e) { quietErr(e); } }
   return blob;
 }
+// Die Schritte ab einer Stelle mitten in der Runde. Eine angeschnittene Fahrt bekommt mindestens 0,8 s, damit sie nicht ruckt.
+function sigAb(steps, phase) {
+  let t = 0; const out = [];
+  steps.forEach(s => { const a = t; t += s.ms || 0; if (t <= phase) return; if (a >= phase) { out.push(s); return; }
+    const rest = t - phase; if (s.type === 'move' ? rest >= 100 : rest >= 300) out.push(Object.assign({}, s, { ms: s.type === 'move' ? Math.max(800, rest) : rest })); });
+  return out;
+}
 async function playSigMoment(v, figId, opts) {
   opts = opts || {}; const steps = parseSigMotion(v.sigMotion); if (!steps) { if (!opts.quiet) showToast('Noch keine gültige Gerätebewegung', true); return false; }
   // endlos: läuft weiter, bis endSigMoment es ausklingen lässt (sie spricht noch) - höchstens etwa vier Minuten
-  const runde = steps.reduce((t, x) => t + (x.ms || 0), 0), n = opts.endlos && runde ? Math.ceil(240000 / runde) : 1, lauf = Array.from({ length: n }, () => steps).flat();
+  // bis: in so vielen ms kommentiert sie es - dann soll die Runde genau von vorn beginnen, also entsprechend später in der Runde einsteigen
+  const runde = steps.reduce((t, x) => t + (x.ms || 0), 0), n = opts.endlos && runde ? Math.ceil(240000 / runde) : 1, voll = Array.from({ length: n }, () => steps).flat();
+  const bis = opts.endlos && runde && opts.bis >= 500 ? opts.bis : 0, phase = bis ? (runde - bis % runde) % runde : 0, lauf = phase ? sigAb(steps, phase).concat(voll) : voll;
   stopSigMoment(false); const my = ++sigMoment.token;
   const words = opts.noWords ? [] : sigWordsOf(v);
   let blobs = [];
@@ -697,7 +706,12 @@ async function playSigMoment(v, figId, opts) {
   const onDev = device1.isConnected();
   if (onDev) { device1.runSequence(lauf.concat([{ type: 'stop' }])); logEvent('msg', { role: 'system', text: `Markenzeichen vorgeführt: ${v.name}` }); }
   else if (!opts.quiet && !playSigMoment.told) { playSigMoment.told = true; showToast('Gerät 1 ist nicht verbunden - du hörst und siehst das Markenzeichen nur'); }
-  sigMoment.lauf = opts.endlos ? { t0: Date.now(), steps, runde } : null; sigBar(v.name, steps, !!opts.endlos);
+  sigMoment.lauf = opts.endlos ? { t0: Date.now() - phase, steps, runde } : null; sigBar(v.name, steps, !!opts.endlos, phase);
+  // An der Marke noch einmal exakt ansetzen: das Gerät ist da gerade am Rundenende, kleine Abweichungen unterwegs sind damit weg
+  if (bis) sigMoment.timers.push(setTimeout(() => {
+    if (my !== sigMoment.token || !sigMoment.lauf) return;
+    sigMoment.lauf.t0 = Date.now(); if (device1.isConnected()) device1.runSequence(voll.concat([{ type: 'stop' }])); sigBar(v.name, steps, true);
+  }, bis));
   words.forEach((w, i) => sigMoment.timers.push(setTimeout(() => {
     if (my !== sigMoment.token) return;
     if (blobs[i]) { const a = new Audio(URL.createObjectURL(blobs[i])); sigMoment.audios.push(a); a.play().catch(quietErr); }
@@ -707,7 +721,7 @@ async function playSigMoment(v, figId, opts) {
 }
 // Sichtbar machen, dass (und was) das Gerät gerade vorführt: Leiste mit Ablauf und Fortschritt
 let sigBarEl = null, sigBarTimer = null;
-function sigBar(name, steps, endlos) {
+function sigBar(name, steps, endlos, phase) {
   try {
     const total = steps.reduce((t, x) => t + (x.ms || 0), 0); if (!total) return;
     if (sigBarEl) sigBarEl.remove(); clearInterval(sigBarTimer);
@@ -719,7 +733,7 @@ function sigBar(name, steps, endlos) {
       <div class="sb-now" style="margin-top:4px; opacity:0.8; font-size:12px;"></div>`;
     document.body.appendChild(el);
     const human = sigMotionHuman(steps).split(' · ');
-    const t0 = Date.now(); const tick = () => { const e = endlos ? (Date.now() - t0) % total : Date.now() - t0; if (e >= total || !document.body.contains(el)) { clearInterval(sigBarTimer); if (document.body.contains(el)) setTimeout(() => el.remove(), 600); return; }
+    const t0 = Date.now() - (phase || 0); const tick = () => { const e = endlos ? (Date.now() - t0) % total : Date.now() - t0; if (e >= total || !document.body.contains(el)) { clearInterval(sigBarTimer); if (document.body.contains(el)) setTimeout(() => el.remove(), 600); return; }
       el.querySelector('.sb-p').style.left = (e / total * 100) + '%'; el.querySelector('.sb-t').textContent = endlos ? '' : Math.ceil((total - e) / 1000) + ' s';
       const cur = human.find(h => { const m = h.match(/^([\d,]+)-([\d,]+) s/); return m && e / 1000 >= parseFloat(m[1].replace(',', '.')) && e / 1000 < parseFloat(m[2].replace(',', '.')); }); el.querySelector('.sb-now').textContent = cur ? cur.replace(/^[\d,]+-[\d,]+ s /, '') : ''; };
     tick(); sigBarTimer = setInterval(tick, 200);

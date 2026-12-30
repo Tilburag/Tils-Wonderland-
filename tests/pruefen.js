@@ -1684,6 +1684,28 @@ test('5.50: Karten des Abends - jede Karte andere Figuren und anderes Thema, fal
   } finally { await ctx.close(); }
 });
 
+test('5.57: Markenzeichen und Worte passen zusammen - an der Kommentarstelle beginnt die Runde von vorn', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = ms => new Promise(z => setTimeout(z, ms)), S = [{ type: 'move', to: 900, ms: 2000 }, { type: 'hold', ms: 1000 }, { type: 'osc', low: 100, high: 300, bpm: 60, texture: 'smooth', ms: 3000 }];
+      o.ab = [0, 1500, 2000, 2900, 4500].map(p => sigAb(S, p).map(x => x.type[0] + x.ms).join('+')).join(' ');
+      const v = { name: 'Uta', sigMotion: 'wiegen 200-800@30 2s | halten 1s', notes: 'x', signature: 'y'.repeat(50), core: 'z', emotional: true }; const lauf = []; let t0 = Date.now(); device1.isConnected = () => true;
+      device1.runSequence = s => lauf.push([Date.now() - t0, s.length, s.slice(0, 2).map(x => x.type + (x.ms || '')).join('+')]);
+      await playSigMoment(v, 'u', { quiet: true, noWords: true, endlos: true, bis: 1400 }); await warte(1700); o.lauf = lauf.slice(); stopSigMoment(true); lauf.length = 0;
+      await playSigMoment(v, 'u', { quiet: true, noWords: true, endlos: true, bis: 0 }); o.null0 = lauf.length === 1 && /^osc2000/.test(lauf[0][2]); lauf.length = 0;
+      await playSigMoment(v, 'u', { quiet: true, noWords: true, endlos: true, bis: 700 }); endSigMoment(); lauf.length = 0; await warte(1000); o.nachEnde = lauf.filter(x => x[1] > 1).length; stopSigMoment(true);   // ausgeredet, bevor die Marke kam: nicht neu anfangen
+      // erst mit der Stimme, nicht schon beim Erzeugen
+      lauf.length = 0; const a = new EventTarget(); a.duration = 10; a.currentTime = 0; const T = 'x'.repeat(50) + '|||' + 'y'.repeat(50); introMotion(v, 'u', introSeq, T, a); await warte(50); const vor = lauf.length, g = []; const ps = playSigMoment; playSigMoment = async (x, i, p) => { g.push(Math.round(p.bis / 100)); };
+      a.dispatchEvent(new Event('playing')); a.dispatchEvent(new Event('playing')); const b = new EventTarget(); b.duration = 10; b.currentTime = 5; introMotion(v, 'u', introSeq, T, b, true); b.dispatchEvent(new Event('playing')); playSigMoment = ps; o.start = [vor, ...g].join();
+      o.laut = introParts('aaaaaaaaaa ||| [seufzt] bbbbbbbbb').frac < 0.4; const q = buildIntroRequest(v); o.plan = /Runde dauert 3 s/.test(q) && /beginnt die Runde wieder bei 0 s/.test(q); return o;
+    });
+    expect(/^m2000\+h1000\+o3000 m800\+h1000\+o3000 h1000\+o3000 o3000 o1500$/.test(r.ab), 'Einstieg: ' + r.ab);
+    expect(r.lauf.length === 2 && r.lauf[0][2] === 'osc400+hold1000' && Math.abs(r.lauf[1][0] - 1400) < 150 && r.lauf[1][2] === 'osc2000+hold1000', 'Marke: ' + JSON.stringify(r.lauf));
+    expect(r.null0 && r.nachEnde === 0 && r.start === '0,50,0' && r.laut && r.plan, 'Start: ' + JSON.stringify(r)); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.55: Bericht - Durchwischen steht drin, Unvertontes wird neu geschrieben, keine Fehlalarme ohne Gespräch', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
@@ -1711,7 +1733,7 @@ test('5.55: Bericht - Durchwischen steht drin, Unvertontes wird neu geschrieben,
   } finally { await ctx.close(); }
 });
 
-test('5.54: Durchwischen - gesprochenes Profil, Markenzeichen läuft vom ersten Moment an mit, Fehlendes wird geholt, Weiterwischen bricht ab', async ({ browser, base }) => {
+test('5.54: Durchwischen - gesprochenes Profil, Markenzeichen läuft ab dem ersten Wort mit, Fehlendes wird geholt, Weiterwischen bricht ab', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
     const r = await page.evaluate(async () => {
@@ -1739,7 +1761,7 @@ test('5.54: Durchwischen - gesprochenes Profil, Markenzeichen läuft vom ersten 
       callProvider = async () => A + '||| ' + Z; await Promise.all([introReady(v, 'u0'), introReady(v, 'u0')]); await introReady(v, 'u0'); o.ton = ton; o.marke = gesagt[0].includes('|');
       callProvider = echt; els.swipeView.style.display = 'none'; return o;
     });
-    expect(r.erst === 'Bewegung,spricht,fertig,Ruhe' && r.nach < 700 && r.runden === 1 && r.ausklang === '15,25' && !r.gesagt.includes('|') && /Mmh, bleib so/.test(r.gesagt), 'Ablauf: ' + JSON.stringify([r.erst, r.nach, r.runden, r.ausklang, r.gesagt]));
+    expect(r.erst === 'Bewegung,spricht,Bewegung,fertig,Ruhe' && r.nach < 2500 && r.runden === 1 && r.ausklang === '15,25' && !r.gesagt.includes('|') && /Mmh, bleib so/.test(r.gesagt), 'Ablauf: ' + JSON.stringify([r.erst, r.nach, r.runden, r.ausklang, r.gesagt]));
     expect(r.teile.frac > 0.2 && r.teile.frac < 0.45 && r.ohne === 0.35 && r.vorbereitet && r.anfragen === 3, 'Holen und vorbereiten: ' + JSON.stringify([r.teile, r.vorbereitet, r.anfragen]));
     expect(r.abbruch === 'Bewegung,spricht/Bewegung,spricht,weg,Ruhe,fertig' && r.kurz === 0 && r.sprung === 'Bewegung,spricht,fertig', 'Abbruch/Sprung: ' + JSON.stringify([r.abbruch, r.kurz, r.sprung]));
     expect(/\|\|\|/.test(r.sys0) && /NICHT an/.test(r.sys0) && /ganz normal vor/.test(r.sys0) && /Motiv: Geduld/.test(r.sys0) && r.einstieg, 'Anweisung: ' + r.sys0);
