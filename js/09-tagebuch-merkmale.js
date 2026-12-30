@@ -662,17 +662,43 @@ const GEN = { mix: 1, sig: 2, sigMotion: 3 };   // 3: kurze, prägnante Motive (
 function genAll() { try { return JSON.parse(localStorage.getItem('companion_gen') || '{}'); } catch (e) { return {}; } }
 function genOf(id) { return genAll()[id] || {}; }
 function genSet(id, patch) { const g = genAll(); g[id] = Object.assign(g[id] || {}, patch); safeSet('companion_gen', JSON.stringify(g)); }
-function genMigrate() {
-  if (localStorage.getItem('companion_genMigrated')) return;
-  // Wer heute schon den großen Durchgang hatte, gilt als aktuell
-  figureArchive.forEach(f => { const v = latestVersion(f); if (!v || v.isUser || v.isNarrator) return; const st = parseSigMotion(v.sigMotion), tot = st ? st.reduce((t, x) => t + (x.ms || 0), 0) : 0;
-    genSet(f.id, { mix: GEN.mix, sig: (v.signature || '').length >= 60 ? GEN.sig : 0, sigMotion: tot >= 1500 && tot <= 13000 && v.sigWords ? GEN.sigMotion : 0 }); });
-  safeSet('companion_genMigrated', '1');
+// 5.47: Fehlt bei einer Figur ein Vermerk, zählt, was in ihr steht. Vorher galt jede Figur ohne Vermerk (also jede, die nach dem ersten
+// großen Durchgang entstand) als veraltet: neues Markenzeichen und Umbau des Charakters, obwohl sie frisch war.
+function genFill() {
+  const g = genAll(); let n = 0;
+  figureArchive.forEach(f => {
+    const v = latestVersion(f); if (!v || v.isUser || v.isNarrator) return;
+    const e = g[f.id] = g[f.id] || {}, put = (k, x) => { if (e[k] !== x) { e[k] = x; n++; } };
+    if (e.mix === undefined) put('mix', GEN.mix);   // umgebaut wird ein Charakter nie mehr von selbst
+    if (!((e.sig || 0) >= GEN.sig)) put('sig', (v.signature || '').trim().length >= 40 ? GEN.sig : 0);
+    if (!((e.sigMotion || 0) >= GEN.sigMotion)) put('sigMotion', sigMotionFine(v) && v.sigWords ? GEN.sigMotion : 0);
+  });
+  if (n) safeSet('companion_gen', JSON.stringify(g));
+}
+// Markenzeichen am Gerät: gültig, 1,5 bis 13 Sekunden und nicht nur „fahren und halten" (Regel 9)
+function sigMotionFine(v) { const i = rvSigInfo(v.sigMotion); return i.ok && i.sec >= 1.5 && i.sec <= 13 && !i.plain; }
+// 5.47: Zeilen, die es im Charakterkern erst später gab. Nur bei Kernen in Zeilenform - frei geschriebene bleiben, wie sie sind.
+const CORE_LATER = [
+  ['Vorlieben und Fetische', /vorlieben|fetisch/i, 'was sie besonders reizt und mit Til einmal ausprobieren möchte; zu ihr passend, einvernehmlich'],
+  ['Wie sie die Geschichte lenkt', /geschichte lenkt|lenkt (?:sie )?die geschichte/i, 'mit Spannungsbogen: sie baut auf, probiert Neues behutsam aus, steigert erst später'],
+  ['Innere Spannung', /innere spannung/i, 'ein Widerspruch in ihr, der sie lebendig macht'],
+];
+function coreMissing(v) { const c = String(v.core || ''); return !v.isNarrator && /^\s*[-•*]?\s*\**Motiv/mi.test(c) && c.length < 1500 ? CORE_LATER.filter(x => !x[1].test(c)) : []; }
+async function completeCore(c) {
+  const miss = coreMissing(c); if (!miss.length) return '';
+  const raw = await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', `Hier ist eine Figur aus einem Rollenspiel zwischen Erwachsenen (alle mindestens ${MIN_AGE}, alles einvernehmlich). Ihrem Charakterkern fehlen Zeilen. Ergänze NUR diese, passend zu allem, was schon da ist, je 1-2 Sätze auf Deutsch:
+${miss.map(x => `${x[0]}: … (${x[2]})`).join('\n')}
+
+${describeCharacter(c)}
+Antworte NUR mit ${miss.length === 1 ? 'dieser Zeile' : 'diesen Zeilen'}, ohne Überschrift.`, [{ role: 'user', content: 'Gib die fehlenden Zeilen zurück.' }], 0.6, taskBudget('draft', 700), { task: 'draft' });
+  const lines = String(raw || '').split(/\n+/).map(l => l.replace(/^[\s\-•*]+/, '').replace(/\*\*/g, '').trim());
+  const add = miss.map(x => { const l = lines.find(y => y.toLowerCase().startsWith(x[0].toLowerCase() + ':')); return l && l.length > x[0].length + 12 ? l.slice(0, 400) : ''; }).filter(Boolean);
+  return add.length ? String(c.core).trim() + '\n' + add.join('\n') : '';
 }
 function missingFieldsOf(v) { const m = []; if (!v.isNarrator && (v.signature || '').trim().length < 40) m.push('Markenzeichen'); if (!(v.styleExamples || '').trim()) m.push('Tonfall'); if (!(v.voiceDescription || '').trim()) m.push('Stimmbeschreibung'); if (!v.isNarrator && !(v.core || '').trim()) m.push('Kern'); return m; }
 async function refreshAllFigures(btn) {
   if (fullRefresh) { if (confirm('Den laufenden Durchgang anhalten? Beim nächsten Mal geht es mit dem weiter, was noch offen ist.')) { fullRefresh.stop = true; btn.textContent = 'Hält nach diesem Schritt an …'; } return; }
-  genMigrate();
+  genFill();
   const figs = () => figureArchive.map(f => ({ f, v: latestVersion(f) })).filter(x => x.v && !x.v.isUser && !x.v.isNarrator);
   const label = btn.dataset.label || btn.textContent; btn.dataset.label = label;
   fullRefresh = { stop: false }; const step = t => { btn.textContent = t; }, stopped = () => fullRefresh.stop;
@@ -680,26 +706,37 @@ async function refreshAllFigures(btn) {
   try {
     // Vorab (günstig): einschätzen, was noch nicht eingeschätzt ist - dann steht fest, was wirklich zu tun ist
     const stale = () => charMapData().filter(d => !d.ai).map(d => ({ f: d.f, v: d.v }));
-    if (stale().length) await rateFigures(stale(), (i, n) => step(`Prüfe … ${Math.min(n, i + 6)}/${n}`));
+    const mixOpen = figs().some(x => (genOf(x.f.id).mix || 0) < GEN.mix);   // 5.47: nur einschätzen, wenn überhaupt ein Umbau ansteht
+    if (mixOpen && stale().length) await rateFigures(stale(), (i, n) => step(`Prüfe … ${Math.min(n, i + 6)}/${n}`));
     let D = charMapData().filter(d => d.ai);
-    const mixPlan = D.length >= 3 ? diversityPlan(D).filter(x => (genOf(x.d.f.id).mix || 0) < GEN.mix) : [];
+    const mixPlan = mixOpen && D.length >= 3 ? diversityPlan(D).filter(x => (genOf(x.d.f.id).mix || 0) < GEN.mix) : [];
     const fieldList = figs().filter(x => missingFieldsOf(x.v).length && !mixPlan.some(m => m.d.f === x.f));
     const sigList = () => figs().filter(x => (genOf(x.f.id).sig || 0) < GEN.sig);
-    const motionList = () => figs().filter(x => (genOf(x.f.id).sig || 0) >= GEN.sig && ((genOf(x.f.id).sigMotion || 0) < GEN.sigMotion || !parseSigMotion(x.v.sigMotion) || !sigShort(x.v.sigMotion)));
+    const motionList = () => figs().filter(x => (genOf(x.f.id).sig || 0) >= GEN.sig && ((genOf(x.f.id).sigMotion || 0) < GEN.sigMotion || !parseSigMotion(x.v.sigMotion) || !sigShort(x.v.sigMotion) || (!sigMotionFine(x.v) && !genOf(x.f.id).tried)));
+    // 5.47: die neueren Regeln (Figuren überarbeiten) - hier nur, was den Charakter nicht verändert; Name und Ähnlichkeit entscheidest du dort selbst
+    const RV_SAFE = ['looks', 'long', 'art', 'foreign'], rv = rvCheck();
+    const ruleList = rv.map(x => Object.assign({}, x, { iss: x.iss.filter(i => RV_SAFE.includes(i.k)) })).filter(x => x.iss.length && !mixPlan.some(m => m.d.f.id === x.id));
+    const decide = rv.filter(x => x.iss.some(i => i.k === 'name' || i.k === 'twin'));
+    const coreList = figs().filter(x => coreMissing(x.v).length && !mixPlan.some(m => m.d.f === x.f));
+    const lookList = figs().filter(x => (!x.v.phantom || !Object.keys(x.v.phantom).length) && (x.v.imageKey || (x.v.appearance || '').trim()) && !genOf(x.f.id).look);
     const mentions = relMentions(), wantRel = relList().length < Math.ceil(figs().length / 3) && Date.now() - (+localStorage.getItem('companion_relSuggestAt') || 0) > 7 * 86400000;
     const byVoice = {}; figs().forEach(x => { const id = x.v.elevenVoice || '-'; (byVoice[id] = byVoice[id] || []).push(x); }); const dupVoices = apiKeyFor('companion_elevenKey') ? Object.entries(byVoice).reduce((n, [id, l]) => n + (id === '-' ? l.length : l.length - 1), 0) : 0;
     const nm = l => l.slice(0, 6).map(x => (x.v || x.d.v).name.split(' ')[0]).join(', ') + (l.length > 6 ? ' …' : '');
     const lines = [
       mixPlan.length ? `• ${mixPlan.length} Charaktere für den bunten Mix umbauen (${mixPlan.slice(0, 6).map(x => x.d.v.name.split(' ')[0] + (x.dirs.length ? ' → ' + x.dirs.join('/') : '')).join(', ')}${mixPlan.length > 6 ? ' …' : ''})` : '',
       fieldList.length ? `• ${fieldList.length} Figuren: fehlende Felder ergänzen (${nm(fieldList)})` : '',
+      ruleList.length ? `• ${ruleList.length} Figuren an die neuen Regeln anpassen:\n${ruleList.slice(0, 5).map(x => `   ${x.name.split(' ')[0]}: ${x.iss.map(i => i.t).join(', ')}`).join('\n')}${ruleList.length > 5 ? '\n   …' : ''}` : '',
+      coreList.length ? `• ${coreList.length} Charakterkerne um fehlende Zeilen ergänzen (${nm(coreList)})` : '',
+      lookList.length ? `• ${lookList.length} Figuren: Bild-Merkmale erkennen` : '',
       sigList().length || mixPlan.length ? `• ${sigList().length + mixPlan.filter(m => (genOf(m.d.f.id).sig || 0) >= GEN.sig).length} neue Markenzeichen mit Gerätebewegung` : '',
       motionList().length ? `• ${motionList().length} Markenzeichen behalten, nur die Gerätebewegung neu (${nm(motionList())})` : '',
       mentions.length ? `• ${mentions.length} Namen aus Beschreibungen in Beziehungen verschieben` : '',
       wantRel ? '• ein paar neue Beziehungen vorschlagen lassen' : '',
       dupVoices ? `• ${dupVoices} doppelte/fehlende Stimmen neu verteilen` : '',
     ].filter(Boolean);
-    if (!lines.length) { alert('Alles ist auf dem aktuellen Stand - nichts zu tun.'); return; }
-    if (!confirm(`Das ist zu tun - nur Neues und Geändertes, alles andere bleibt unberührt:\n\n${lines.join('\n')}\n\nBildschirm bitte anlassen. Alte Versionen bleiben erhalten; nochmal tippen hält an.`)) return;
+    const own = decide.length ? `\n\nFür dich zum Entscheiden (über „✨ Figuren überarbeiten“): ${decide.slice(0, 6).map(x => `${x.name.split(' ')[0]} - ${x.iss.filter(i => i.k === 'name' || i.k === 'twin').map(i => i.t).join(', ')}`).join('; ')}${decide.length > 6 ? ' …' : ''}` : '';
+    if (!lines.length) { alert('Alles ist auf dem aktuellen Stand - nichts zu tun.' + own); return; }
+    if (!confirm(`Das ist zu tun - nur Neues und Geändertes, alles andere bleibt unberührt:\n\n${lines.join('\n')}${own}\n\nBildschirm bitte anlassen. Alte Versionen bleiben erhalten; nochmal tippen hält an.`)) return;
     const rep = [];
     // 1. bunter Mix (nur, wer in dieser Generation noch nicht umgebaut wurde)
     let ok = 0;
@@ -712,12 +749,16 @@ async function refreshAllFigures(btn) {
     // 2. fehlende Felder
     const filled = [];
     for (let i = 0; i < fieldList.length && !stopped(); i++) { step(`Felder ${i + 1}/${fieldList.length} …`); try { const r = await upgradeFigure(fieldList[i].f, true); if (r && r.changed.length) filled.push(`${r.name}: ${r.changed.join(', ')}`); } catch (e) { quietErr(e); } }
+    // 2b. neuere Regeln, fehlende Kernzeilen, Bild-Merkmale
+    for (let i = 0; i < ruleList.length && !stopped(); i++) { step(`Regeln ${i + 1}/${ruleList.length}: ${ruleList[i].name} …`); try { const r = await rvFix(ruleList[i]); if (r && r.done.length) { filled.push(`${r.name}: ${r.done.join(', ')}`); const f = getFigure(ruleList[i].id), nv = f && latestVersion(f); if (nv) characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { notes: nv.notes, appearance: nv.appearance }) : x); } } catch (e) { quietErr(e); } }
+    for (let i = 0; i < coreList.length && !stopped(); i++) { const f = coreList[i].f; step(`Kern ${i + 1}/${coreList.length} …`); try { const core = await completeCore(characterFromVersion(f)); if (core) { upd(f, { core }); filled.push(`${latestVersion(f).name}: Kernzeilen`); } } catch (e) { quietErr(e); } }
+    for (let i = 0; i < lookList.length && !stopped(); i++) { step(`Bild-Merkmale ${i + 1}/${lookList.length} …`); try { await autoPhantom(lookList[i].f.id, 'Aktualisierung'); } catch (e) { quietErr(e); } genSet(lookList[i].f.id, { look: 1 }); }
     // 3. Markenzeichen (ganz neu) und 4. nur Gerätebewegung
     let sigs = 0, motions = 0; const sigFail = [];
     const SL = sigList();
-    for (let i = 0; i < SL.length && !stopped(); i++) { const f = SL[i].f, n = latestVersion(f).name; step(`Markenzeichen ${i + 1}/${SL.length}: ${n} …`); try { const r = await freshSignature(characterFromVersion(f), otherSignatures(f.id)); upd(f, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }); genSet(f.id, { sig: GEN.sig, sigMotion: r.motion && sigShort(r.motion) ? GEN.sigMotion : 0 }); sigs++; } catch (e) { sigFail.push(n + ': ' + e.message); } }
+    for (let i = 0; i < SL.length && !stopped(); i++) { const f = SL[i].f, n = latestVersion(f).name; step(`Markenzeichen ${i + 1}/${SL.length}: ${n} …`); try { const r = await freshSignature(characterFromVersion(f), otherSignatures(f.id)); upd(f, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }); genSet(f.id, { sig: GEN.sig, sigMotion: r.motion && sigShort(r.motion) ? GEN.sigMotion : 0, tried: 1 }); sigs++; } catch (e) { sigFail.push(n + ': ' + e.message); } }
     const ML = motionList();
-    for (let i = 0; i < ML.length && !stopped(); i++) { const f = ML[i].f, n = latestVersion(f).name; step(`Bewegung ${i + 1}/${ML.length}: ${n} …`); try { const m = await sigMotionFor(characterFromVersion(f)); upd(f, { sigMotion: m, sigWords: sigMotionFor.lastWords || '' }); genSet(f.id, { sigMotion: sigShort(m) ? GEN.sigMotion : 0 }); motions++; } catch (e) { sigFail.push(n + ' (Bewegung): ' + e.message); } }
+    for (let i = 0; i < ML.length && !stopped(); i++) { const f = ML[i].f, n = latestVersion(f).name; step(`Bewegung ${i + 1}/${ML.length}: ${n} …`); try { const m = await sigMotionFor(characterFromVersion(f)); upd(f, { sigMotion: m, sigWords: sigMotionFor.lastWords || '' }); genSet(f.id, { sigMotion: sigShort(m) ? GEN.sigMotion : 0, tried: 1 }); motions++; } catch (e) { sigFail.push(n + ' (Bewegung): ' + e.message); } }
     // 5. Beziehungen
     let relTaken = 0, relNew = 0;
     if (!stopped()) {

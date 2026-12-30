@@ -659,6 +659,17 @@ function addVariation(motions, deviceNum) {
   return out;
 }
 
+// 5.47 (W-47): Kam auf die Frage nach der Bewegung etwas Unlesbares, wird genau einmal neu gefragt - vorher blieb das Gerät dann einfach
+// bei der alten Bewegung. Fehler des Anbieters (Netz, Guthaben, Schlüssel) lösen keine zweite Anfrage aus.
+async function motionJson(ask, alive, num) {
+  for (let k = 0; ; k++) {
+    const raw = await ask(); let err = null;
+    try { const j = extractJson(raw); if (Array.isArray(j) && j.length) return j; } catch (e) { err = e; }
+    if (k || !alive()) { if (err) throw err; return null; }
+    logEvent('msg', { role: 'system', text: `Bewegung Gerät ${num}: Antwort war nicht lesbar - ich frage einmal nach.` });
+  }
+}
+
 function extractJson(raw) {
   if (!raw || !String(raw).trim()) throw new Error('Das Modell hat nichts zurückgegeben.');
   let clean = String(raw).replace(/```json|```/g, '').trim();

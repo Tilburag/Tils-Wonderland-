@@ -402,7 +402,7 @@ els.copyLogBtn.onclick = async () => {
 // deinen Geräten von selbst gleich - über ein privates GitHub-Repository. Vor dem Hochladen wird alles mit deinem
 // Abgleich-Kennwort verschlüsselt (AES-256-GCM, Schlüssel per PBKDF2 aus dem Kennwort): wer das Repository sieht,
 // sieht nur Zufallsbytes. Das Kennwort verlässt das Gerät nie. Zusammengeführt wird je Eintrag - das Neuere gewinnt.
-const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg|quietErrors)/;
+const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg|quietErrors|pinFails)/;   // 5.47: PIN-Fehlversuche gelten nur für dieses Gerät
 const sync = { busy: false, key: null, keyFor: '', lastAt: 0, shas: {}, status: '', pendingReload: false, imgQueue: 0 };
 function syncCfg() { return { repo: (localStorage.getItem('companion_syncRepo') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), token: (localStorage.getItem('companion_syncToken') || '').trim(), pass: localStorage.getItem('companion_syncPass') || '', images: localStorage.getItem('companion_syncImages') !== '0' }; }
 function syncOn() { const c = syncCfg(); return localStorage.getItem('companion_syncOn') === '1' && /^[\w.-]+\/[\w.-]+$/.test(c.repo) && c.token && c.pass.length >= 8; }
@@ -657,7 +657,7 @@ function collectSettings() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && key.startsWith('companion_')) data[key] = localStorage.getItem(key);
+    if (key && key.startsWith('companion_') && key !== 'companion_pinFails') data[key] = localStorage.getItem(key);
   }
   return data;
 }
@@ -889,7 +889,7 @@ async function restoreBackup(bundle) {
     // Läuft der Speicher mitten in der Schleife voll, bliebe ein halb
     // wiederhergestellter Zustand stehen - halb alt, halb neu, und nicht
     // erkennbar welcher Teil welcher ist. Deshalb erst prüfen, dann schreiben.
-    const keys = Object.keys(bundle.settings).filter(k => k.startsWith('companion_'));
+    const keys = Object.keys(bundle.settings).filter(k => k.startsWith('companion_') && k !== 'companion_pinFails');
     const incoming = keys.reduce((sum, k) => sum + k.length + String(bundle.settings[k]).length, 0);
     const replaced = keys.reduce((sum, k) => sum + k.length + (localStorage.getItem(k) || '').length, 0);
     if (localStorageBytes() - replaced + incoming > 4_500_000) {
@@ -2152,8 +2152,11 @@ async function ftbFullUpload() {
   ftbFull.busy = true;
   try {
     await rpCheckPrivate();
-    while (ftbFull.queue.length) { const c = ftbFull.queue[0]; await rpPut(ftbFullName(c), ftbFullCsv(c), 'FapTap-Mitschnitt'); c.uploaded = true; ftbPendingDrop(ftbFullName(c)); ftbFull.queue.shift(); logEvent('msg', { role: 'system', text: '📤 Mitschnitt an Claude geschickt: ' + ftbFullName(c) }); }
-  } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt konnte nicht hochgeladen werden: ' + e.message }); }
+    while (ftbFull.queue.length) { const c = ftbFull.queue[0]; await rpPut(ftbFullName(c), ftbFullCsv(c), 'FapTap-Mitschnitt'); c.uploaded = true; ftbFull.tries = 0; ftbPendingDrop(ftbFullName(c)); ftbFull.queue.shift(); logEvent('msg', { role: 'system', text: '📤 Mitschnitt an Claude geschickt: ' + ftbFullName(c) }); }
+  } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt konnte nicht hochgeladen werden: ' + e.message });
+    // 5.47 (W-59): von selbst noch einmal nach 1, 3 und 10 Minuten; gesichert ist er ohnehin (ftbPendingSave)
+    const wait = [60000, 180000, 600000][ftbFull.tries || 0]; clearTimeout(ftbFull.retry);
+    if (wait) { ftbFull.tries = (ftbFull.tries || 0) + 1; ftbFull.retry = setTimeout(ftbFullUpload, wait); } }
   finally { ftbFull.busy = false; }
 }
 setInterval(() => { try { if (ftbFull.cur && Date.now() - ftbFull.cur.lastAt > 20000) ftbFullFinish('Pause über 20 s'); } catch (e) { quietErr(e); } }, 5000);
@@ -2172,6 +2175,7 @@ async function ftbPendingFlush() {
   } catch (e) { quietErr(e); logEvent('msg', { role: 'system', text: '📤 Mitschnitt nachreichen ging nicht: ' + e.message }); }
 }
 setTimeout(() => { try { ftbPendingFlush(); } catch (e) { quietErr(e); } }, 9000);
+window.addEventListener('online', () => { try { if (ftbFull.queue.length) { ftbFull.tries = 0; ftbFullUpload(); } } catch (e) { quietErr(e); } });   // Netz wieder da
 
 // 5.09: Diktieren für den Video-Kommentar (Android/Chrome-Spracherkennung, hängt an das Feld an)
 const ftbDict = { rec: null };

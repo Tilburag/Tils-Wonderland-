@@ -1560,8 +1560,16 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.46';
+const APP_VERSION = '5.47';
 const CHANGELOG = [
+  { v: '5.47', date: '2026-12-30', items: [
+    '⟳ „Alle auf aktuellen Stand“ kennt jetzt auch die neueren Regeln: Aussehen doppelt in den Notizen, zu lange Notizen, falsche Art, fremde Namen, fehlende Zeilen im Charakterkern, eintönige Markenzeichen am Gerät und fehlende Bild-Merkmale.',
+    'Behoben: Neue Figuren galten für den Knopf als veraltet und konnten ein neues Markenzeichen und einen anderen Charakter bekommen. Jetzt bleiben fertige Figuren, wie sie sind; Charaktere werden dort nicht mehr umgebaut.',
+    'Gleiche Namen und sehr ähnliche Figuren nennt die Liste nur - ändern kannst du sie über „✨ Figuren überarbeiten“.',
+    '📤 Klappt das Hochladen eines FapTap-Mitschnitts nicht, versucht die App es nach 1, 3 und 10 Minuten noch einmal und sobald das Netz wieder da ist.',
+    'War die Bewegungs-Antwort der KI unlesbar, fragt die App einmal nach, statt bei der alten Bewegung zu bleiben.',
+    '🔒 Falsche PIN-Eingaben und die Wartezeit zählen jetzt auch nach dem Neuladen weiter (höchstens eine Stunde).',
+  ] },
   { v: '5.46', date: '2026-12-29', items: [
     '🧰 „Werkzeuge für alle Figuren“ aufgeräumt: Alle Namen sind jetzt ganz lesbar. „Aussehen aus Bildern“, „Galerien auffüllen“ und „Sprechproben erneuern“ liegen unter „Selten gebraucht“.',
     'Weggefallen: „Stimmen verteilen“ (steckt in „Alle auf aktuellen Stand“) sowie „Markenzeichen erneuern“ und „Alle Charaktere schärfen“ (überschrieben alle Figuren auf einmal). Für eine einzelne Figur geht beides weiter im Editor.',

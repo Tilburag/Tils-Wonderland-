@@ -1541,6 +1541,58 @@ test('5.46: Werkzeuge für alle Figuren - aufgeräumt, nichts abgeschnitten, Kn�
   } finally { await ctx.close(); }
 });
 
+test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln greifen, danach nichts mehr zu tun', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = { confirms: [], alerts: [], calls: [] }; window.confirm = t => { o.confirms.push(t); return true; }; window.alert = t => { o.alerts.push(t); };
+      const kern = 'Motiv: Sie will verstehen.\nEigenheiten: summt; zählt Schritte.\nSprechweise: ruhig.\nVorlieben und Fetische: Langsamkeit.\nWie sie die Geschichte lenkt: Schritt für Schritt.\nInnere Spannung: Nähe und Freiheit.';
+      const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 4s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
+      const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt.', created: new Date().toISOString() }, basis, x)] });
+      figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
+      relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
+      const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
+      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : 'anderes'; o.calls.push(k);
+        return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 4s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
+      const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
+      await refreshAllFigures(btn); o.neuGleich = JSON.stringify(figureArchive[0]) === alt; o.freiGleich = JSON.stringify(figureArchive[2]) === frei;
+      const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length };
+      const vorher = o.calls.length; await refreshAllFigures(btn); o.zweiter = o.calls.length - vorher; o.label = btn.textContent === label; callProvider = echt;
+      return o;
+    });
+    expect(r.neuGleich && r.freiGleich, 'fertige Figuren unverändert: ' + JSON.stringify(r));
+    expect(r.confirms.length === 1 && /Cora/.test(r.confirms[0]) && !/Berta|Dora/.test(r.confirms[0]) && !/bunten Mix/.test(r.confirms[0]), 'Liste: ' + r.confirms);
+    expect(r.cora.n < 300 && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
+    expect(r.calls.sort().join() === 'bewegung,kern,regeln' && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.47: PIN-Fehlversuche überstehen Neuladen, Bewegung fragt einmal nach, Mitschnitt-Upload versucht es erneut', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
+  try {
+    const falsch = () => page.evaluate(async () => { lock.entry = '9999'; await lockTry(); return [lock.fails, lock.until - Date.now()]; });
+    await page.evaluate(async () => { await pinSave('1234'); safeSet('companion_pinLen', '4'); lockNow(); }); for (let i = 0; i < 5; i++) await falsch();
+    await page.reload(); await page.waitForFunction(() => window.__appLoading === false, null, { timeout: 20000 });
+    const p = await page.evaluate(async () => { const o = { f: lock.fails, w: lock.until - Date.now(), nurHier: SYNC_SKIP_RE.test('companion_pinFails') && !('companion_pinFails' in collectSettings()) && !!localStorage.getItem('companion_pinFails') }; lock.entry = '1234'; await lockTry(); o.zu = document.documentElement.classList.contains('locked');
+      lock.until = 0; lock.fails = 40; lock.entry = '9999'; await lockTry(); o.max = lock.until - Date.now(); lock.until = 0; lock.entry = '1234'; await lockTry(); o.auf = !document.documentElement.classList.contains('locked'); o.rest = localStorage.getItem('companion_pinFails'); return o; });
+    expect(p.nurHier && p.f === 5 && p.w > 15000 && p.w <= 30000 && p.zu && p.max <= 3600000 && p.max > 3500000 && p.auf && p.rest === null, 'PIN: ' + JSON.stringify(p));
+    const r = await page.evaluate(async () => {
+      const o = {}; let n = 0; const ask = L => { n = 0; return async () => { const x = L[n++]; if (x instanceof Error) throw x; return x; }; };
+      o.gut = [await motionJson(ask(['[{"low":1}]']), () => true, 1), n]; o.zweit = [await motionJson(ask(['Leider nein', '[{"low":2}]']), () => true, 1), n];
+      o.leer = [await motionJson(ask(['', '']), () => true, 1).catch(e => 'Fehler'), n]; o.netz = [await motionJson(ask([new Error('402'), '[1]']), () => true, 1).catch(e => e.message), n]; o.vorbei = [await motionJson(ask(['x', '[1]']), () => false, 1).catch(e => 'Fehler'), n];
+      const sT = window.setTimeout, on = rpOn, pr = rpCheckPrivate, put = rpPut; const w = []; let ok = false, hoch = 0;
+      rpOn = () => true; rpCheckPrivate = async () => {}; rpPut = async () => { if (!ok) throw new Error('Failed to fetch'); hoch++; }; window.setTimeout = (f, ms) => { if (f === ftbFullUpload) { w.push(ms); return 0; } return sT(f, ms); };
+      const now = Date.now(); ftbFull.queue.push({ start: now - 60000, lastAt: now, rows: [[0, 100, 400, '', ''], [500, 900, 400, '', '']], marks: [] });
+      for (let i = 0; i < 4; i++) await ftbFullUpload(); o.w = w.slice(); ok = true; window.dispatchEvent(new Event('online')); await new Promise(z => sT(z, 100)); o.hoch = hoch; o.q = ftbFull.queue.length;
+      window.setTimeout = sT; rpOn = on; rpCheckPrivate = pr; rpPut = put; return o;
+    });
+    expect(r.gut[1] === 1 && r.zweit[0][0].low === 2 && r.zweit[1] === 2 && r.leer[0] === 'Fehler' && r.leer[1] === 2 && r.netz[0] === '402' && r.netz[1] === 1 && r.vorbei[1] === 1, 'Bewegung: ' + JSON.stringify(r));
+    expect(r.w.join() === '60000,180000,600000' && r.hoch === 1 && r.q === 0, 'Upload: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {

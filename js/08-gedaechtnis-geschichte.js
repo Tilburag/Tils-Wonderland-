@@ -1635,7 +1635,7 @@ async function askEnsemble(userText, options) {
     const hasDevice2 = (localStorage.getItem('companion_device2Desc') || '').trim().length > 0;
     async function getMotions(deviceNum) {
       try {
-        const raw = await callProvider(
+        const parsed = await motionJson(() => callProvider(
           provider,
           buildMotionPromptForDevice(motionUnits, deviceNum) + arousalBlock() + wishBlock() + (deviceNum === 1 ? tempoFloorHint() + profileHint() + bodyHint() : ''),
           [{ role: 'user', content: 'Gib die Bewegungsdaten für die oben angegebenen Textabschnitte zurück.' }],
@@ -1647,8 +1647,7 @@ async function askEnsemble(userText, options) {
           // Zeilen JSON knapp.
           taskBudget('motion', Math.min(6000, Math.max(800, motionUnits.length * 160))),
           { task: 'motion' }
-        );
-        const parsed = extractJson(raw);
+        ), () => playbackGeneration === generation, deviceNum);
         if (!Array.isArray(parsed)) return null;
         // Mit Mustern keine nachträgliche Variation - die KI hat bewusst gewählt.
         return parsed.some(x => x && x.muster) ? parsed : addVariation(ensureMotionStarts(parsed), deviceNum);
@@ -2036,6 +2035,10 @@ async function pinSave(pin) {
   safeSet('companion_pinHash', await pinDigest(pin, salt));
 }
 const lock = { entry: '', fails: 0, until: 0, hiddenAt: 0 };
+// 5.47: Fehlversuche und Wartezeit überstehen das Neuladen (vorher begann die Zählung dann wieder bei null). Höchstens eine Stunde.
+const LOCK_MAX = 3600000;
+{ const a = String(localStorage.getItem('companion_pinFails') || '').split('|').map(Number); if (a[0] > 0) { lock.fails = a[0]; lock.until = Math.min(a[1] || 0, Date.now() + LOCK_MAX); } }
+function lockRemember() { if (lock.fails) safeSet('companion_pinFails', lock.fails + '|' + lock.until); else localStorage.removeItem('companion_pinFails'); }
 function lockNow() {
   if (!pinIsSet()) return;
   lock.entry = '';
@@ -2050,15 +2053,16 @@ function renderLock(msg) {
 async function lockTry() {
   if (Date.now() < lock.until) { renderLock(`Bitte ${Math.ceil((lock.until - Date.now()) / 1000)} s warten`); lock.entry = ''; return; }
   if (await pinCheck(lock.entry)) {
-    lock.entry = ''; lock.fails = 0;
+    lock.entry = ''; lock.fails = 0; lock.until = 0; lockRemember();
     document.documentElement.classList.remove('locked');
     renderLock('Gesperrt – Code eingeben');
     return;
   }
   lock.fails++;
   lock.entry = '';
-  if (lock.fails >= 5) { lock.until = Date.now() + 30000 * Math.pow(2, lock.fails - 5); renderLock('Zu viele Versuche - kurz warten'); }
+  if (lock.fails >= 5) { lock.until = Date.now() + Math.min(LOCK_MAX, 30000 * Math.pow(2, lock.fails - 5)); renderLock('Zu viele Versuche - kurz warten'); }
   else renderLock('Falscher Code');
+  lockRemember();
   const pad = document.getElementById('lockPad');
   pad.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' }, { transform: 'translateX(10px)' }, { transform: 'translateX(0)' }], { duration: 240 });
 }
