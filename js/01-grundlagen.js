@@ -1560,8 +1560,12 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.52';
+const APP_VERSION = '5.53';
 const CHANGELOG = [
+  { v: '5.53', date: '2026-12-30', items: [
+    'Ein Knopf statt zwei: „✨ Figuren überarbeiten“ ist jetzt Teil von „⟳ Alle auf aktuellen Stand“. Was die Figur selbst verändert (z. B. ein doppelter Name), zeigt die App am Ende zur Auswahl. Mit „Alles so lassen“ fragt sie nicht wieder.',
+    'Zwei bis drei ähnliche Figuren sind in Ordnung. Erst ab der vierten sehr ähnlichen gibt es einen Hinweis.',
+  ] },
   { v: '5.52', date: '2026-12-30', items: [
     '💘 Durchwischen wie ein gesprochenes Dating-Profil: Jede Figur erzählt, wer sie ist, was sie mag und wie es mit ihr wäre. Jede fängt anders an und will Eindruck machen.',
     'Ihr Markenzeichen läuft schon mittendrin los, ohne Ansage, und wiederholt sich, solange sie spricht. Sie redet dabei weiter, mit Atem und Lauten.',

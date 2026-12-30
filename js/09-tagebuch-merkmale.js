@@ -834,10 +834,10 @@ async function refreshAllFigures(btn) {
     const fieldList = figs().filter(x => missingFieldsOf(x.v).length && !mixPlan.some(m => m.d.f === x.f));
     const sigList = () => figs().filter(x => (genOf(x.f.id).sig || 0) < GEN.sig);
     const motionList = () => figs().filter(x => (genOf(x.f.id).sig || 0) >= GEN.sig && ((genOf(x.f.id).sigMotion || 0) < GEN.sigMotion || !parseSigMotion(x.v.sigMotion)));
-    // 5.47: die neueren Regeln (Figuren überarbeiten) - hier nur, was den Charakter nicht verändert; Name und Ähnlichkeit entscheidest du dort selbst
+    // 5.47: die neueren Regeln - von selbst nur, was den Charakter nicht verändert; der Rest kommt danach zur Auswahl (openReviseFigures)
     const RV_SAFE = ['looks', 'art', 'foreign'], rv = rvCheck();
     const ruleList = rv.map(x => Object.assign({}, x, { iss: x.iss.filter(i => RV_SAFE.includes(i.k)) })).filter(x => x.iss.length && !mixPlan.some(m => m.d.f.id === x.id));
-    const decide = rv.filter(x => x.iss.some(i => i.k === 'name' || i.k === 'twin'));
+    const decide = rvDecide();
     const coreList = figs().filter(x => coreMissing(x.v).length && !mixPlan.some(m => m.d.f === x.f));
     const faceList = figs().filter(x => needsPortrait(x.v) && (galleryPortrait(x.f.id) || (apiKeyFor('companion_apiKey_venice') && hasLookText(x.v) && !ageIssue(characterFromVersion(x.f))))), faceNew = faceList.filter(x => !galleryPortrait(x.f.id)).length;
     const lookList = figs().filter(x => (!x.v.phantom || !Object.keys(x.v.phantom).length) && (x.v.imageKey || (x.v.appearance || '').trim()) && !genOf(x.f.id).look);
@@ -862,8 +862,8 @@ async function refreshAllFigures(btn) {
       wantRel ? '• ein paar neue Beziehungen vorschlagen lassen' : '',
       dupVoices ? `• ${dupVoices} doppelte/fehlende Stimmen neu verteilen` : '',
     ].filter(Boolean);
-    const own = decide.length ? `\n\nFür dich zum Entscheiden (über „✨ Figuren überarbeiten“): ${decide.slice(0, 6).map(x => `${x.name.split(' ')[0]} - ${x.iss.filter(i => i.k === 'name' || i.k === 'twin').map(i => i.t).join(', ')}`).join('; ')}${decide.length > 6 ? ' …' : ''}` : '';
-    if (!lines.length) { alert('Alles ist auf dem aktuellen Stand - nichts zu tun.' + own); return; }
+    const own = decide.length ? `\n\nDanach zeige ich dir ${decide.length === 1 ? 'eine Figur' : decide.length + ' Figuren'}, bei denen du selbst entscheidest (z. B. gleicher Name).` : '';
+    if (!lines.length) { if (!openReviseFigures()) alert('Alles ist auf dem aktuellen Stand - nichts zu tun.'); return; }
     if (!confirm(`Das ist zu tun - nur Neues und Geändertes, alles andere bleibt unberührt:\n\n${lines.join('\n')}${own}\n\nBildschirm bitte anlassen. Alte Versionen bleiben erhalten; nochmal tippen hält an.`)) return;
     const rep = [];
     // 1. bunter Mix (nur, wer in dieser Generation noch nicht umgebaut wurde)
@@ -905,7 +905,7 @@ async function refreshAllFigures(btn) {
     const Dn = charMapData().filter(d => d.ai), sim = Dn.length > 2 ? cmSimilarity(Dn) : null;
     const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${faces ? `Profilbilder: ${faces}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Markenzeichen ausgebaut: ${motions}\n` : ''}${intros ? `Vorstellungen: ${intros}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
     logEvent('msg', { role: 'system', text: 'Alle auf aktuellen Stand: ' + msg.replace(/\n+/g, ' · ') });
-    alert(msg);
+    alert(msg); if (!stopped()) openReviseFigures();
   } catch (e) { alert('Abgebrochen: ' + e.message); }
   finally { fullRefresh = null; btn.textContent = label; }
 }

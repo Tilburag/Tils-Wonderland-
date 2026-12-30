@@ -3645,7 +3645,7 @@ setInterval(() => {
 
 
 // ======================= 4.56: FIGUREN ÜBERARBEITEN =======================
-// Neun Regeln, die für jede neue Figur gelten und mit denen „✨ Figuren überarbeiten" die vorhandenen prüft.
+// Neun Regeln, die für jede neue Figur gelten und mit denen „⟳ Alle auf aktuellen Stand" die vorhandenen prüft.
 // Erst wird ohne KI geprüft und gezeigt, was bei welcher Figur nicht passt; überarbeitet wird nur, was du abhakst.
 const FIGURE_RULES = `REGELN FÜR JEDE FIGUR:
 1. Eigener Name: kein Name, den eine andere Figur schon trägt.
@@ -3728,8 +3728,9 @@ function rvCheck() {
     if (v.elevenVoice) { if (seenVoice.has(v.elevenVoice)) { if (freeVoiceFor(v)) iss.push({ k: 'voice', t: `gleiche Stimme wie ${seenVoice.get(v.elevenVoice)}` }); } else seenVoice.set(v.elevenVoice, v.name); }
     if (!v.isNarrator && (v.sigMotion || '').trim()) { const s = rvSigInfo(v.sigMotion, isMagicalFigure(v)); if (!s.ok) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät ungültig' }); else if (!sigMotionFine(v) && (genOf(f.id).sigMotion || 0) < GEN.sigMotion) iss.push({ k: 'sig', t: s.natural ? `Markenzeichen am Gerät noch kurz (${Math.round(s.sec)} s)` : 'Markenzeichen am Gerät noch ohne natürliche Bewegung' }); }
     if (!v.isNarrator) {
-      const twin = L.slice(0, i).find(o => !o.v.isNarrator && twinOf({ f, v }, o));
-      if (twin) iss.push({ k: 'twin', t: `sehr ähnlich wie ${twin.v.name}` });
+      // 5.53: Zwei, drei ähnliche Figuren sind gewollt (andere Stimme, anderer Hintergrund, andere Beziehungen) - erst ab der vierten wird es erwähnt
+      const twins = L.slice(0, i).filter(o => !o.v.isNarrator && twinOf({ f, v }, o));
+      if (twins.length >= 3) iss.push({ k: 'twin', t: `sehr ähnlich wie ${twins.map(o => firstName(o.v.name)).join(', ')}` });
     }
     if (iss.length) out.push({ id: f.id, name: v.name, narrator: !!v.isNarrator, iss });
   });
@@ -3790,21 +3791,25 @@ Antworte NUR als JSON mit genau diesen Schlüsseln.`;
 }
 // Was den Charakter selbst verändert, ist nicht vorab angehakt
 const RV_ASK = ['name', 'twin', 'long', 'thin'];
+// 5.53: Was offen bleibt, weil es den Charakter selbst verändert. Öffnet sich nach „⟳ Alle auf aktuellen Stand" - einen eigenen Knopf gibt es nicht mehr.
+// „So lassen" merkt sich den Punkt, dann kommt er nicht wieder.
+function rvKept() { try { const a = JSON.parse(localStorage.getItem('companion_rvKept') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function rvDecide() { const ok = new Set(rvKept()); return rvCheck().map(x => Object.assign({}, x, { iss: x.iss.filter(y => RV_ASK.includes(y.k) && !ok.has(x.id + '|' + y.k)) })).filter(x => x.iss.length); }
 function openReviseFigures() {
-  const list = rvCheck();
-  const wrap = sheetWrap('rvSheet', '✨ Figuren überarbeiten');
+  const list = rvDecide(); if (!list.length) return false;
+  const wrap = sheetWrap('rvSheet', 'Das entscheidest du');
   const body = wrap.querySelector('.sheet-body') || wrap.querySelector('.sheet-panel');
   let box = body.querySelector('.rv-box'); if (!box) { box = document.createElement('div'); box.className = 'rv-box'; body.appendChild(box); }
-  if (!list.length) { box.innerHTML = '<p>Alle Figuren sind in Ordnung - nichts zu tun. 🎉</p>'; openSheet('rvSheet'); return; }
-  const n0 = list.filter(x => x.iss.some(y => !RV_ASK.includes(y.k))).length;
-  box.innerHTML = `<p class="hint">Hak ab, was geändert werden soll. Nicht angehakt ist, was den Charakter selbst verändert: neuer Name, deutlicher abheben, kürzen, ausbauen. Alte Versionen bleiben erhalten.</p>
-    <div class="rv-list">${list.map((x, i) => `<div style="margin:10px 0;"><b>${esc(x.name)}</b>${x.iss.map((y, k) => `<label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0; font-weight:normal;"><input type="checkbox" data-i="${i}" data-k="${k}"${RV_ASK.includes(y.k) ? '' : ' checked'} style="width:auto; margin-top:3px;"><span class="hint">${esc(y.t)}</span></label>`).join('')}<span class="rv-res" style="display:block; color:var(--gold);"></span></div>`).join('')}</div>
-    <button type="button" class="btn-primary rv-go" style="width:100%; margin-top:10px;">Ausgewählte überarbeiten (${n0})</button>`;
+  box.innerHTML = `<p class="hint">Diese Punkte ändern die Figur selbst, deshalb macht die App das nicht von allein. Hak an, was geändert werden soll. Alte Versionen bleiben erhalten.</p>
+    <div class="rv-list">${list.map((x, i) => `<div style="margin:10px 0;"><b>${esc(x.name)}</b>${x.iss.map((y, k) => `<label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0; font-weight:normal;"><input type="checkbox" data-i="${i}" data-k="${k}" style="width:auto; margin-top:3px;"><span class="hint">${esc(y.t)}</span></label>`).join('')}<span class="rv-res" style="display:block; color:var(--gold);"></span></div>`).join('')}</div>
+    <button type="button" class="btn-primary rv-go" style="width:100%; margin-top:10px;" disabled>Ausgewählte ändern (0)</button>
+    <button type="button" class="btn-secondary rv-ok" style="width:100%; margin-top:8px;">Alles so lassen</button>`;
+  box.querySelector('.rv-ok').onclick = () => { safeSet('companion_rvKept', JSON.stringify([...new Set(rvKept().concat(list.flatMap(x => x.iss.map(y => x.id + '|' + y.k))))].slice(-400))); closeSheet('rvSheet'); };
   const go = box.querySelector('.rv-go');
   const chosen = () => list.map((x, i) => Object.assign({}, x, { i, iss: x.iss.filter((y, k) => box.querySelector(`input[data-i="${i}"][data-k="${k}"]`).checked) })).filter(x => x.iss.length);
-  box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { go.textContent = `Ausgewählte überarbeiten (${chosen().length})`; });
+  box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { go.textContent = `Ausgewählte ändern (${chosen().length})`; go.disabled = !chosen().length; });
   go.onclick = async () => {
-    go.disabled = true;
+    go.disabled = true; box.querySelector('.rv-ok').style.display = 'none';
     const picks = chosen();
     let n = 0;
     for (const it of picks) {
@@ -3814,9 +3819,9 @@ function openReviseFigures() {
     }
     // 4.57: jede Figur ist schon nach ihrem ✓ gespeichert - der Knopf schließt jetzt nur noch
     go.textContent = 'Fertig ✓ - Schließen'; go.disabled = false; go.onclick = () => closeSheet('rvSheet'); renderFigureList();
-    logEvent('msg', { role: 'system', text: `✨ Figuren überarbeiten: ${picks.length} Figuren bearbeitet` });
+    logEvent('msg', { role: 'system', text: `✨ Figuren geändert: ${picks.length}` });
   };
-  openSheet('rvSheet');
+  openSheet('rvSheet'); return true;
 }
 
 // ---------- 4.50: Magische Wesen ----------

@@ -1532,8 +1532,8 @@ test('5.46: Werkzeuge für alle Figuren - aufgeräumt, nichts abgeschnitten, Kn�
   try {
     const r = await page.evaluate(() => {
       showFigures(); figToolsBox.open = true; const zu = !figRareBox.open; figRareBox.open = true;
-      const ids = ['upgradeAllBtn', 'reviseAllBtn', 'memCleanBtn', 'charMapBtn', 'relBtn', 'gapBtn', 'movesBtn', 'deriveAllBtn', 'portfolioAllBtn', 'samplesAllBtn'], el = i => document.getElementById(i);
-      return { zu, fehlt: ids.filter(i => !el(i)), eng: ids.filter(i => el(i) && (el(i).scrollWidth > el(i).clientWidth + 1 || el(i).clientHeight < 40)), weg: ['spreadVoicesBtn', 'sigAllBtn', 'sharpenAllBtn'].filter(el), ohne: ids.filter(i => i !== 'memCleanBtn' && !el(i).onclick), einzeln: typeof sharpenCharacter === 'function' && typeof freshSignature === 'function' && typeof spreadVoices === 'function' };
+      const ids = ['upgradeAllBtn', 'memCleanBtn', 'charMapBtn', 'relBtn', 'gapBtn', 'movesBtn', 'deriveAllBtn', 'portfolioAllBtn', 'samplesAllBtn'], el = i => document.getElementById(i);
+      return { zu, fehlt: ids.filter(i => !el(i)), eng: ids.filter(i => el(i) && (el(i).scrollWidth > el(i).clientWidth + 1 || el(i).clientHeight < 40)), weg: ['reviseAllBtn', 'spreadVoicesBtn', 'sigAllBtn', 'sharpenAllBtn'].filter(el), ohne: ids.filter(i => i !== 'memCleanBtn' && !el(i).onclick), einzeln: typeof sharpenCharacter === 'function' && typeof freshSignature === 'function' && typeof spreadVoices === 'function' };
     });
     expect(r.zu && !r.fehlt.length && !r.eng.length && !r.weg.length && !r.ohne.length && r.einzeln, JSON.stringify(r));
     await page.evaluate(() => { document.getElementById('memCleanBtn').click(); }); expect(await page.evaluate(() => !!document.getElementById('memCleanModal')), 'Gedächtnis aufräumen öffnet nicht');
@@ -1548,25 +1548,26 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
       const o = { confirms: [], alerts: [], calls: [] }; window.confirm = t => { o.confirms.push(t); return true; }; window.alert = t => { o.alerts.push(t); };
       const kern = 'Motiv: Sie will verstehen.\nEigenheiten: summt; zählt Schritte.\nSprechweise: ruhig.\nVorlieben und Fetische: Langsamkeit.\nWie sie die Geschichte lenkt: Schritt für Schritt.\nInnere Spannung: Nähe und Freiheit.';
       const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', image: 'data:image/png;base64,iVBORw0KGgo=', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 12s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
-      const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt.', created: new Date().toISOString() }, basis, x)] });
+      const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt. '.repeat(5).trim(), created: new Date().toISOString() }, basis, x)] });
       figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { image: '', notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
       relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
       saveIntroMap(Object.fromEntries([0, 2].map(i => [figureArchive[i].id, { tp: introTp(latestVersion(figureArchive[i])), fp: '', text: 'Ich bin da.' }])));
       const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
-      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /gesprochenes Profil/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = sys; return 'Meine Hände riechen fast immer nach Erde. ||| Mmh, setz dich zu mir. Ich bin Cora, und ich lasse mir gern Zeit.'; }
+      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /gesprochenes Profil/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = o.vor || sys; return 'Meine Hände riechen fast immer nach Erde. ||| Mmh, setz dich zu mir. Ich bin Cora, und ich lasse mir gern Zeit.'; }
         return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 11s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
       const cv = document.createElement('canvas'); cv.width = cv.height = 20; portraitFromText = async () => { o.bilder = (o.bilder || 0) + 1; return cv.toDataURL('image/png'); };
       const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
       await refreshAllFigures(btn); o.neuGleich = JSON.stringify(figureArchive[0]) === alt; o.freiGleich = JSON.stringify(figureArchive[2]) === frei;
       const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, text: c.notes === 'Sie ist Gärtnerin und mag Regen. '.repeat(40).trim(), core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length, bild: !!(c.image && c.imageKey) };
-      const vorher = o.calls.length; await refreshAllFigures(btn); o.zweiter = o.calls.length - vorher; o.label = btn.textContent === label; callProvider = echt;
+      const vorher = o.calls.length; await refreshAllFigures(btn); o.zweiter = o.calls.length - vorher; o.zettel = !!document.querySelector('#rvSheet .rv-go');
+      const n = latestVersion(figureArchive[2]); n.name = 'Berta'; await writeIntro(figureArchive[2]); const al = o.alerts.length; await refreshAllFigures(btn); o.wahl = o.alerts.length === al && /Name „Berta/.test((document.querySelector('#rvSheet .rv-list') || {}).textContent); o.label = btn.textContent === label; callProvider = echt;
       return o;
     });
     expect(r.neuGleich && r.freiGleich, 'fertige Figuren unverändert: ' + JSON.stringify(r));
     expect(r.confirms.length === 1 && /Cora/.test(r.confirms[0]) && !/Berta|Dora/.test(r.confirms[0]) && !/bunten Mix/.test(r.confirms[0]), 'Liste: ' + r.confirms);
     expect(/1 Figuren ohne Profilbild \(Cora\): 1 neue Bilder/.test(r.confirms[0]) && r.cora.bild && r.bilder === 1, 'Profilbild: ' + JSON.stringify([r.confirms, r.cora, r.bilder]));
     expect(r.cora.n > 1000 && r.cora.text && /1 Markenzeichen länger und natürlicher/.test(r.confirms[0]) && /1 ausführliche Vorstellungen/.test(r.confirms[0]) && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
-    expect(r.calls.sort().join() === 'bewegung,kern,vorstellung' && /Sie will wachsen/.test(r.vor) && /Innere Spannung/.test(r.vor) && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
+    expect(r.calls.slice(0, 3).sort().join() === 'bewegung,kern,vorstellung' && /Sie will wachsen/.test(r.vor) && /Innere Spannung/.test(r.vor) && r.zweiter === 0 && !r.zettel && r.wahl && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.zettel, r.wahl, r.alerts]));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
@@ -1729,7 +1730,8 @@ test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Do
       figureArchive = [mk('a', 'Anna', { notes: (text + ' ').repeat(14).trim() }), mk('b', 'Berta', { notes: text + ' Anna ist ihre Schwester. Ihr Auto hat eine Sirene, sie tanzt wie eine Elfe.' }), mk('c', 'Clara', { notes: 'Anna ist eine ruhige Frau vom See. ' + text }), mk('d', 'Dana', { notes: doppelt }), mk('e', 'Eva', { sigMotion: 'zu 900 in 2s | halten 3s | zittern 900-980@200 2s' }), mk('f', 'Fina', { notes: (text + ' ').repeat(30).trim() }), mk('g', 'Gesa', { appearance: 'Art: Mensch', notes: 'Gesa ist eine uralte Fae. ' + text })];
       localStorage.removeItem('companion_gen'); elevenVoiceCache = [{ voice_id: 's1', name: 'A', labels: { gender: 'female' } }]; v(0).elevenVoice = v(1).elevenVoice = 's1';
       o.iss = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(iss).join('|'); elevenVoiceCache.push({ voice_id: 's2', name: 'B', labels: { gender: 'female' } }); o.stimme = iss('b') + voicesToSpread(); v(1).elevenVoice = '';
-      openReviseFigures(); o.haken = [...document.querySelectorAll('#rvSheet input[type=checkbox]')].map(c => +c.checked).join(''); o.knopf = document.querySelector('#rvSheet .rv-go').textContent; closeSheet('rvSheet');
+      openReviseFigures(); o.haken = [...document.querySelectorAll('#rvSheet input[type=checkbox]')].map(c => +c.checked).join(''); o.knopf = document.querySelector('#rvSheet .rv-go').textContent; document.querySelector('#rvSheet .rv-ok').onclick(); o.gelassen = openReviseFigures() === false;
+      { const alle = figureArchive, z = n => Array.from({ length: n }, (_, i) => mk('z' + i, 'Zoe' + i, { traits: ['p', 'q', 'r', 's', 't'] })), tw = n => { figureArchive = z(n); return rvCheck().filter(x => x.iss.some(i => i.k === 'twin')).length; }; o.drei = tw(3); o.vier = tw(4); figureArchive = alle; }
       const echt = callProvider; let antwort = ['wiegen 100-800@30 5s | halten 1s', 'zu 900 in 2s weich | halten 2s | reiten 9s']; callProvider = async (p, sys) => { o.calls.push(sys); return JSON.stringify({ geraet: antwort.shift() || 'zu 1 in 2s | halten 2s', worte: [] }); };
       const fix = async id => rvFix(rvCheck().find(x => x.id === id));
       await fix('d'); o.dana = v(3).notes === text; await fix('c'); o.clara = v(2).notes.startsWith('Clara ist eine ruhige'); o.ohneKi = o.calls.length;
@@ -1739,7 +1741,7 @@ test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Do
       return o;
     });
     expect(r.iss === '||foreign|looks|sig|long|art', 'Befunde: ' + JSON.stringify(r));
-    expect(r.stimme === 'voice6' && r.haken === '11101' && /\(4\)/.test(r.knopf), 'Stimme/Haken: ' + JSON.stringify(r));
+    expect(r.stimme === 'voice6' && r.haken === '0' && /\(0\)/.test(r.knopf) && r.gelassen && r.drei === 0 && r.vier === 1, 'Stimme/Haken: ' + JSON.stringify(r));
     expect(r.dana && r.clara && r.ohneKi === 0, 'ohne KI: ' + JSON.stringify(r));
     expect(/reiten 9s/.test(r.eva) && r.basis && r.n === 2 && r.danach === '' && r.bleibt === 'zu 900 in 2s | halten 3s', 'Bewegung: ' + JSON.stringify(r));
     expect(Math.abs(r.dauer - 7000) < 60 && r.tief < 720 && r.weich === 'sine,false', 'Abspielen: ' + JSON.stringify(r));
