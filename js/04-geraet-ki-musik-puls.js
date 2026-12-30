@@ -1563,11 +1563,23 @@ function tintMotion(req, num) {
   return out;
 }
 // Markenzeichen am Gerät: eine kurze Folge in der Marker-Sprache, je Figur gespeichert (Feld sigMotion)
+// 5.49: Die echten, aus Aufnahmen gelernten Abläufe dauern 30-100 s. Im Markenzeichen werden sie auf die angegebene Dauer gerafft („reiten 6s"),
+// jeder Abschnitt behält dabei mindestens einen ganzen Hub - die Wechsel bleiben spürbar.
+function sigRealPattern(x) {
+  const m = String(x).trim().toLowerCase().match(/^(?:muster\s+)?(reiten|von_hinten|umschlossen|wechselspiel|necken_bis_finale)(?:\s+(langsam|mittel|schnell))?(?:\s+(\d+(?:[.,]\d+)?)\s*s\w*)?$/); if (!m) return null;
+  const want = Math.max(2000, Math.min(20000, m[3] ? parseFloat(m[3].replace(',', '.')) * 1000 : 6000)), src = expandPattern(m[1], m[2] || 'mittel'); if (!src) return null;
+  const total = src.reduce((t, s) => t + (s.ms || 6000), 0), out = []; let left = want;
+  for (const s of src) { if (left < 250) break; const min = s.type === 'osc' ? 60000 / Math.max(20, s.bpm) : 250, ms = Math.min(left, Math.max(min, (s.ms || 6000) * want / total)); if (ms < min * 0.6 && out.length) break; out.push(Object.assign({}, s, { ms: Math.round(ms) })); left -= ms; }
+  if (left > 0 && out.length) out[out.length - 1].ms += Math.round(left);
+  return { type: 'pattern', steps: out };
+}
 function parseSigMotion(text) {
   const parts = String(text || '').replace(/^<<|>>$/g, '').split('|').map(x => x.trim()).filter(Boolean);
   if (parts.length < 2 || parts.length > 14) return null;
-  const steps = parts.map(x => parseMotionStepLoose(x)); if (steps.some(x => !x)) return null;
-  const flat = steps.flatMap(st => st.type === 'pattern' ? st.steps : [st]).filter(st => st.type !== 'sigref');
+  const steps = parts.map(x => sigRealPattern(x) || parseMotionStepLoose(x)); if (steps.some(x => !x)) return null;
+  // 5.49: Fahrten ohne Angabe laufen im Markenzeichen weich an und aus statt schnurgerade; kurze (unter 0,7 s) bleiben ein klarer Ruck
+  const soft = naturalOn();
+  const flat = steps.flatMap(st => st.type === 'pattern' ? st.steps : [st]).filter(st => st.type !== 'sigref').map(st => soft && st.type === 'move' && !st.ease && st.ms >= 700 ? Object.assign({}, st, { ease: 'sine' }) : st);
   let total = 0; flat.forEach(st => { if (st.type === 'osc' && !st.ms) st.ms = 3000; total += st.ms || 0; });
   if (total < 1500 || total > 45000) return null;
   return flat;

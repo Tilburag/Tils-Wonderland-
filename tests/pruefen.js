@@ -1557,15 +1557,15 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
       const cv = document.createElement('canvas'); cv.width = cv.height = 20; portraitFromText = async () => { o.bilder = (o.bilder || 0) + 1; return cv.toDataURL('image/png'); };
       const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
       await refreshAllFigures(btn); o.neuGleich = JSON.stringify(figureArchive[0]) === alt; o.freiGleich = JSON.stringify(figureArchive[2]) === frei;
-      const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length, bild: !!(c.image && c.imageKey) };
+      const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, text: c.notes === 'Sie ist Gärtnerin und mag Regen. '.repeat(40).trim(), core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length, bild: !!(c.image && c.imageKey) };
       const vorher = o.calls.length; await refreshAllFigures(btn); o.zweiter = o.calls.length - vorher; o.label = btn.textContent === label; callProvider = echt;
       return o;
     });
     expect(r.neuGleich && r.freiGleich, 'fertige Figuren unverändert: ' + JSON.stringify(r));
     expect(r.confirms.length === 1 && /Cora/.test(r.confirms[0]) && !/Berta|Dora/.test(r.confirms[0]) && !/bunten Mix/.test(r.confirms[0]), 'Liste: ' + r.confirms);
     expect(/1 Figuren ohne Profilbild \(Cora\): 1 neue Bilder/.test(r.confirms[0]) && r.cora.bild && r.bilder === 1, 'Profilbild: ' + JSON.stringify([r.confirms, r.cora, r.bilder]));
-    expect(r.cora.n < 300 && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
-    expect(r.calls.sort().join() === 'bewegung,kern,regeln' && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
+    expect(r.cora.n > 1000 && r.cora.text && /noch|natürlicher \(Cora\)/.test(r.confirms[0]) && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
+    expect(r.calls.sort().join() === 'bewegung,kern' && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
@@ -1629,6 +1629,35 @@ test('5.48: Neue Figuren bekommen ein Profilbild - Geschichte nach denselben Reg
   } finally { await ctx.close(); }
 });
 
+test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Doppeltes geht ohne KI weg, Bewegung wird natürlicher', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = { calls: [] }, basis = { gender: 'weiblich', appearance: 'Art: Mensch', core: 'motiv: x\nvorlieben_und_fetische: y\nwie_sie_die_geschichte_lenkt: z\ninnere_spannung: ' + 'w'.repeat(300), signature: 'Sie legt ihm die Hand auf die Brust und wartet drei Atemzüge.', styleExamples: 'Komm.', voiceDescription: 'adult', phantom: { a: 'b' }, image: 'data:image/png;base64,iVBORw0KGgo=', isUser: false, isNarrator: false };
+      const text = 'Sie ist Ärztin in einem Bergdorf und denkt gern lange nach. Berührung ist für sie ein Gespräch ohne Worte, das Zeit braucht.', lang = 'zu 900 in 2s | halten 2s | wiegen 200-800@30 8s | halten 2s | zu 50 in 4s weich';
+      const mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, traits: [id], notes: text, sigMotion: lang }, basis, x)] }), iss = id => { const x = rvCheck().find(y => y.id === id); return x ? x.iss.map(i => i.k).join() : ''; }, v = i => latestVersion(figureArchive[i]);
+      const doppelt = 'Dana - Geschlecht: weiblich. Aussehen: Art: Mensch; Haare: rot; Statur: ca. 170 cm. ' + text + ' Grobe Richtung (Wesen: ruhig; Rolle: führt (sanft)).';
+      figureArchive = [mk('a', 'Anna', { notes: (text + ' ').repeat(14).trim() }), mk('b', 'Berta', { notes: text + ' Anna ist ihre Schwester. Ihr Auto hat eine Sirene, sie tanzt wie eine Elfe.' }), mk('c', 'Clara', { notes: 'Anna ist eine ruhige Frau vom See. ' + text }), mk('d', 'Dana', { notes: doppelt }), mk('e', 'Eva', { sigMotion: 'zu 900 in 2s | halten 3s | zittern 900-980@200 2s' }), mk('f', 'Fina', { notes: (text + ' ').repeat(30).trim() }), mk('g', 'Gesa', { appearance: 'Art: Mensch', notes: 'Gesa ist eine uralte Fae. ' + text })];
+      localStorage.removeItem('companion_gen'); elevenVoiceCache = [{ voice_id: 's1', name: 'A', labels: { gender: 'female' } }]; v(0).elevenVoice = v(1).elevenVoice = 's1';
+      o.iss = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(iss).join('|'); elevenVoiceCache.push({ voice_id: 's2', name: 'B', labels: { gender: 'female' } }); o.stimme = iss('b') + voicesToSpread(); v(1).elevenVoice = '';
+      openReviseFigures(); o.haken = [...document.querySelectorAll('#rvSheet input[type=checkbox]')].map(c => +c.checked).join(''); o.knopf = document.querySelector('#rvSheet .rv-go').textContent; closeSheet('rvSheet');
+      const echt = callProvider; let antwort = ['zu 900 in 2s | halten 3s', 'zu 900 in 2s weich | halten 2s | reiten 6s']; callProvider = async (p, sys) => { o.calls.push(sys); return JSON.stringify({ geraet: antwort.shift() || 'zu 1 in 2s | halten 2s', worte: [] }); };
+      const fix = async id => rvFix(rvCheck().find(x => x.id === id));
+      await fix('d'); o.dana = v(3).notes === text; await fix('c'); o.clara = v(2).notes.startsWith('Clara ist eine ruhige'); o.ohneKi = o.calls.length;
+      await fix('e'); o.eva = v(4).sigMotion; o.basis = /BISHERIGE BEWEGUNG: zu 900 in 2s \| halten 3s \| zittern/.test(o.calls[0]) && /echte Berührung/.test(o.calls[0]); o.n = o.calls.length; o.danach = iss('e');
+      const c = characterFromVersion(figureArchive[4]); c.sigMotion = 'zu 900 in 2s | halten 3s'; o.bleibt = await sigMotionFor(c, true); callProvider = echt; o.calls = o.calls.length;
+      const st = parseSigMotion('reiten 6s | halten 1s'), st2 = parseSigMotion('zu 900 in 2s | zu 0 in 0,3s'); o.dauer = st.reduce((t, x) => t + x.ms, 0); o.tief = Math.max(...st.filter(x => x.high).map(x => x.high)); o.weich = st2[0].ease + ',' + !!st2[1].ease;
+      return o;
+    });
+    expect(r.iss === '||foreign|looks|sig|long|art', 'Befunde: ' + JSON.stringify(r));
+    expect(r.stimme === 'voice6' && r.haken === '11101' && /\(4\)/.test(r.knopf), 'Stimme/Haken: ' + JSON.stringify(r));
+    expect(r.dana && r.clara && r.ohneKi === 0, 'ohne KI: ' + JSON.stringify(r));
+    expect(/reiten 6s/.test(r.eva) && r.basis && r.n === 2 && r.danach === '' && r.bleibt === 'zu 900 in 2s | halten 3s', 'Bewegung: ' + JSON.stringify(r));
+    expect(Math.abs(r.dauer - 7000) < 60 && r.tief < 720 && r.weich === 'sine,false', 'Abspielen: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.39: Körpermodell - Stellung aus dem Text, Grenzen je Körper, Übernatürliche und Tils Wunsch frei', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300 });
   try {
@@ -1677,7 +1706,7 @@ test('5.39: Ohne Worte - wie bisher unverändert, Original, ähnlich gemischt, K
       o.arten = R.map(x => x.art + ':' + x.titel);
       const B = flBlocks(R).filter(b => b.art === 'mund'); o.bau = B.length; const q = L => { let s = 0; for (let i = 0; i < 60; i++) s += flPickBlock(B, L, 0.5, []).energy; return s / 60; }; o.ruhig = q(0.05); o.wild = q(0.95);
       const v = flVary(B[0]); o.vary = v.every(x => x.p >= 0 && x.p <= 1 && x.ms > 0 && x.gap > 0);
-      for (const k of Object.keys(BODY)) { const g = bodyGenerator(k), P = []; for (let i = 0; i < 800; i++) P.push(g(i < 400 ? 0.1 : 0.95)); const m = L => L.reduce((s, x) => s + x.ms, 0) / L.length; if (!(P.every(x => x.p >= 0 && x.p <= 1 && x.ms >= 100) && m(P.slice(400)) < m(P.slice(0, 400)) * 0.75)) (o.genFehler = o.genFehler || []).push(k); }
+      for (const k of Object.keys(BODY)) { const g = bodyGenerator(k), P = []; for (let i = 0; i < 8000; i++) P.push(g(i < 4000 ? 0.1 : 0.95)); const m = L => L.reduce((s, x) => s + x.ms, 0) / L.length; if (!(P.every(x => x.p >= 0 && x.p <= 1 && x.ms >= 100) && m(P.slice(4000)) < m(P.slice(0, 4000)) * 0.75)) (o.genFehler = o.genFehler || []).push(k); }
       const soft = owsSoft([{ p: 1, ms: 1200, gap: 1200 }], 0); o.soft = soft.length === 10 && Math.abs(soft[9].p - 1) < 1e-6 && Math.abs(soft.reduce((s, x) => s + x.gap, 0) - 1200) < 2;
       // echter Lauf mit Attrappe: Gerät zählt Fahrten
       const fahrten = [], folgen = [], stopps = []; flLoad = async () => (fapLib.recs = R); startMicSense = async () => {};

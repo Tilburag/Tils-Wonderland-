@@ -1560,8 +1560,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.48';
+const APP_VERSION = '5.49';
 const CHANGELOG = [
+  { v: '5.49', date: '2026-12-30', items: [
+    '✨ Figuren-Prüfung überarbeitet: Lange Markenzeichen sind in Ordnung, und Beschreibungen gelten erst ab 2.500 Zeichen als sehr lang (vorher 1.000).',
+    'Steht der Steckbrief (Haare, Größe, Eigenschaften) doppelt in den Notizen, entfernt die App ihn jetzt ohne KI. Der eigentliche Text bleibt Wort für Wort.',
+    '🎛️ Markenzeichen werden natürlicher: „⟳ Alle auf aktuellen Stand“ behält Ablauf, Pausen und Länge und baut weiche, echte Bewegungen ein. Neue Markenzeichen entstehen gleich so, und Fahrten laufen weich an und aus.',
+    'Weniger Fehlalarme bei „sehr ähnlich“, „gleiche Stimme“ (nur, wenn eine freie da ist), fremden Namen und „kein Mensch“.',
+    'In „Figuren überarbeiten“ ist jeder Punkt einzeln wählbar. Neuer Name, deutlicher abheben und Kürzen sind nicht vorab angehakt.',
+  ] },
   { v: '5.48', date: '2026-12-30', items: [
     '🖼️ Jede neue Figur bekommt sofort ein Profilbild - egal ob selbst erstellt, aus einer Geschichte oder aus einem Text. Vorher landeten die Bilder nur in der Galerie, und entstanden mehrere Figuren auf einmal, bekam nur die letzte welche.',
     'Figuren aus Geschichten entstehen nach denselben Regeln wie normal erstellte und werden genauso fertig eingerichtet: Charakterkern, Markenzeichen mit Bewegung, Stimme und Bilder.',

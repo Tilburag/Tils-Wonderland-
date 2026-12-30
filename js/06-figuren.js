@@ -2949,7 +2949,7 @@ function sanitizeSingleCharacter(draft) {
     isUser: false,
     isNarrator: false,
     traits: matchTraits(d.traits, d.name),
-    notes: String(d.notes || '').slice(0, 1200),
+    notes: String(d.notes || '').slice(0, 2500),
     gender: GENDER_TEXT[d.gender] ? d.gender : normalizeGender(d.gender, d.appearance, d.notes),
     appearance: String(d.appearance || '').slice(0, APPEARANCE_MAX),
     voiceDescription: String(d.voiceDescription || '').slice(0, 800),
@@ -2980,7 +2980,7 @@ function sanitizeDraftCharacters(list) {
     name: String(c.name || 'Figur ' + (i + 1)).slice(0, 24),
     isUser: !!c.isUser,
     traits: matchTraits(c.traits, c.name),
-    notes: String(c.notes || '').slice(0, 1200),
+    notes: String(c.notes || '').slice(0, 2500),
     gender: GENDER_TEXT[c.gender] ? c.gender : normalizeGender(c.gender, c.appearance, c.notes),
     appearance: String(c.appearance || '').slice(0, APPEARANCE_MAX),
     voiceDescription: String(c.voiceDescription || '').slice(0, 800),
@@ -3623,51 +3623,84 @@ const FIGURE_RULES = `REGELN FÜR JEDE FIGUR:
 1. Eigener Name: kein Name, den eine andere Figur schon trägt.
 2. In den Notizen heißt sie nur bei ihrem eigenen Namen - nie mit dem Namen einer anderen Figur.
 3. Aussehen gehört nur ins Feld Aussehen. Die Notizen beschreiben Wesen, Hintergrund, Verhalten, Sprechweise und wie sie mit Til umgeht - keine Haare, Augen, Größe, Kleidung.
-4. Notizen: fünf bis acht Sätze, höchstens etwa 900 Zeichen.
+4. Notizen: fünf bis zehn Sätze, meist 600 bis 1500 Zeichen - lieber konkret und eigen als kurz. Nur Fließtext, keine Felder wie „Geschlecht:“ oder „Grobe Richtung“.
 5. Unverwechselbar: deutlich anders als die vorhandenen Figuren - eigener Antrieb, eigene Sprechweise, eigenes Tempo, eigene Art zu führen oder sich führen zu lassen. Nicht schon wieder „selbstbewusst, ruhig, übernimmt die Führung".
 6. Ist sie kein Mensch (Fae, Elfe, Dämonin, Geist …), steht das auch so im Aussehen unter „Art" - nicht „Mensch".
 7. Sie hat einen Charakterkern (Motiv, Eigenheiten, Sprechweise, was sie von Til will, Vorlieben, wie sie die Geschichte lenkt, innere Spannung).
 8. Ihre Stimme ist noch nicht vergeben - jede Figur klingt anders.
-9. Ihr Markenzeichen am Gerät ist ein kurzes Motiv (4-10 Sekunden), nicht nur „zu … | halten": mindestens ein Schritt mit eigener Art (wiegen, stoßen, zittern, zitterhub oder Muster wie wellenhub, huebchen, wellen_hoch, schwebung); magische Wesen nehmen ein übernatürliches.`;
+9. Ihr Markenzeichen am Gerät ist ein eigenes Motiv (meist 6-15 Sekunden, länger ist in Ordnung) und fühlt sich lebendig an: nicht nur „zu … | halten", sondern mindestens ein weicher, natürlicher Teil (wiegen, gleiten, abbremsen, brandung, schaukeln, reiten, von_hinten, umschlossen, wechselspiel); magische Wesen nehmen ein übernatürliches Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung).`;
 function rvOthersBrief(skipId) {
   return figureArchive.filter(f => f.id !== skipId).map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator)
     .map(v => `${v.name}: ${(v.traits || []).slice(0, 4).map(id => (TRAIT_TEXT[id] || id).split(',')[0]).join(', ')}`).join('; ');
 }
 const RV_LOOKS = /(^|[.;]\s*)(Aussehen:|Haare:|Augen:|Statur:)|Geschlecht: weiblich\.?\s*Aussehen/i;
-const RV_NONHUMAN = /\b(fae|fee|elfe|elfin|elfenwesen|dämonin|teufelin|nymphe|geisterwesen|dryade|sirene)\b/i;
-function rvSigInfo(text) {
-  const st = parseSigMotion(text); if (!st) return { ok: false, sec: 0, plain: true };
-  const sec = st.reduce((t, x) => t + (x.ms || 0), 0) / 1000;
+// Nur, wenn SIE so genannt wird („eine uralte Fae") - nicht bei „wie eine Fee" oder der Sirene auf dem Feuerwehrauto
+const RV_NONHUMAN = /(?<!wie )(?<![\p{L}])(?:ist|als|eine?|die|der|dieser?)\s+(?:[\p{L}-]+\s+){0,3}(?:fae|fee|elfe|elfin|elfenwesen|dämonin|teufelin|nymphe|geisterwesen|dryade)(?![\p{L}])|^(?:fae|elfe|elfin|dämonin|nymphe|dryade)(?![\p{L}])/iu;
+// 5.49: Weiche, natürliche Teile eines Markenzeichens; bei magischen Wesen zählt auch Übernatürliches
+const SIG_NATURAL = /^(?:muster\s+)?(?:wiegen|gleiten|streichen|streicheln|schwingen|wogen|kreisen|abbremsen|brandung|schaukeln|atem|ebbe_flut|kaskade|tauchen|welle|gelernt|reiten|von_hinten|umschlossen|wechselspiel)(?![\p{L}_])|^(?:pendeln\s*)?\d+\s*-\s*\d+\s*@\s*\d+\s*(?:sine|weich|rund)/iu;
+const SIG_MAGIC = /^(?:muster\s+)?(?:wellenhub|huebchen|hübchen|wellen_hoch|wellen_runter|schwebung|uebernatuerlich|unberechenbar|gestalt_)/i;
+function rvSigInfo(text, magic) {
+  const st = parseSigMotion(text); if (!st) return { ok: false, sec: 0, natural: false };
   const parts = String(text).split('|').map(x => x.trim().toLowerCase());
-  const plain = parts.every(p => /^(zu|halten|holding|tief_langsam|halbweg_anhalten)\b/.test(p));
-  return { ok: true, sec, plain };
+  return { ok: true, sec: st.reduce((t, x) => t + (x.ms || 0), 0) / 1000, natural: parts.some(p => SIG_NATURAL.test(p) || (magic && SIG_MAGIC.test(p))) };
+}
+// 5.49: Frühere Überarbeitungen haben der Figur ihren eigenen Steckbrief in die Notizen kopiert („Lin - Geschlecht: weiblich. Aussehen: …. Grobe Richtung (…)").
+// Der steht schon in anderen Feldern. Er wird hier ohne KI entfernt - der eigentliche Text bleibt Wort für Wort.
+// Rückgabe: { notes, looks } - looks ist das herausgelöste Aussehen, falls das Feld Aussehen leer ist.
+const NOTE_LABEL = '(?:Geschlecht|Aussehen|Art|Alter|Haare|Gesicht|Augen|Haut|Statur|Körper|Kleidung|Auffällig)';
+function cleanNotes(text, name) {
+  const all = String(text || '').trim(); let n = all, looks = '';
+  const nm = String(name || '').trim();
+  if (nm && n.startsWith(nm)) { const r = n.slice(nm.length).replace(/^\s*[-–:;,]\s*/, ''); if (new RegExp('^' + NOTE_LABEL + ':').test(r)) n = r; }
+  for (let k = 0; k < 14; k++) {
+    const m = n.match(new RegExp('^' + NOTE_LABEL + ':[\\s\\S]*?(?:[.!](?=\\s+["„(]?\\p{Lu})|\\n(?=\\s*\\S)|[.!]?\\s*$)\\s*', 'u')); if (!m) break;
+    if (!/^Geschlecht:/.test(m[0])) looks += m[0].replace(/^Aussehen:\s*/, '').trim().replace(/[.;]\s*$/, '') + '\n';
+    n = n.slice(m[0].length);
+  }
+  n = n.replace(/\s*Grobe Richtung \((?:[^()]|\([^()]*\))*\)(?:\s*-\s*bei Widerspruch gilt die Beschreibung)?\.?/g, '');
+  n = n.replace(/\s*(?:CHARAKTERKERN \(so ist sie|HANDSCHRIFT AM GERÄT:|MARKENZEICHEN:|SELBST GELERNT \()[\s\S]*$/, '').trim();
+  return n.length >= 80 ? { notes: n, looks: looks.trim() } : { notes: all, looks: '' };   // bliebe fast nichts übrig, wird nichts angefasst
+}
+const RV_LONG = 2500;   // so lang darf eine Beschreibung sein, bevor überhaupt etwas dazu gesagt wird (im Gespräch geht sie ungekürzt mit)
+const rvEsc = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const rvFirst = n => { const w = String(n || '').trim().split(/\s+/); return /^(der|die|das|dr\.?|frau|herr|lady)$/i.test(w[0]) ? w.slice(0, 2).join(' ') : w[0] || ''; };
+// Wer ähnelt wem? Mit der KI-Einschätzung der Charakter-Karte, sonst nur bei fast gleichen Häkchen - die sind ja nur eine grobe Richtung
+function rvTwinTest() {
+  const D = charMapData().filter(d => d.ai), by = new Map(D.map(d => [d.f.id, d])); let sum = 0, n = 0;
+  for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) { sum += cmDist(D[i], D[j]); n++; }
+  const avg = n >= 3 ? sum / n : 0;
+  return (a, b) => {
+    const x = by.get(a.f.id), y = by.get(b.f.id); if (x && y && avg) return cmDist(x, y) < avg * 0.4;
+    const A = new Set(a.v.traits || []), B = new Set(b.v.traits || []), inter = [...A].filter(t => B.has(t)).length, uni = new Set([...A, ...B]).size;
+    return uni >= 5 && inter / uni >= 0.85;
+  };
 }
 function rvCheck() {
   const L = figureArchive.map(f => ({ f, v: latestVersion(f) })).filter(x => x.v && !x.v.isUser);
-  const firstName = n => String(n || '').split(' ')[0];
+  const firstName = rvFirst, twinOf = rvTwinTest();
   const names = L.map(x => firstName(x.v.name)).filter(n => n.length > 2);
   const seenName = new Map(), seenVoice = new Map(), out = [];
   L.forEach(({ f, v }, i) => {
     const iss = [];
-    const fn = firstName(v.name), notes = String(v.notes || '');
+    const fn = firstName(v.name), notes = String(v.notes || ''), pure = cleanNotes(notes, v.name).notes;
     if (seenName.has(fn)) iss.push({ k: 'name', t: `Name „${fn}" gibt es schon` }); else seenName.set(fn, v.name);
     // Erwähnt sie eine andere Figur (Beziehung), ist das gewollt - ein Fehler ist nur, wenn SIE mit fremdem Namen beschrieben wird
-    // („Carla ist eine erfahrene Lehrerin" in Lins Notizen). Beim Erzähler zählt jede feste Figur.
-    const esc2 = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // („Carla ist eine erfahrene Lehrerin" in Lins Notizen), also gleich am Anfang. Beim Erzähler zählt jede feste Figur.
+    const verbs = '\\s+(ist|hat|war|spricht|wirkt|liebt|agiert|kommuniziert|verführt|geht|lebt|bleibt)\\b';
     const foreign = Array.from(new Set(names.filter(n => n !== fn && (v.isNarrator
-      ? new RegExp('(^|[^\\p{L}])' + esc2(n) + '($|[^\\p{L}])', 'u').test(notes)
-      : new RegExp('(^|[.;!?]\\s+|^\\S+\\s*[-–;]\\s*)' + esc2(n) + '\\s+(ist|hat|war|spricht|wirkt|liebt|agiert|kommuniziert|verführt|geht|lebt|bleibt)\\b', 'u').test(notes)))));
-    if (foreign.length) iss.push({ k: 'foreign', t: v.isNarrator ? `nennt feste Figuren (${foreign.join(', ')})` : `Notizen nennen ${foreign.join(', ')}` });
-    if (!v.isNarrator && RV_LOOKS.test(notes)) iss.push({ k: 'looks', t: 'Aussehen steht doppelt in den Notizen' });
-    if (notes.length > 1000) iss.push({ k: 'long', t: `Notizen zu lang (${notes.length} Zeichen)` });
+      ? new RegExp('(^|[^\\p{L}])' + rvEsc(n) + '($|[^\\p{L}])', 'u').test(notes)
+      : new RegExp('^' + rvEsc(n) + verbs, 'u').test(pure)))));
+    if (foreign.length) iss.push({ k: 'foreign', t: v.isNarrator ? `nennt feste Figuren (${foreign.join(', ')})` : `wird in den Notizen ${foreign.join(', ')} genannt` });
+    if (!v.isNarrator && (pure !== notes.trim() || RV_LOOKS.test(notes))) iss.push({ k: 'looks', t: 'Steckbrief steht doppelt in den Notizen' });
+    if (pure.length > RV_LONG) iss.push({ k: 'long', t: `Notizen sehr lang (${pure.length} Zeichen)` });
+    if (!v.isNarrator && pure.length + String(v.core || '').trim().length < 300) iss.push({ k: 'thin', t: 'Beschreibung sehr knapp' });
     if (!v.isNarrator && !(v.core || '').trim()) iss.push({ k: 'core', t: 'kein Charakterkern' });
     const art = ((String(v.appearance || '').match(/^\s*Art\s*:\s*(.+)$/mi) || [])[1] || '').trim();
     if (!v.isNarrator && /^mensch/i.test(art) && RV_NONHUMAN.test(notes + ' ' + (v.signature || ''))) iss.push({ k: 'art', t: 'kein Mensch, aber „Art: Mensch"' });
-    if (v.elevenVoice) { if (seenVoice.has(v.elevenVoice)) iss.push({ k: 'voice', t: `gleiche Stimme wie ${seenVoice.get(v.elevenVoice)}` }); else seenVoice.set(v.elevenVoice, v.name); }
-    if (!v.isNarrator && (v.sigMotion || '').trim()) { const s = rvSigInfo(v.sigMotion); if (!s.ok) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät ungültig' }); else if (s.sec > 12) iss.push({ k: 'sig', t: `Markenzeichen am Gerät zu lang (${Math.round(s.sec)} s)` }); else if (s.plain) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät nur Fahren und Halten' }); }
+    if (v.elevenVoice) { if (seenVoice.has(v.elevenVoice)) { if (freeVoiceFor(v)) iss.push({ k: 'voice', t: `gleiche Stimme wie ${seenVoice.get(v.elevenVoice)}` }); } else seenVoice.set(v.elevenVoice, v.name); }
+    if (!v.isNarrator && (v.sigMotion || '').trim()) { const s = rvSigInfo(v.sigMotion, isMagicalFigure(v)); if (!s.ok) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät ungültig' }); else if (!s.natural && (genOf(f.id).sigMotion || 0) < GEN.sigMotion) iss.push({ k: 'sig', t: 'Markenzeichen am Gerät noch ohne natürliche Bewegung' }); }
     if (!v.isNarrator) {
-      const A = new Set(v.traits || []);
-      const twin = L.slice(0, i).find(o => { if (o.v.isNarrator) return false; const B = new Set(o.v.traits || []); const inter = [...A].filter(x => B.has(x)).length; const uni = new Set([...A, ...B]).size; return uni >= 4 && inter / uni >= 0.7; });
+      const twin = L.slice(0, i).find(o => !o.v.isNarrator && twinOf({ f, v }, o));
       if (twin) iss.push({ k: 'twin', t: `sehr ähnlich wie ${twin.v.name}` });
     }
     if (iss.length) out.push({ id: f.id, name: v.name, narrator: !!v.isNarrator, iss });
@@ -3677,12 +3710,22 @@ function rvCheck() {
 async function rvFix(item) {
   const f = getFigure(item.id); if (!f) return null;
   const v = latestVersion(f), c = characterFromVersion(f), keys = new Set(item.iss.map(x => x.k)), done = [];
-  const needText = ['name', 'foreign', 'looks', 'long', 'core', 'art', 'twin', 'voice'].some(k => keys.has(k));
+  // 5.49: Erst, was ohne KI geht - kostet nichts und lässt den Text Wort für Wort stehen
+  if (keys.has('looks')) {
+    const r = cleanNotes(c.notes, c.name);
+    if (r.notes !== String(c.notes || '').trim()) { if (r.looks && !(c.appearance || '').trim()) c.appearance = r.looks.slice(0, APPEARANCE_MAX); c.notes = r.notes; done.push('Doppeltes aus den Notizen entfernt'); }
+    if (!RV_LOOKS.test(c.notes)) keys.delete('looks');
+  }
+  if (keys.has('foreign') && !item.narrator) {
+    const m = c.notes.match(/^([\p{L}-]+)(?=\s)/u), me = rvFirst(c.name);
+    if (m && m[1] !== me && figureArchive.some(x => x.id !== f.id && rvFirst((latestVersion(x) || {}).name) === m[1])) { c.notes = me + c.notes.slice(m[1].length); keys.delete('foreign'); done.push(`Name in den Notizen: ${m[1]} → ${me}`); }
+  }
+  const needText = ['name', 'foreign', 'looks', 'long', 'thin', 'core', 'art', 'twin', 'voice'].some(k => keys.has(k));
   if (needText) {
     const provider = localStorage.getItem('companion_llmProvider') || 'venice';
     const want = [];
     if (keys.has('name')) want.push('"name": ein neuer, eigener Vorname (nicht vergeben)');
-    if (keys.has('foreign') || keys.has('looks') || keys.has('long') || keys.has('twin')) want.push(`"notes": die Notizen überarbeitet - ${item.narrator ? 'allgemein für jede Besetzung, ohne bestimmte Figuren zu nennen' : 'nur ihr eigener Name, kein Aussehen, 5-8 Sätze'}${keys.has('twin') ? ', dabei deutlich unterscheidbar von den anderen Figuren schärfen (eigener Antrieb, eigene Sprechweise, eigenes Tempo)' : ''}; Inhalt, Wesen und Vorlieben bleiben`);
+    if (['foreign', 'looks', 'long', 'thin', 'twin'].some(k => keys.has(k))) want.push(`"notes": die Notizen überarbeitet - ${item.narrator ? 'allgemein für jede Besetzung, ohne bestimmte Figuren zu nennen' : 'nur ihr eigener Name, kein Aussehen, reiner Fließtext'}; ${keys.has('long') ? 'gestrafft auf etwa 1500 bis 2000 Zeichen, dabei nur Wiederholungen streichen' : keys.has('thin') ? 'ausgebaut auf sechs bis neun konkrete Sätze (Hintergrund, Verhalten, Sprechweise, Umgang mit Til)' : 'etwa so lang wie bisher, alles Inhaltliche bleibt stehen'}${keys.has('twin') ? ', dabei deutlich unterscheidbar von den anderen Figuren schärfen (eigener Antrieb, eigene Sprechweise, eigenes Tempo)' : ''}; Inhalt, Wesen und Vorlieben bleiben`);
     if (keys.has('core') || keys.has('twin')) want.push('"core": ihr Charakterkern als kurze Zeilen (Motiv; Eigenheiten; Sprechweise; Was sie von Til will; Vorlieben und Fetische; Wie sie die Geschichte lenkt; Innere Spannung)');
     if (keys.has('twin')) want.push('"traits": 4-7 Eigenschafts-Kennungen, die sie von den anderen abheben');
     if (keys.has('art')) want.push('"art": was sie ist, ein bis drei Wörter (z. B. "Fae", "Elfe")');
@@ -3699,39 +3742,47 @@ Aussehen: ${v.appearance || '(keins)'}
 Gib zurück: ${want.join('\n')}
 Antworte NUR als JSON mit genau diesen Schlüsseln.`;
     const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.6, taskBudget('draft', 2000), { task: 'draft' })) || {};
-    if (j.name && keys.has('name')) { const n = String(j.name).trim().slice(0, 24); if (n && !figureArchive.some(x => x.id !== f.id && String(latestVersion(x).name).split(' ')[0] === n.split(' ')[0])) { c.name = n; done.push('Name → ' + n); } }
-    if (j.notes && String(j.notes).trim().length > 80) { c.notes = String(j.notes).trim().slice(0, 1200); done.push('Notizen'); }
+    if (j.name && keys.has('name')) { const n = String(j.name).trim().slice(0, 24); if (n && !figureArchive.some(x => x.id !== f.id && String(latestVersion(x).name).split(' ')[0] === n.split(' ')[0])) {
+      // 5.49: der alte Vorname steht oft noch in Kern, Markenzeichen und Beispielsätzen
+      const alt = new RegExp('(^|[^\\p{L}])' + rvEsc(rvFirst(c.name)) + '(?![\\p{L}])', 'gu');
+      ['notes', 'core', 'signature', 'styleExamples', 'deviceStyle'].forEach(k => { if (c[k]) c[k] = String(c[k]).replace(alt, (_, p) => p + rvFirst(n)); });
+      c.name = n; done.push('Name → ' + n); } }
+    if (j.notes && String(j.notes).trim().length > 80) { c.notes = cleanNotes(j.notes, c.name).notes.slice(0, 3000); done.push('Notizen'); }
     if (j.core) { c.core = (typeof j.core === 'object' ? Object.entries(j.core).map(([k, x]) => k + ': ' + (Array.isArray(x) ? x.join('; ') : x)).join('\n') : String(j.core)).slice(0, 2000); done.push('Charakterkern'); }
     if (Array.isArray(j.traits) && j.traits.length >= 3) { const t = matchTraits(j.traits, c.name); if (t.length >= 3) { c.traits = t; done.push('Eigenschaften'); } }
     if (j.art && keys.has('art')) { const a = String(j.art).trim().slice(0, 40); c.appearance = /^\s*Art\s*:/mi.test(c.appearance || '') ? c.appearance.replace(/^(\s*Art\s*:\s*).+$/mi, '$1' + a) : 'Art: ' + a + '\n' + (c.appearance || ''); done.push('Art → ' + a); }
     if (j.voiceName && keys.has('voice')) { const vid = matchVoiceName(j.voiceName, c.name); if (vid && vid !== v.elevenVoice) { c.elevenVoice = vid; done.push('Stimme → ' + String(j.voiceName).split(' - ')[0]); } }
   }
   if (keys.has('sig') && (c.signature || '').trim()) {
-    try { const m = await sigMotionFor(c); if (m) { c.sigMotion = m; c.sigWords = sigMotionFor.lastWords || c.sigWords || ''; done.push('Markenzeichen am Gerät'); } } catch (e) { quietErr(e); }
+    try { const m = await sigMotionFor(c, true); genSet(f.id, { sigMotion: GEN.sigMotion }); if (m && m !== c.sigMotion) { c.sigMotion = m; c.sigWords = sigMotionFor.lastWords || c.sigWords || ''; done.push('Markenzeichen am Gerät natürlicher'); } } catch (e) { quietErr(e); }
   }
-  if (done.length) { storeCharacterVersion(c, true); saveArchive(); }
+  if (done.length) { storeCharacterVersion(c, true); saveArchive(); const nv = latestVersion(f); characters.forEach(ch => { if (ch.figureId === f.id) ['name', 'notes', 'core', 'traits', 'appearance', 'elevenVoice', 'signature', 'styleExamples', 'deviceStyle', 'sigMotion', 'sigWords'].forEach(k => { ch[k] = Array.isArray(nv[k]) ? nv[k].slice() : nv[k]; }); }); try { saveCharacters(); } catch (e) { quietErr(e); } }
   logEvent('msg', { role: 'system', text: `✨ Überarbeitet: ${v.name} - ${done.join(', ') || 'nichts geändert'}` });
   return { name: v.name, done };
 }
+// Was den Charakter selbst verändert, ist nicht vorab angehakt
+const RV_ASK = ['name', 'twin', 'long', 'thin'];
 function openReviseFigures() {
   const list = rvCheck();
   const wrap = sheetWrap('rvSheet', '✨ Figuren überarbeiten');
   const body = wrap.querySelector('.sheet-body') || wrap.querySelector('.sheet-panel');
   let box = body.querySelector('.rv-box'); if (!box) { box = document.createElement('div'); box.className = 'rv-box'; body.appendChild(box); }
-  if (!list.length) { box.innerHTML = '<p>Alle Figuren erfüllen die neun Regeln - nichts zu tun. 🎉</p>'; openSheet('rvSheet'); return; }
-  box.innerHTML = `<p class="hint">Geprüft nach neun Regeln (eigener Name, nur eigener Name in den Notizen, kein doppeltes Aussehen, kurze Notizen, unverwechselbar, richtige Art, Charakterkern, eigene Stimme, lebendiges Markenzeichen am Gerät). Hak ab, was überarbeitet werden soll - Wesen und Vorlieben bleiben.</p>
-    <div class="rv-list">${list.map((x, i) => `<label style="display:flex; gap:8px; align-items:flex-start; margin:8px 0; font-weight:normal;"><input type="checkbox" data-i="${i}" checked style="width:auto; margin-top:3px;"><span><b>${esc(x.name)}</b><br><span class="hint">${esc(x.iss.map(y => y.t).join(' · '))}</span><span class="rv-res" style="display:block; color:var(--gold);"></span></span></label>`).join('')}</div>
-    <button type="button" class="btn-primary rv-go" style="width:100%; margin-top:10px;">Ausgewählte überarbeiten (${list.length})</button>`;
+  if (!list.length) { box.innerHTML = '<p>Alle Figuren sind in Ordnung - nichts zu tun. 🎉</p>'; openSheet('rvSheet'); return; }
+  const n0 = list.filter(x => x.iss.some(y => !RV_ASK.includes(y.k))).length;
+  box.innerHTML = `<p class="hint">Hak ab, was geändert werden soll. Nicht angehakt ist, was den Charakter selbst verändert: neuer Name, deutlicher abheben, kürzen, ausbauen. Alte Versionen bleiben erhalten.</p>
+    <div class="rv-list">${list.map((x, i) => `<div style="margin:10px 0;"><b>${esc(x.name)}</b>${x.iss.map((y, k) => `<label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0; font-weight:normal;"><input type="checkbox" data-i="${i}" data-k="${k}"${RV_ASK.includes(y.k) ? '' : ' checked'} style="width:auto; margin-top:3px;"><span class="hint">${esc(y.t)}</span></label>`).join('')}<span class="rv-res" style="display:block; color:var(--gold);"></span></div>`).join('')}</div>
+    <button type="button" class="btn-primary rv-go" style="width:100%; margin-top:10px;">Ausgewählte überarbeiten (${n0})</button>`;
   const go = box.querySelector('.rv-go');
-  box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { go.textContent = `Ausgewählte überarbeiten (${box.querySelectorAll('input:checked').length})`; });
+  const chosen = () => list.map((x, i) => Object.assign({}, x, { i, iss: x.iss.filter((y, k) => box.querySelector(`input[data-i="${i}"][data-k="${k}"]`).checked) })).filter(x => x.iss.length);
+  box.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { go.textContent = `Ausgewählte überarbeiten (${chosen().length})`; });
   go.onclick = async () => {
     go.disabled = true;
-    const picks = [...box.querySelectorAll('input:checked')].map(cb => +cb.dataset.i);
+    const picks = chosen();
     let n = 0;
-    for (const i of picks) {
-      const res = box.querySelectorAll('.rv-res')[i]; res.textContent = '… wird überarbeitet';
+    for (const it of picks) {
+      const res = box.querySelectorAll('.rv-res')[it.i]; res.textContent = '… wird überarbeitet';
       go.textContent = `Überarbeite ${++n}/${picks.length} …`;
-      try { const r = await rvFix(list[i]); res.textContent = r && r.done.length ? '✓ ' + r.done.join(', ') : '– unverändert'; } catch (e) { res.textContent = '✗ ' + e.message; }
+      try { const r = await rvFix(it); res.textContent = r && r.done.length ? '✓ ' + r.done.join(', ') : '– unverändert'; } catch (e) { res.textContent = '✗ ' + e.message; }
     }
     // 4.57: jede Figur ist schon nach ihrem ✓ gespeichert - der Knopf schließt jetzt nur noch
     go.textContent = 'Fertig ✓ - Schließen'; go.disabled = false; go.onclick = () => closeSheet('rvSheet'); renderFigureList();
