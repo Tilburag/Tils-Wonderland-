@@ -1560,8 +1560,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.49';
+const APP_VERSION = '5.50';
 const CHANGELOG = [
+  { v: '5.50', date: '2026-12-30', items: [
+    '🃏 Karten des Abends: Die App legt jetzt selbst fest, wer auf welche Karte kommt. Bei drei neuen Karten sind es immer verschiedene Figuren, und wer auf den letzten Karten war, muss warten.',
+    'Auch die Themen liegen weit auseinander: eigene Welt, eigenes Spiel, eigene Wendung und neu eine eigene Stimmung je Karte. Was gerade dran war, kommt erst später wieder. Zu ähnliche Karten werden aussortiert und neu gemacht. Dazu zehn neue Welten.',
+    '🎙️ Durchwischen: Die Figuren stellen sich ausführlicher vor, und danach kommt ihr Markenzeichen mit Bewegung und Worten. Vorher lief beides gleichzeitig.',
+    '🎛️ Markenzeichen sind länger (etwa 15 bis 25 Sekunden) mit Auftakt, Kern und Ausklang und entstehen aus dem Charakter der Figur: natürlich bei Menschen, übernatürlich bei magischen Wesen.',
+    '„⟳ Alle auf aktuellen Stand“ kann beides: Es baut Markenzeichen aus (Geste und Satz bleiben) und schreibt die Vorstellungen. Neue Figuren bekommen sie gleich mit.',
+  ] },
   { v: '5.49', date: '2026-12-30', items: [
     '✨ Figuren-Prüfung überarbeitet: Lange Markenzeichen sind in Ordnung, und Beschreibungen gelten erst ab 2.500 Zeichen als sehr lang (vorher 1.000).',
     'Steht der Steckbrief (Haare, Größe, Eigenschaften) doppelt in den Notizen, entfernt die App ihn jetzt ohne KI. Der eigentliche Text bleibt Wort für Wort.',

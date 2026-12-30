@@ -1529,10 +1529,11 @@ async function pvSpeak(P, i) {
 // =====================================================================
 // Beim Durchswipen spielt jede Figur ihre schon vorhandene, vertonte
 // Vorstellung ab (die aus der Figurenkarte) - mit Untertitel. Fehlt eine,
-// gibt es auf der Karte einen Knopf zum Erzeugen; von selbst wird nichts
-// Neues bezahlt.
+// gibt es auf der Karte einen Knopf zum Erzeugen; von selbst wird
+// kein Text geschrieben. Danach folgt ihr Markenzeichen (5.50).
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
+  try { stopSigMoment(true); } catch (e) { quietErr(e); }
   swv.token++; introSeq++;   // auch eine gerade entstehende Vorstellung nicht mehr abspielen
   if (swv.audio) { try { swv.audio.pause(); } catch (e) { quietErr(e); } swv.audio = null; }
   if (previewAudio) { try { previewAudio.pause(); } catch (e) { quietErr(e); } previewAudio = null; }
@@ -1548,7 +1549,8 @@ async function swvPlay(f, card, manual) {
   const cap = card.querySelector('.swv-cap'), btn = card.querySelector('.swv-btn');
   const show = text => { if (localStorage.getItem('companion_swCap') !== 'true') return;   // Untertitel überdeckte das Bild - nur noch Stimme
     if (cap && text) { cap.innerHTML = `<div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(v.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:17px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(text))}</div>`; cap.style.opacity = '1'; } };
-  const done = () => { if (my !== swv.token) return; card.classList.remove('swv-live'); if (btn) btn.textContent = '🔊'; setTimeout(() => { if (my === swv.token && cap) cap.style.opacity = '0'; }, 1800); };
+  // sig: Sie hat ausgeredet - jetzt ihr Markenzeichen (nicht nach einem Fehler oder Abbruch mitten im Satz)
+  const done = sig => { if (my !== swv.token) return; card.classList.remove('swv-live'); if (btn) btn.textContent = '🔊'; if (sig === true && localStorage.getItem('companion_swipeSigAuto') !== '0') introSigDemo(v, f.id, introSeq); setTimeout(() => { if (my === swv.token && cap) cap.style.opacity = '0'; }, 1800); };
   if (!stored) {
     if (!manual) return;
     // Auf Wunsch neu erzeugen (kostet einmalig), danach abspielen
@@ -1569,26 +1571,27 @@ async function swvPlay(f, card, manual) {
     const a = new Audio(URL.createObjectURL(blob));
     swv.audio = a;
     try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
-    a.onended = () => { URL.revokeObjectURL(a.src); done(); };
-    a.onerror = done;
-    a.play().catch(done);
+    a.onended = () => { URL.revokeObjectURL(a.src); done(true); };
+    a.onerror = () => done();
+    a.play().catch(() => done());
   } else if (stored.text) {
     // Text da, Ton fehlt (z. B. vom anderen Gerät abgeglichen): bei ElevenLabs NICHT die Android-Stimme nehmen -
-    // auf Antippen wird der aufbewahrte Text einmal vertont, beim bloßen Wischen bleibt es still
+    // 5.50: der aufbewahrte Text wird einmal vertont - auf Antippen sofort, beim Wischen erst, wenn du kurz bei ihr bleibst (kostet einmalig Zeichen)
     const eleven = (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs';
     if (eleven) {
-      if (!manual || !v.elevenVoice || !apiKeyFor('companion_elevenKey')) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); done(); return; }
+      if (!v.elevenVoice || !apiKeyFor('companion_elevenKey')) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); done(true); return; }
+      if (!manual) { await new Promise(r => setTimeout(r, 1200)); if (my !== swv.token) return; }
       if (btn) btn.textContent = '…';
-      let b2 = null; try { b2 = await elevenIntroAudio(stored.text, v); await dbPut(STORE_AUDIO, INTRO_PREFIX + f.id, b2); } catch (e) { showToast('Vertonen ging nicht: ' + e.message, true); }
+      let b2 = null; try { b2 = await elevenIntroAudio(stored.text, v); await dbPut(STORE_AUDIO, INTRO_PREFIX + f.id, b2); const m = loadIntroMap(); if (m[f.id] && m[f.id].text === stored.text && m[f.id].tp === introTp(v)) { m[f.id].fp = introFingerprint(v); saveIntroMap(m); } } catch (e) { showToast('Vertonen ging nicht: ' + e.message, true); }
       if (my !== swv.token || !b2) { done(); return; }
       const a = new Audio(URL.createObjectURL(b2)); swv.audio = a; if (btn) btn.textContent = '⏹';
       try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
-      a.onended = () => { URL.revokeObjectURL(a.src); done(); }; a.onerror = done; a.play().catch(done);
+      a.onended = () => { URL.revokeObjectURL(a.src); done(true); }; a.onerror = () => done(); a.play().catch(() => done());
       return;
     }
     await speakWithBrowser(stored.text, v);
-    done();
-  } else done();
+    done(true);
+  } else done(true);
 }
 {
   const orig = renderSwipe;

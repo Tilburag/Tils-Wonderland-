@@ -1547,13 +1547,14 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
     const r = await page.evaluate(async () => {
       const o = { confirms: [], alerts: [], calls: [] }; window.confirm = t => { o.confirms.push(t); return true; }; window.alert = t => { o.alerts.push(t); };
       const kern = 'Motiv: Sie will verstehen.\nEigenheiten: summt; zählt Schritte.\nSprechweise: ruhig.\nVorlieben und Fetische: Langsamkeit.\nWie sie die Geschichte lenkt: Schritt für Schritt.\nInnere Spannung: Nähe und Freiheit.';
-      const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', image: 'data:image/png;base64,iVBORw0KGgo=', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 4s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
+      const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', image: 'data:image/png;base64,iVBORw0KGgo=', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 12s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
       const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt.', created: new Date().toISOString() }, basis, x)] });
       figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { image: '', notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
       relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
+      saveIntroMap(Object.fromEntries([0, 2].map(i => [figureArchive[i].id, { tp: introTp(latestVersion(figureArchive[i])), fp: '', text: 'Ich bin da.' }])));
       const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
-      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : 'anderes'; o.calls.push(k);
-        return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 4s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
+      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /Stell dich mir vor/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = sys; return 'Ich bin Cora, und meine Hände riechen fast immer nach Erde. Setz dich zu mir und spür.'; }
+        return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 11s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
       const cv = document.createElement('canvas'); cv.width = cv.height = 20; portraitFromText = async () => { o.bilder = (o.bilder || 0) + 1; return cv.toDataURL('image/png'); };
       const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
       await refreshAllFigures(btn); o.neuGleich = JSON.stringify(figureArchive[0]) === alt; o.freiGleich = JSON.stringify(figureArchive[2]) === frei;
@@ -1564,8 +1565,8 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
     expect(r.neuGleich && r.freiGleich, 'fertige Figuren unverändert: ' + JSON.stringify(r));
     expect(r.confirms.length === 1 && /Cora/.test(r.confirms[0]) && !/Berta|Dora/.test(r.confirms[0]) && !/bunten Mix/.test(r.confirms[0]), 'Liste: ' + r.confirms);
     expect(/1 Figuren ohne Profilbild \(Cora\): 1 neue Bilder/.test(r.confirms[0]) && r.cora.bild && r.bilder === 1, 'Profilbild: ' + JSON.stringify([r.confirms, r.cora, r.bilder]));
-    expect(r.cora.n > 1000 && r.cora.text && /noch|natürlicher \(Cora\)/.test(r.confirms[0]) && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
-    expect(r.calls.sort().join() === 'bewegung,kern' && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
+    expect(r.cora.n > 1000 && r.cora.text && /1 Markenzeichen länger und natürlicher/.test(r.confirms[0]) && /1 ausführliche Vorstellungen/.test(r.confirms[0]) && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
+    expect(r.calls.sort().join() === 'bewegung,kern,vorstellung' && /Sie will wachsen/.test(r.vor) && /Innere Spannung/.test(r.vor) && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
@@ -1629,6 +1630,58 @@ test('5.48: Neue Figuren bekommen ein Profilbild - Geschichte nach denselben Reg
   } finally { await ctx.close(); }
 });
 
+test('5.50: Karten des Abends - jede Karte andere Figuren und anderes Thema, falsche Besetzung wird neu gemacht', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = { sys: [] }, N = ['Sarah', 'Anna', 'Berta', 'Clara', 'Dana', 'Eva', 'Fina', 'Gesa', 'Hedi', 'Inga', 'Jule', 'Kira']; renderPitches = () => {};
+      figureArchive = N.map((name, i) => ({ id: 'f' + i, versions: [{ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre', notes: 'Sie ist erwachsen.', traits: [], core: 'Motiv: x' + i }] }));
+      ['Anna', 'Berta', 'Clara'].forEach((n, i) => relSet(figureArchive[0], figureArchive[i + 1], { kind: 'Rivalinnen', text: 'x', by: 'du' }));   // Sarah hat zu allen eine Beziehung
+      localStorage.removeItem('companion_pitches'); localStorage.removeItem('companion_pitchCast'); localStorage.removeItem('companion_pitchThemes');
+      // Auslosung allein: 60 Runden je drei Karten
+      o.doppelt = 0; o.arten = 0; o.stimmung = 0; let deck = [], seen = {}, max = 0; const zahl = {};
+      for (let k = 0; k < 60; k++) { const p = pitchPlan(3, surprisePool(), deck, seen), all = p.flatMap(s => s.names); if (new Set(all).size !== all.length) o.doppelt++; if (new Set(p.map(s => s.mix.kind)).size < 3) o.arten++; if (new Set(p.map(s => s.mix.mood)).size < 3) o.stimmung++; all.forEach(n => { zahl[n] = (zahl[n] || 0) + 1; seen[n] = (seen[n] || 0) + 1; }); Object.keys(seen).forEach(n => seen[n] *= 0.85); deck = p.map(s => ({ cast: s.names })).concat(deck).slice(0, 30); }
+      o.zahl = [Math.min(...N.map(n => zahl[n] || 0)), Math.max(...N.map(n => zahl[n] || 0))];
+      o.einzeln = 0; let vor = []; deck = []; for (let k = 0; k < 30; k++) { const s = pitchPlan(1, surprisePool(), deck, {})[0]; if (s.names.some(n => vor.includes(n))) o.einzeln++; vor = s.names; deck.unshift({ cast: s.names }); }
+      o.themen = (() => { const w = []; for (let k = 0; k < 5; k++) { const m = pitchMix(3); m.forEach(x => w.push(x.world)); safeSet('companion_pitchThemes', JSON.stringify(pitchUsed().concat(m.flatMap(x => [x.world, x.game, x.twist, x.mood])))); } localStorage.removeItem('companion_pitchThemes'); return new Set(w).size; })();
+      // Die KI will dreimal Sarah
+      const echt = callProvider; let n = 0;
+      const soll = sys => [...sys.matchAll(/Karte \d+: Besetzung: (.+?) \(genau/g)].map(m => m[1].split(' und '));
+      callProvider = async (p, sys) => { o.sys.push(sys); n++; const S = soll(sys); return JSON.stringify({ cards: S.map((c, i) => ({ title: 'T' + n + i, teaser: 't', cast: n === 1 && i ? ['Sarah'] : c, scene: 'Szene ' + n + i })) }); };
+      const P = await makePitches(3); o.n = n; o.cards = P.cards.map(c => c.cast); o.offen = soll(o.sys[1] || '').length; o.gemerkt = pitchUsed().length;
+      o.gleich = [pitchSame('Der Leuchtturm steht im Sturm, Wellen schlagen gegen Mauern, Lampen flackern, Treppen knarren überall', 'Der Leuchtturm steht im Sturm, Wellen schlagen gegen Mauern, Lampen flackern, Treppen knarren leise') > 0.5, pitchSame('Der Leuchtturm steht im Sturm, Wellen schlagen gegen Mauern, Lampen flackern, Treppen knarren', 'Zwischen seltenen Blüten im Gewächshaus tropft warmes Wasser, Scheiben beschlagen, Moospolster duften') > 0.5];
+      callProvider = echt; return o;
+    });
+    expect(r.doppelt === 0 && r.arten === 0 && r.stimmung === 0 && r.einzeln === 0 && r.themen >= 14, 'Auslosung: ' + JSON.stringify(r));
+    expect(r.zahl[0] >= 20 && r.zahl[1] <= 40, 'gerecht verteilt: ' + r.zahl);
+    const alle = r.cards.flat(); expect(r.cards.length === 3 && new Set(alle).size === alle.length && r.n === 2 && r.offen >= 1 && r.offen < 3 && r.gemerkt === 12, 'Karten: ' + JSON.stringify([r.cards, r.n, r.offen, r.gemerkt]));
+    expect(r.gleich[0] && !r.gleich[1], 'Ähnlichkeit: ' + r.gleich); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.50: Durchwischen - erst Vorstellung, dann Markenzeichen, Weiterwischen bricht ab, Text bleibt aufbewahrt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = { ab: [] }, warte = ms => new Promise(z => setTimeout(z, ms));
+      const mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen und baut Uhren.', traits: [], core: 'Motiv: Geduld.', signature: 'Sie zählt leise bis drei und sagt dann: „Jetzt gehörst du mir.“ Danach wartet sie.', sigMotion: 'wiegen 200-800@30 12s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]' }, x)] });
+      figureArchive = [mk('u', 'Uta'), mk('w', 'Wilma')]; localStorage.setItem('companion_ttsSource', 'browser'); saveIntroMap({});
+      let reden = 60; speakWithBrowser = async t => { o.ab.push('spricht'); await warte(reden); }; playSigMoment = async v => { o.ab.push('Zeichen'); return true; };
+      const echt = callProvider; let n = 0; callProvider = async () => { n++; return 'Ich bin es, und ich baue Uhren, seit ich denken kann. Bleib einen Moment bei mir.'; };
+      await writeIntro(figureArchive[0]); await writeIntro(figureArchive[1]); o.n1 = n; o.alt = figureArchive.map(introStale).join();
+      sw.pairMode = false; swv.on = true; await openSwipe(); await warte(900); o.erst = o.ab.join();
+      o.ab = []; reden = 700; sw.i = 0; await renderSwipe(); await warte(600); swvStop(); await warte(600); o.abbruch = o.ab.join();
+      o.ab = []; reden = 20; const v = latestVersion(figureArchive[0]); await introduceFigure(v, 'u'); await warte(80); o.knopf = o.ab.join() + n;
+      v.v = 2; v.image = 'x'; o.nurBild = introStale(figureArchive[0]); v.notes = 'Sie ist Pilotin.'; o.neuerText = introStale(figureArchive[0]);
+      o.sig = [sigTextFrom({ signature: 'Sie nähert sich langsam, zählt leise bis drei und sagt: „Jetzt gehörst du mir!“ Dann lässt sie ihn warten.' }, v) !== '', sigTextFrom({ signature: 'Sie nähert sich langsam, zählt leise bis drei und schweigt danach sehr lange und lächelt.' }, v)];
+      const sys = []; callProvider = async (p, s) => { sys.push(s); return JSON.stringify({ geraet: 'gleiten 100-900@25 14s | halten 1s', worte: [] }); }; await sigMotionFor(characterFromVersion(figureArchive[0]), true); o.wesen = /Motiv: Geduld/.test(sys[0]) && /Auftakt/.test(sys[0]) && sys.length === 1;
+      callProvider = echt; els.swipeView.style.display = 'none'; return o;
+    });
+    expect(r.n1 === 2 && r.alt === 'false,false' && r.erst === 'spricht,Zeichen' && r.abbruch === 'spricht' && r.knopf === 'spricht,Zeichen2', 'Ablauf: ' + JSON.stringify(r));
+    expect(!r.nurBild && r.neuerText && r.sig[0] && r.sig[1] === '' && r.wesen, 'Texte: ' + JSON.stringify(r)); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
 test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Doppeltes geht ohne KI weg, Bewegung wird natürlicher', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
@@ -1641,7 +1694,7 @@ test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Do
       localStorage.removeItem('companion_gen'); elevenVoiceCache = [{ voice_id: 's1', name: 'A', labels: { gender: 'female' } }]; v(0).elevenVoice = v(1).elevenVoice = 's1';
       o.iss = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(iss).join('|'); elevenVoiceCache.push({ voice_id: 's2', name: 'B', labels: { gender: 'female' } }); o.stimme = iss('b') + voicesToSpread(); v(1).elevenVoice = '';
       openReviseFigures(); o.haken = [...document.querySelectorAll('#rvSheet input[type=checkbox]')].map(c => +c.checked).join(''); o.knopf = document.querySelector('#rvSheet .rv-go').textContent; closeSheet('rvSheet');
-      const echt = callProvider; let antwort = ['zu 900 in 2s | halten 3s', 'zu 900 in 2s weich | halten 2s | reiten 6s']; callProvider = async (p, sys) => { o.calls.push(sys); return JSON.stringify({ geraet: antwort.shift() || 'zu 1 in 2s | halten 2s', worte: [] }); };
+      const echt = callProvider; let antwort = ['wiegen 100-800@30 5s | halten 1s', 'zu 900 in 2s weich | halten 2s | reiten 9s']; callProvider = async (p, sys) => { o.calls.push(sys); return JSON.stringify({ geraet: antwort.shift() || 'zu 1 in 2s | halten 2s', worte: [] }); };
       const fix = async id => rvFix(rvCheck().find(x => x.id === id));
       await fix('d'); o.dana = v(3).notes === text; await fix('c'); o.clara = v(2).notes.startsWith('Clara ist eine ruhige'); o.ohneKi = o.calls.length;
       await fix('e'); o.eva = v(4).sigMotion; o.basis = /BISHERIGE BEWEGUNG: zu 900 in 2s \| halten 3s \| zittern/.test(o.calls[0]) && /echte Berührung/.test(o.calls[0]); o.n = o.calls.length; o.danach = iss('e');
@@ -1652,7 +1705,7 @@ test('5.49: Figuren-Prüfung - lange Markenzeichen und Texte sind in Ordnung, Do
     expect(r.iss === '||foreign|looks|sig|long|art', 'Befunde: ' + JSON.stringify(r));
     expect(r.stimme === 'voice6' && r.haken === '11101' && /\(4\)/.test(r.knopf), 'Stimme/Haken: ' + JSON.stringify(r));
     expect(r.dana && r.clara && r.ohneKi === 0, 'ohne KI: ' + JSON.stringify(r));
-    expect(/reiten 6s/.test(r.eva) && r.basis && r.n === 2 && r.danach === '' && r.bleibt === 'zu 900 in 2s | halten 3s', 'Bewegung: ' + JSON.stringify(r));
+    expect(/reiten 9s/.test(r.eva) && r.basis && r.n === 2 && r.danach === '' && r.bleibt === 'zu 900 in 2s | halten 3s', 'Bewegung: ' + JSON.stringify(r));
     expect(Math.abs(r.dauer - 7000) < 60 && r.tief < 720 && r.weich === 'sine,false', 'Abspielen: ' + JSON.stringify(r));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }

@@ -463,6 +463,7 @@ async function setupNewFigure(id) {
   if (cur() && !Object.keys(cur().phantom || {}).length) { try { await autoPhantom(id, 'neue Figur'); } catch (e) { quietErr(e); } }
   const provider = localStorage.getItem('companion_llmProvider') || 'venice', venice = !!apiKeyFor('companion_apiKey_venice');
   if (cur() && (provider !== 'venice' || venice)) await finishNewFigure(id);
+  if (cur() && (provider !== 'venice' || venice) && !ageIssue(characterFromVersion(getFigure(id))) && introStale(getFigure(id))) { try { await writeIntro(getFigure(id)); } catch (e) { quietErr(e); } }
   if (cur() && ok && venice && !portfolioImages(getFigure(id)).length) queuePortfolio(id);
   return ok;
 }
@@ -588,7 +589,7 @@ So soll es sein:
 - und ein Rhythmus, den man am Gerät spürt (z. B. Pause - Zählen - drei harte Stöße, ganz langsames Herausziehen bis zur Spitze, Zittern oben, Kreisen) - so beschrieben, dass die Bewegung eindeutig ist
 - abgeleitet aus ihrem Charakter, ihrem Motiv und ihren Vorlieben/Fetischen; unverwechselbar und deutlich anders als die Markenzeichen der anderen
 1-2 Sätze, höchstens 320 Zeichen, in der dritten Person ("Sie ...").
-Dazu "geraet": genau diese Bewegung als Folge für das Gerät - ${SIG_LIVELY} ${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
+Dazu "geraet": genau diese Bewegung als Folge für das Gerät - ${SIG_FIT} ${SIG_LIVELY} ${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
 ${describeCharacter(c)}
 ${othersSigs.length ? 'MARKENZEICHEN DER ANDEREN (nichts davon wiederholen, auch nicht ähnlich):\n' + othersSigs.map(x => '- ' + x).join('\n') : ''}
@@ -604,43 +605,56 @@ Antworte NUR als JSON: {"signature": "...", "geraet": "...", "worte": [{"bei": 0
     sig = cand;
   }
   if (!sig) throw new Error(why);
-  let motion = j && j.geraet && String(j.geraet).length <= 500 && rvSigInfo(j.geraet, isMagicalFigure(c)).natural ? String(j.geraet).trim() : '', words = motion ? sigWordsFrom(j.worte, parseSigMotion(motion)) : '';
+  let motion = j && j.geraet && String(j.geraet).length <= 500 && sigMotionFine(Object.assign({}, c, { sigMotion: j.geraet })) ? String(j.geraet).trim() : '', words = motion ? sigWordsFrom(j.worte, parseSigMotion(motion)) : '';
   if (!motion) { try { motion = await sigMotionFor(Object.assign({}, c, { signature: sig })); words = sigMotionFor.lastWords || ''; } catch (e) { quietErr(e); } }
   return { signature: sig.slice(0, 400), motion: motion.slice(0, 500), words };
 }
-const SIG_SHAPE = 'Ein MOTIV, das man wiedererkennt: 3-8 Schritte durch | getrennt, meist 6-15 Sekunden; länger ist in Ordnung, wenn ihr Rhythmus es braucht (höchstens 30). Ein eigener Rhythmus oder eine eigene Geste, die sich deutlich von gewöhnlichen Hüben abhebt (z. B. dreimal kurz an der Spitze, eine Sekunde Stille, ein einziger langer Zug bis ganz unten). Die Beispiele unten zeigen nur die Schreibweise.';
+const SIG_SHAPE = 'Ein MOTIV, das man wiedererkennt, gebaut wie eine kleine Szene: Auftakt (wie sie sich nähert), Kern (ihre unverwechselbare Geste, darf wiederkehren), Ausklang (wie sie ihn zurücklässt). 5-10 Schritte durch | getrennt, zusammen 15-25 Sekunden, höchstens 40. Ein eigener Rhythmus oder eine eigene Geste, die sich deutlich von gewöhnlichen Hüben abhebt (z. B. dreimal kurz an der Spitze, eine Sekunde Stille, ein einziger langer Zug bis ganz unten). Die Beispiele unten zeigen nur die Schreibweise.';
 // 5.49: Was sich echt anfühlt - aus den Aufnahmen gelernt
 const SIG_LIVELY = 'Es soll sich wie eine echte Berührung anfühlen, nicht wie eine Maschine: weich anfahren und abbremsen, Hublänge und Tempo wechseln leicht, Pausen sind verschieden lang, nichts läuft stur gleich. Mindestens ein weicher, natürlicher Teil gehört hinein, passend zu dem, was sie tut: "wiegen 200-800@35 3s" (rund), "gleiten 100-900@25 4s" (lange Züge), "zu 60 in 2,5s abbremsend" (auslaufen), abbremsen, brandung, schaukeln, atem, kaskade - oder ein echter, aus Aufnahmen gelernter Ablauf mit Dauer: "reiten 6s" (sie sitzt auf ihm, untere zwei Drittel), "von_hinten 6s" (lang und tief, wird schneller), "umschlossen 6s" (zügig, ganze Länge), "wechselspiel 7s" (Tiefe und Tempo wechseln). Harte Stöße, Zittern und Stillstand bleiben erlaubt, wo sie zu ihr gehören.';
-const SIG_WORDS_ASK = 'Dazu "worte": 2-3 ganz kurze Sätze oder Laute, die SIE genau dabei sagt (je höchstens 6 Wörter, ihr Ton, Deutsch, du-Form an Til), jeweils mit "bei" = Sekunde im Ablauf, an der sie fällt - passend zum Moment der Bewegung (beim Stillstand ein Flüstern, beim harten Stoß ein Wort, am Ende ein Laut oder ihr Satz). Keine Regieanweisungen, nur gesprochene Worte.';
+// 5.50: Charakter, Text, Bewegung und Worte sollen aus einem Guss sein - vorher kannte die KI beim Übersetzen in Bewegung nur Name und Markenzeichen
+const SIG_MIN_S = 12;
+const SIG_FIT = 'Die Bewegung kommt aus IHREM WESEN: Tempo, Druck, Geduld und Pausen verraten, wer sie ist - die Beherrschte lässt warten, die Übermütige stolpert vor Freude, die Zarte tastet sich vor, die Strenge zählt. Wer nur die Bewegung spürt und ihre Worte hört, soll sie erkennen.';
+function sigEssence(c) { return `Wesen: ${figureGist(c)}\n${(c.core || '').trim() ? 'Charakterkern: ' + String(c.core).replace(/\s*\n\s*/g, ' | ').slice(0, 1400) : 'Beschreibung: ' + cleanNotes(c.notes, c.name).notes.slice(0, 900)}`; }
+// Der Text des Markenzeichens darf mitwachsen, wenn die Bewegung Auftakt und Ausklang bekommt - ihr typischer Satz muss aber stehen bleiben
+function sigTextFrom(j, c) {
+  const t = String(j && j.signature || '').trim(), old = String(c.signature || '').trim(); if (t.length < 40 || t.length > 400 || !old || t === old) return '';
+  const nur = x => x.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim(), satz = [...old.matchAll(/["„“»]([^"„“”«»]{6,})["“”«]/g)].map(m => nur(m[1]));
+  return satz.every(s => nur(t).includes(s)) && !ageIssue(Object.assign({}, c, { signature: t })) ? t : '';
+}
+const SIG_WORDS_ASK = 'Dazu "worte": 3-5 ganz kurze Sätze oder Laute, die SIE genau dabei sagt (je höchstens 6 Wörter, ihr Ton, Deutsch, du-Form an Til), jeweils mit "bei" = Sekunde im Ablauf, an der sie fällt - passend zum Moment der Bewegung (beim Stillstand ein Flüstern, beim harten Stoß ein Wort, am Ende ein Laut oder ihr Satz). Keine Regieanweisungen, nur gesprochene Worte.';
 function sigWordsFrom(arr, steps) {
   if (!Array.isArray(arr) || !steps) return ''; const total = steps.reduce((t, x) => t + (x.ms || 0), 0);
-  const w = arr.map(x => ({ t: Math.round(Math.max(0, Math.min(total - 600, parseFloat(String(x && (x.bei ?? x.t ?? 0)).replace(',', '.')) * 1000 || 0))), x: String(x && (x.text || x.x) || '').replace(/\*[^*]*\*|\([^)]*\)/g, '').trim().slice(0, 70) })).filter(x => x.x).slice(0, 4).sort((a, b) => a.t - b.t);
+  const w = arr.map(x => ({ t: Math.round(Math.max(0, Math.min(total - 600, parseFloat(String(x && (x.bei ?? x.t ?? 0)).replace(',', '.')) * 1000 || 0))), x: String(x && (x.text || x.x) || '').replace(/\*[^*]*\*|\([^)]*\)/g, '').trim().slice(0, 70) })).filter(x => x.x).slice(0, 6).sort((a, b) => a.t - b.t);
   return w.length ? JSON.stringify(w) : '';
 }
 function sigWordsOf(v) { try { const w = JSON.parse(v && v.sigWords || '[]'); return Array.isArray(w) ? w.filter(x => x && x.x) : []; } catch (e) { return []; } }
-const SIG_MOTION_SYNTAX = `Positionen 0 = ganz tief, 999 = ganz an der Spitze. Schritte: "zu 950 in 1,5s" (fahren), "halten 1s" (stillhalten), "pendeln 100-900@60 3s" (Hübe von-bis @ Takt pro Minute, Dauer), "stoßen 100-900@150 2s" (stoßend), "wiegen 100-900@40 3s" (weich und rund wie eine Sinuskurve - an den Enden sanft bremsen; gut für Zärtliches, Reiten, lange Züge), "zu 950 in 2s weich" bzw. "zu 50 in 3s abbremsend" (einzelne runde oder auslaufende Fahrt), "zittern 880-960@200 2s" (zittern), "rampe 100-950@40-180 4s" (immer schneller), oder ein Muster mit Dauer: ${Object.keys(PATTERN_INFO).filter(k => !/^(markenzeichen|duett|necken_bis_finale)$/.test(k)).join(', ')} (z. B. "spitze_necken mittel 3s"). Beispiele: "zu 960 in 2s weich | halten 0,8s | wiegen 500-900@40 4s | zu 60 in 2,5s abbremsend | halten 1,5s" oder "reiten 6s | halten 1s | stoßen 0-500@130 2s | gleiten 100-800@25 4s"`;
+const SIG_MOTION_SYNTAX = `Positionen 0 = ganz tief, 999 = ganz an der Spitze. Schritte: "zu 950 in 1,5s" (fahren), "halten 1s" (stillhalten), "pendeln 100-900@60 3s" (Hübe von-bis @ Takt pro Minute, Dauer), "stoßen 100-900@150 2s" (stoßend), "wiegen 100-900@40 3s" (weich und rund wie eine Sinuskurve - an den Enden sanft bremsen; gut für Zärtliches, Reiten, lange Züge), "zu 950 in 2s weich" bzw. "zu 50 in 3s abbremsend" (einzelne runde oder auslaufende Fahrt), "zittern 880-960@200 2s" (zittern), "rampe 100-950@40-180 4s" (immer schneller), oder ein Muster mit Dauer: ${Object.keys(PATTERN_INFO).filter(k => !/^(markenzeichen|duett|necken_bis_finale)$/.test(k)).join(', ')} (z. B. "spitze_necken mittel 3s"). Beispiele: "zu 960 in 2s weich | halten 0,8s | wiegen 500-900@40 5s | zittern 900-980@200 1,5s | halten 1,2s | zu 60 in 2,5s abbremsend | halten 1,5s | wiegen 100-600@30 4s" oder "gleiten 300-900@25 4s | halten 1s | reiten 8s | stoßen 0-500@130 2s | halten 1,5s | gleiten 100-800@25 4s"`;
 // keep: vorhandene Bewegung lebendiger machen statt neu erfinden - ihr Rhythmus ist ja schon bekannt
 async function sigMotionFor(c, keep) {
   const old = keep && parseSigMotion(c.sigMotion) ? String(c.sigMotion).trim() : '', magic = isMagicalFigure(c) || MAGIC_RE.test(c.signature || '');
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
   const sys = `Übersetze das Markenzeichen dieser Figur in eine Bewegungsfolge für ein Gerät (Erwachsenen-App). Die Folge soll sich unverwechselbar nach IHR anfühlen - Rhythmus, Pausen, Überraschung genau wie beschrieben.
 Figur: ${c.name}
+${sigEssence(c)}
 Markenzeichen: ${c.signature}
 Art am Gerät: ${(c.deviceStyle || '').trim() || deviceStyleAuto(c)}
-${old ? `BISHERIGE BEWEGUNG: ${old}\nTil kennt sie so. Behalte Ablauf, Pausen, Überraschung und ungefähre Länge - mach sie nur lebendiger: ersetze steife Fahrten und gleichförmige Teile durch weiche, natürliche.\n` : ''}${SIG_LIVELY}
+${old ? `BISHERIGE BEWEGUNG: ${old}\nTil kennt sie so. Behalte ihre Geste, ihre Pausen und die Überraschung als Kern. Mach sie lebendiger (steife Fahrten und gleichförmige Teile werden weich und natürlich) und gib ihr Auftakt und Ausklang, damit sie Zeit hat zu wirken.\n` : ''}${SIG_FIT} ${SIG_LIVELY}
 ${magic ? 'Sie ist ein magisches, übernatürliches Wesen: nimm mindestens ein ÜBERNATÜRLICH-Muster (wellenhub, huebchen, wellen_hoch, wellen_runter, schwebung) - eine Bewegung, die keine Hand kann.\n' : ''}${SIG_SHAPE} ${SIG_MOTION_SYNTAX}
 ${SIG_WORDS_ASK}
-Antworte NUR als JSON: {"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
-  let fallback = null; sigMotionFor.lastWords = '';
+${old ? 'Dazu "signature": ihr Markenzeichen-Text, behutsam an die Bewegung angepasst - dieselbe Handlung, ihr typischer Satz WÖRTLICH erhalten, Auftakt und Ausklang ergänzt, dritte Person, höchstens 380 Zeichen.\n' : ''}Antworte NUR als JSON: {${old ? '"signature": "...", ' : ''}"geraet": "...", "worte": [{"bei": 0, "text": "..."}]}`;
+  let best = null; const sec = m => rvSigInfo(m, magic).sec, nat = m => rvSigInfo(m, magic).natural; sigMotionFor.lastWords = sigMotionFor.lastSig = '';
+  const take = b => { sigMotionFor.lastWords = b.w; sigMotionFor.lastSig = old ? b.t : ''; return b.m; };
   for (let k = 0; k < 3; k++) {
-    const j = parseJsonLoose(await callProvider(provider, sys + (k ? '\nWICHTIG: genau diese Schreibweise, 3-8 Schritte, mindestens ein weicher, natürlicher Teil.' : ''), [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.6, Math.max(500, taskBudget('draft', 500)), { task: 'draft' }));
+    const j = parseJsonLoose(await callProvider(provider, sys + (k ? `\nWICHTIG: genau diese Schreibweise, 5-10 Schritte, zusammen mindestens ${SIG_MIN_S + 3} Sekunden, mindestens ein weicher, natürlicher Teil.` : ''), [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.6, Math.max(800, taskBudget('draft', 800)), { task: 'draft' }));
     const m = j && String(j.geraet || '').trim(); if (!m || m.length > 500 || !parseSigMotion(m)) continue;
-    const w = sigWordsFrom(j.worte, parseSigMotion(m));
-    if (rvSigInfo(m, magic).natural) { sigMotionFor.lastWords = w; return m; }
-    if (!fallback) fallback = [m, w];
+    const b = { m, w: sigWordsFrom(j.worte, parseSigMotion(m)), t: sigTextFrom(j, c) };
+    if (nat(m) && sec(m) >= SIG_MIN_S) return take(b);
+    if (!best || (nat(m) && !nat(best.m)) || (nat(m) === nat(best.m) && sec(m) > sec(best.m))) best = b;
   }
-  if (old) return old;   // nichts Besseres gekommen - dann bleibt ihre bisherige
-  if (fallback) { sigMotionFor.lastWords = fallback[1]; return fallback[0]; }
+  // Nichts ganz Passendes: das Beste nehmen, aber nie etwas Schlechteres als das, was sie schon hat
+  if (best && (!old || (nat(best.m) && (!nat(old) || sec(best.m) > sec(old))))) return take(best);
+  if (old) return old;
   throw new Error('keine gültige Bewegungsfolge');
 }
 function playSigMotion(c, quiet) {
@@ -762,7 +776,8 @@ Antworte NUR als JSON: {"notes": "...", "traits": ["..."], "core": "...", "style
 let fullRefresh = null;
 // Generationen: Ändert sich an einem Schritt etwas Grundsätzliches (z. B. wie Markenzeichen-Bewegungen gebaut werden),
 // wird hier die Zahl erhöht - dann fasst „Alle auf aktuellen Stand" nur diesen Teil bei allen Figuren neu an.
-const GEN = { mix: 1, sig: 2, sigMotion: 4 };   // 3: prägnante Motive mit gesprochenen Worten · 4: mit natürlicher Bewegung, Länge frei
+// WICHTIG: Kommt etwas Neues dazu, das Figuren betrifft, gehört es auch in „Alle auf aktuellen Stand" (refreshAllFigures) und in setupNewFigure.
+const GEN = { mix: 1, sig: 2, sigMotion: 5 };   // 3: prägnante Motive mit gesprochenen Worten · 4: mit natürlicher Bewegung · 5: länger, mit Auftakt und Ausklang, aus dem Charakter
 function genAll() { try { return JSON.parse(localStorage.getItem('companion_gen') || '{}'); } catch (e) { return {}; } }
 function genOf(id) { return genAll()[id] || {}; }
 function genSet(id, patch) { const g = genAll(); g[id] = Object.assign(g[id] || {}, patch); safeSet('companion_gen', JSON.stringify(g)); }
@@ -779,8 +794,8 @@ function genFill() {
   });
   if (n) safeSet('companion_gen', JSON.stringify(g));
 }
-// Markenzeichen am Gerät: gültig und mit mindestens einem natürlichen Teil - die Länge spielt keine Rolle
-function sigMotionFine(v) { const i = rvSigInfo(v.sigMotion, isMagicalFigure(v)); return i.ok && i.natural; }
+// Markenzeichen am Gerät: gültig, mit mindestens einem natürlichen (bei magischen Wesen auch übernatürlichen) Teil und lang genug, um zu wirken
+function sigMotionFine(v) { const i = rvSigInfo(v.sigMotion, isMagicalFigure(v)); return i.ok && i.natural && i.sec >= SIG_MIN_S; }
 // 5.47: Zeilen, die es im Charakterkern erst später gab. Nur bei Kernen in Zeilenform - frei geschriebene bleiben, wie sie sind.
 const CORE_LATER = [
   ['Vorlieben und Fetische', /vorlieben|fetisch/i, 'was sie besonders reizt und mit Til einmal ausprobieren möchte; zu ihr passend, einvernehmlich'],
@@ -824,6 +839,9 @@ async function refreshAllFigures(btn) {
     const coreList = figs().filter(x => coreMissing(x.v).length && !mixPlan.some(m => m.d.f === x.f));
     const faceList = figs().filter(x => needsPortrait(x.v) && (galleryPortrait(x.f.id) || (apiKeyFor('companion_apiKey_venice') && hasLookText(x.v) && !ageIssue(characterFromVersion(x.f))))), faceNew = faceList.filter(x => !galleryPortrait(x.f.id)).length;
     const lookList = figs().filter(x => (!x.v.phantom || !Object.keys(x.v.phantom).length) && (x.v.imageKey || (x.v.appearance || '').trim()) && !genOf(x.f.id).look);
+    // 5.50: Vorstellung fürs Durchwischen - auch bei allen, deren Text oder Markenzeichen gleich neu wird
+    const introList = () => figs().filter(x => introStale(x.f) && !ageIssue(characterFromVersion(x.f)));
+    const introIds = new Set(introList().concat(sigList(), motionList(), fieldList, coreList).map(x => x.f.id).concat(ruleList.filter(x => x.iss.some(i => i.k !== 'art')).map(x => x.id), mixPlan.map(m => m.d.f.id)));
     const mentions = relMentions(), wantRel = relList().length < Math.ceil(figs().length / 3) && Date.now() - (+localStorage.getItem('companion_relSuggestAt') || 0) > 7 * 86400000;
     if (apiKeyFor('companion_elevenKey') && !elevenVoiceCache.length) { try { await loadElevenVoices(true); } catch (e) { quietErr(e); } }
     const dupVoices = apiKeyFor('companion_elevenKey') ? voicesToSpread() : 0;
@@ -836,7 +854,8 @@ async function refreshAllFigures(btn) {
       faceList.length ? `• ${faceList.length} Figuren ohne Profilbild (${nm(faceList)}): ${faceNew ? `${faceNew} neue Bilder bei Venice (kosten Guthaben)` : ''}${faceNew && faceNew < faceList.length ? ', ' : ''}${faceNew < faceList.length ? `${faceList.length - faceNew} aus der Galerie` : ''}` : '',
       lookList.length ? `• ${lookList.length} Figuren: Bild-Merkmale erkennen` : '',
       sigList().length || mixPlan.length ? `• ${sigList().length + mixPlan.filter(m => (genOf(m.d.f.id).sig || 0) >= GEN.sig).length} neue Markenzeichen mit Gerätebewegung` : '',
-      motionList().length ? `• ${motionList().length} Markenzeichen behalten, nur die Gerätebewegung natürlicher (${nm(motionList())})` : '',
+      motionList().length ? `• ${motionList().length} Markenzeichen länger und natürlicher ausbauen, Geste und Satz bleiben (${nm(motionList())})` : '',
+      introIds.size ? `• ${introIds.size} ausführliche Vorstellungen fürs Durchwischen schreiben${localStorage.getItem('companion_ttsSource') === 'elevenlabs' ? ` (vertont wird jede einmal beim ersten Anhören, je etwa 700 ElevenLabs-Zeichen)` : ''}` : '',
       mentions.length ? `• ${mentions.length} Namen aus Beschreibungen in Beziehungen verschieben` : '',
       wantRel ? '• ein paar neue Beziehungen vorschlagen lassen' : '',
       dupVoices ? `• ${dupVoices} doppelte/fehlende Stimmen neu verteilen` : '',
@@ -867,7 +886,7 @@ async function refreshAllFigures(btn) {
     const SL = sigList();
     for (let i = 0; i < SL.length && !stopped(); i++) { const f = SL[i].f, n = latestVersion(f).name; step(`Markenzeichen ${i + 1}/${SL.length}: ${n} …`); try { const r = await freshSignature(characterFromVersion(f), otherSignatures(f.id)); upd(f, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }); genSet(f.id, { sig: GEN.sig, sigMotion: r.motion ? GEN.sigMotion : 0 }); sigs++; } catch (e) { sigFail.push(n + ': ' + e.message); } }
     const ML = motionList();
-    for (let i = 0; i < ML.length && !stopped(); i++) { const f = ML[i].f, n = latestVersion(f).name; step(`Bewegung ${i + 1}/${ML.length}: ${n} …`); try { const was = latestVersion(f), m = await sigMotionFor(characterFromVersion(f), true), w = sigMotionFor.lastWords || was.sigWords || ''; if (m !== was.sigMotion || w !== was.sigWords) { upd(f, { sigMotion: m, sigWords: w }); motions++; } genSet(f.id, { sigMotion: GEN.sigMotion }); } catch (e) { sigFail.push(n + ' (Bewegung): ' + e.message); } }
+    for (let i = 0; i < ML.length && !stopped(); i++) { const f = ML[i].f, n = latestVersion(f).name; step(`Bewegung ${i + 1}/${ML.length}: ${n} …`); try { const was = latestVersion(f), m = await sigMotionFor(characterFromVersion(f), true), w = sigMotionFor.lastWords || was.sigWords || ''; if (m !== was.sigMotion || w !== was.sigWords) { upd(f, Object.assign({ sigMotion: m, sigWords: w }, sigMotionFor.lastSig ? { signature: sigMotionFor.lastSig } : {})); motions++; } genSet(f.id, { sigMotion: GEN.sigMotion }); } catch (e) { sigFail.push(n + ' (Bewegung): ' + e.message); } }
     // 5. Beziehungen
     let relTaken = 0, relNew = 0;
     if (!stopped()) {
@@ -875,11 +894,14 @@ async function refreshAllFigures(btn) {
       relMentions().forEach(m => { const { text, clean } = relExtract(m); if (!text) return; upd(m.f, clean); const old = relGet(m.f, m.g) || {}; relSet(m.f, m.g, { kind: old.kind || '', text: [old.text, text].filter(Boolean).join(' ').slice(0, 600), by: old.by || 'du' }); relTaken++; });
       if (wantRel) { safeSet('companion_relSuggestAt', String(Date.now())); try { (await relSuggest()).forEach(x => { if (!relGet(x.fa, x.fb)) { relSet(x.fa, x.fb, { kind: x.kind, text: x.text, by: 'Vorschlag' }); relNew++; } }); } catch (e) { quietErr(e); } }
     }
+    // 5b. Vorstellungen - erst jetzt, wenn Charakter und Markenzeichen feststehen
+    let intros = 0; const IL = introList();
+    for (let i = 0; i < IL.length && !stopped(); i++) { step(`Vorstellung ${i + 1}/${IL.length}: ${IL[i].v.name} …`); try { await writeIntro(IL[i].f); intros++; } catch (e) { sigFail.push(IL[i].v.name + ' (Vorstellung): ' + e.message); } }
     // 6. Stimmen
     let voices = 0; if (!stopped() && dupVoices) { step('Stimmen …'); try { voices = await spreadVoices(null, true) || 0; } catch (e) { quietErr(e); } }
     try { renderFigureList(); } catch (e) { quietErr(e); }
     const Dn = charMapData().filter(d => d.ai), sim = Dn.length > 2 ? cmSimilarity(Dn) : null;
-    const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${faces ? `Profilbilder: ${faces}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Gerätebewegungen neu: ${motions}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
+    const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${faces ? `Profilbilder: ${faces}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Markenzeichen ausgebaut: ${motions}\n` : ''}${intros ? `Vorstellungen: ${intros}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
     logEvent('msg', { role: 'system', text: 'Alle auf aktuellen Stand: ' + msg.replace(/\n+/g, ' · ') });
     alert(msg);
   } catch (e) { alert('Abgebrochen: ' + e.message); }
@@ -1256,16 +1278,17 @@ async function renderSwipe() {
   stopSigMoment(true);
   if (parseSigMotion(v.sigMotion)) {
     // Häkchen „Markenzeichen spüren": an = beim Weiterwischen startet es auf jeder Karte von selbst; ▶ spielt es jetzt
-    const auto = () => localStorage.getItem('companion_swipeSigAuto') === '1';
+    const auto = () => localStorage.getItem('companion_swipeSigAuto') !== '0';
     const box = document.createElement('div');
     box.style.cssText = 'position:absolute; top:22px; left:14px; z-index:2; display:flex; gap:6px; align-items:center;';
-    box.innerHTML = `<label class="btn-secondary" style="display:flex; align-items:center; gap:6px; width:auto; padding:7px 10px; font-size:13px; margin:0; cursor:pointer;"><input type="checkbox" style="width:auto; margin:0;"${auto() ? ' checked' : ''}>🎛️ Markenzeichen spüren</label><button type="button" class="btn-secondary" style="width:auto; padding:7px 11px; font-size:13px;" title="Jetzt abspielen">▶</button>`;
+    box.innerHTML = `<label class="btn-secondary" style="display:flex; align-items:center; gap:6px; width:auto; padding:7px 10px; font-size:13px; margin:0; cursor:pointer;"><input type="checkbox" style="width:auto; margin:0;"${auto() ? ' checked' : ''}>🎛️ Markenzeichen</label><button type="button" class="btn-secondary" style="width:auto; padding:7px 11px; font-size:13px;" title="Jetzt abspielen">▶</button>`;
     ['pointerdown', 'pointerup'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation()));
     const cb = box.querySelector('input');
     cb.onchange = (e) => { e.stopPropagation(); safeSet('companion_swipeSigAuto', cb.checked ? '1' : '0'); if (cb.checked) playSigMoment(v, f.id); else stopSigMoment(true); };
     box.querySelector('button').onclick = (e) => { e.stopPropagation(); playSigMoment(v, f.id); };
     card.appendChild(box);
-    if (auto()) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') playSigMoment(v, f.id, { quiet: true }); }, 450);
+    // stellt sie sich gleich selbst vor, kommt das Markenzeichen danach (swvPlay) - nicht gleichzeitig
+    if (auto() && !(swv.on && loadIntroMap()[f.id])) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') playSigMoment(v, f.id, { quiet: true }); }, 450);
   }
   // Gesten
   let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false, moved = false;

@@ -604,24 +604,34 @@ async function openPitches(force, count) {
 // 5.33: Jede Karte bekommt ihre eigene Mischung aus WELT + SPIEL + WENDUNG - so liegen sie weit auseinander
 // (Elfenlichtung, SM-Höhle, Traumlandschaft …) und wiederholen sich selten.
 const PITCH_WORLDS = [
-  'eine Mondlichtung, auf der Elfen Fremde verführen, mit Glühwürmchen, Moos und Stimmen aus den Bäumen',
-  'eine SM-Höhle tief im Fels: Fackeln, Ketten, Andreaskreuz, Peitschen und Seile, mit klarem Codewort',
-  'eine Traumlandschaft, in der die Schwerkraft launisch ist, Meere am Himmel hängen und Wünsche Gestalt annehmen',
-  'ein schwebender Wolkenpalast mit seidenen Netzen und einem Hofstaat, der strenge Sitten hat',
-  'eine Unterwasserstadt in einer Luftkuppel, in der leuchtende Wesen an den Scheiben vorbeiziehen',
-  'das Boudoir einer Vampirfürstin in einem Schloss, in dem die Kerzen von selbst angehen',
-  'ein verbotener Tempel im Dschungel, dessen Priesterinnen ein uraltes Ritual brauchen',
-  'ein Piratenschiff im Sturm, dessen Kapitänin Gefangene nach eigenen Regeln behandelt',
-  'ein Harem-Zelt in der Wüste unter tausend Sternen, mit Ölen, Trommeln und Rauch',
-  'ein Raumschiff, auf dem eine neugierige außerirdische Besatzung menschliche Lust erforschen will',
-  'ein Hexenzirkel in einer Kräuterhütte mit Tränken, die Sinne vertauschen oder verstärken',
-  'ein Spiegelkabinett auf einem verlassenen Jahrmarkt, in dem die Spiegelbilder eigene Ideen haben',
-  'eine Eishöhle mit heißen Quellen, Fellen und Polarlicht',
-  'ein viktorianisches Sanatorium mit sehr eigenwilligen Behandlungsmethoden (alle spielen freiwillig)',
-  'eine Neon-Stadt der Zukunft mit einem Club, in dem man Empfindungen wie Drinks bestellt',
-  'ein verzauberter Kerker einer Drachenkönigin voller Gold, Seidenfesseln und Befehle',
-  'ein Alltagsort, der nachts kippt: Möbelhaus, Waschsalon, Museum, Seilbahn oder Aufzug',
-  'ein Götterbankett auf dem Olymp, bei dem ein Sterblicher die Unterhaltung ist',
+  ['magie', 'eine Mondlichtung, auf der Elfen Fremde verführen, mit Glühwürmchen, Moos und Stimmen aus den Bäumen'],
+  ['sm', 'eine SM-Höhle tief im Fels: Fackeln, Ketten, Andreaskreuz, Peitschen und Seile, mit klarem Codewort'],
+  ['traum', 'eine Traumlandschaft, in der die Schwerkraft launisch ist, Meere am Himmel hängen und Wünsche Gestalt annehmen'],
+  ['hof', 'ein schwebender Wolkenpalast mit seidenen Netzen und einem Hofstaat, der strenge Sitten hat'],
+  ['see', 'eine Unterwasserstadt in einer Luftkuppel, in der leuchtende Wesen an den Scheiben vorbeiziehen'],
+  ['gothic', 'das Boudoir einer Vampirfürstin in einem Schloss, in dem die Kerzen von selbst angehen'],
+  ['ritual', 'ein verbotener Tempel im Dschungel, dessen Priesterinnen ein uraltes Ritual brauchen'],
+  ['abenteuer', 'ein Piratenschiff im Sturm, dessen Kapitänin Gefangene nach eigenen Regeln behandelt'],
+  ['orient', 'ein Harem-Zelt in der Wüste unter tausend Sternen, mit Ölen, Trommeln und Rauch'],
+  ['scifi', 'ein Raumschiff, auf dem eine neugierige außerirdische Besatzung menschliche Lust erforschen will'],
+  ['magie', 'ein Hexenzirkel in einer Kräuterhütte mit Tränken, die Sinne vertauschen oder verstärken'],
+  ['jahrmarkt', 'ein Spiegelkabinett auf einem verlassenen Jahrmarkt, in dem die Spiegelbilder eigene Ideen haben'],
+  ['natur', 'eine Eishöhle mit heißen Quellen, Fellen und Polarlicht'],
+  ['historisch', 'ein viktorianisches Sanatorium mit sehr eigenwilligen Behandlungsmethoden (alle spielen freiwillig)'],
+  ['scifi', 'eine Neon-Stadt der Zukunft mit einem Club, in dem man Empfindungen wie Drinks bestellt'],
+  ['sm', 'ein verzauberter Kerker einer Drachenkönigin voller Gold, Seidenfesseln und Befehle'],
+  ['alltag', 'ein Alltagsort, der nachts kippt: Möbelhaus, Waschsalon, Museum, Seilbahn oder Aufzug'],
+  ['hof', 'ein Götterbankett auf dem Olymp, bei dem ein Sterblicher die Unterhaltung ist'],
+  ['reise', 'ein Nachtzug durch verschneite Berge, in dem sich die Abteile jede Stunde neu mischen'],
+  ['buehne', 'ein Filmset nach Drehschluss, auf dem die Kulissen noch stehen und jede eine Rolle behalten hat'],
+  ['sturm', 'ein Leuchtturm im Orkan, dessen Licht heute Nacht nicht ausgehen darf'],
+  ['buehne', 'ein altes Theater hinter dem Vorhang, mit Kostümfundus, Falltüren und einer Souffleuse'],
+  ['natur', 'eine eingeschneite Berghütte mit einem Kamin, zu wenig Decken und zu vielen Geheimnissen'],
+  ['krimi', 'ein Detektivbüro im Stil der vierziger Jahre: Regen, Jalousien, ein Fall mit falscher Fährte'],
+  ['alltag', 'ein nächtliches Radiostudio, in dem die Sendung weiterläuft und niemand etwas merken darf'],
+  ['garten', 'ein riesiges Gewächshaus bei Nacht, in dem seltene Blüten nur für eine Stunde aufgehen'],
+  ['krimi', 'ein Casino mit Hinterzimmer, in dem ein großer Coup geplant wird'],
+  ['werkstatt', 'eine Werkstatt voller kurioser Erfindungen, von denen nicht alle tun, was sie sollen'],
 ];
 const PITCH_GAMES = [
   'ein Ritual mit drei Prüfungen, jede gewagter', 'eine Gerichtsverhandlung, die Urteile sind körperlich', 'eine Auktion, bei der um Til geboten wird',
@@ -634,17 +644,53 @@ const PITCH_TWISTS = [
   'jede Berührung hat einen magischen Nebeneffekt', 'die Zeit läuft rückwärts oder in Schleifen', 'am Ende wartet eine zarte, unerwartet ehrliche Szene', 'ein Gegenstand entscheidet, wer als Nächste dran ist',
   'alles ist eine Prüfung, und nur Hingabe besteht sie', 'ein Gewitter oder Stromausfall sperrt alle ein',
 ];
+// 5.50: Die Grundstimmung unterscheidet Karten mehr als der Ort - deshalb bekommt jede ihre eigene
+const PITCH_MOODS = ['komisch und albern', 'zärtlich und langsam', 'streng und fordernd', 'geheimnisvoll, ein bisschen unheimlich', 'abenteuerlich und atemlos', 'frech, ein Wettkampf', 'träge und sinnlich', 'sehnsüchtig, ein Wiedersehen', 'verspielt und neugierig', 'dramatisch, viel steht auf dem Spiel'];
+// Was zuletzt dran war (Welten, Spiele, Wendungen, Stimmungen), kommt erst wieder, wenn der Rest durch ist
+function pitchUsed() { try { const a = JSON.parse(localStorage.getItem('companion_pitchThemes') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function pitchMix(count, rnd) {
-  const r = rnd || Math.random;
-  const draw = a => { const x = a.slice(); return () => x.splice(Math.floor(r() * x.length), 1)[0]; };
-  const w = draw(PITCH_WORLDS), g = draw(PITCH_GAMES), t = draw(PITCH_TWISTS);
-  return Array.from({ length: count }, () => ({ world: w(), game: g(), twist: t() }));
+  const r = rnd || Math.random, used = pitchUsed(), kinds = new Set(), out = [];
+  const draw = (all, txt, ok) => {
+    const recent = new Set(used.filter(u => all.some(x => txt(x) === u)).slice(-Math.floor(all.length * 0.6))), taken = new Set(out.flatMap(o => [o.world, o.game, o.twist, o.mood]));
+    const free = all.filter(x => !taken.has(txt(x)) && (!ok || ok(x))), fresh = free.filter(x => !recent.has(txt(x))), L = fresh.length ? fresh : free.length ? free : all;
+    return L[Math.floor(r() * L.length)];
+  };
+  const id = x => x;
+  for (let i = 0; i < count; i++) { const w = draw(PITCH_WORLDS, x => x[1], x => !kinds.has(x[0])); kinds.add(w[0]); out.push({ kind: w[0], world: w[1], game: draw(PITCH_GAMES, id), twist: draw(PITCH_TWISTS, id), mood: draw(PITCH_MOODS, id) }); }
+  return out;
 }
-function pitchWildBlock(count) {
-  const mix = pitchMix(count).map((m, i) => `Karte ${i + 1}: Welt: ${m.world}. Spiel: ${m.game}. Wendung: ${m.twist}.`).join('\n');
-  return `WILD UND VERRÜCKT (Tils Wunsch): Keine braven Standard-Abende (Kerzenlicht, Hotelzimmer, Wellness). Jede Karte spielt in einer ganz eigenen Welt und überrascht. Deine Zutaten - nimm sie als Ausgangspunkt, spinne sie weiter und erfinde eigene Einzelheiten:
-${mix}
-Die "scene" macht die Welt greifbar: wo genau, zwei Sinneseindrücke (Licht, Geruch, Klang), was dort bereitsteht, was die Figuren mit Til vorhaben und welche Wendung noch wartet. Titel kurz und knallig, Teaser mit Augenzwinkern. Alle Beteiligten sind erwachsen und wollen es; bei Fesseln, Peitsche und Co. gibt es ein Codewort.`;
+// 5.50: Die App legt fest, wer auf welche Karte kommt. Vorher stand „jede Figur höchstens auf einer Karte" nur als Bitte in der Anweisung,
+// und die immer gleichen Gegensätze, Beziehungen und offenen Serien schoben dieselbe Figur nach vorn (dreimal dieselbe bei drei Karten).
+function pitchPlan(count, pool, cards, seen, rnd) {
+  const r = rnd || Math.random, last = (cards || []).slice(0, 9), names = new Set();
+  const w = x => (seen[x.v.name] || 0) + last.reduce((t, c, i) => t + ((c.cast || []).includes(x.v.name) ? 5 - i * 0.4 : 0), 0) + r();
+  const order = pool.filter(x => !names.has(x.v.name) && names.add(x.v.name)).map(x => ({ x, w: w(x) })).sort((a, b) => a.w - b.w);
+  let sizes = count === 1 ? [[1, 2, 2, 3].filter(n => n !== ((last[0] || {}).cast || []).length)].map(a => a[Math.floor(r() * a.length)]) : [1, 2, 3, 2, 1].slice(0, count);
+  sizes = sizes.map(n => ({ n, r: r() })).sort((a, b) => a.r - b.r).map(o => o.n);
+  while (sizes.reduce((a, b) => a + b, 0) > order.length && Math.max(...sizes) > 1) sizes[sizes.indexOf(Math.max(...sizes))]--;
+  const slots = sizes.map(n => ({ n, figs: [], serie: null })), frei = order.slice(), nimm = o => { frei.splice(frei.indexOf(o), 1); return o.x; };
+  // Eine offene Serie darf weitergehen - aber höchstens auf einer Karte, nicht jedes Mal und nicht, wenn ihre Figuren gerade erst dran waren
+  const serien = Object.values(threadsAll()).filter(t => t && t.stand && (t.offen || []).length && (t.names || []).length && t.names.length <= 3 && t.names.every(n => order.some(o => o.x.v.name === n) && !last.slice(0, 6).some(c => (c.cast || []).includes(n)))).sort((a, b) => b.t - a.t);
+  if (serien.length && r() < 0.35) { slots[0].serie = serien[0]; slots[0].figs = serien[0].names.map(n => nimm(order.find(o => o.x.v.name === n))); }
+  slots.forEach(s => { if (!s.figs.length) s.figs = [frei.length ? nimm(frei[0]) : order[Math.floor(r() * order.length)].x]; });   // erst jede Karte ihre Hauptfigur …
+  let far = []; try { const D = charMapData().filter(d => d.ai); if (D.length >= 3) far = cmSimilarity(D).far.map(p => relKey(p.a.f.id, p.b.f.id)); } catch (e) { quietErr(e); }
+  slots.forEach(s => { while (!s.serie && s.figs.length < s.n && frei.length) {   // … dann, wer dazu passt: Beziehung oder Gegensatz zählt, wer lange nicht dran war aber mehr
+    const plus = o => s.figs.some(f => relGet(f.f, o.x.f)) ? 1.2 : s.figs.some(f => far.includes(relKey(f.f.id, o.x.f.id))) ? 0.9 : 0;
+    s.figs.push(nimm(frei.slice().sort((a, b) => (a.w - plus(a)) - (b.w - plus(b)))[0]));
+  } });
+  const mix = pitchMix(count, rnd); return slots.map((s, i) => Object.assign(s, { names: s.figs.map(x => x.v.name), mix: mix[i] }));
+}
+function pitchWildBlock(plan) {
+  if (typeof plan === 'number') plan = pitchMix(plan).map(mix => ({ mix }));
+  const eine = plan.length === 1;
+  return `WILD UND VERRÜCKT (Tils Wunsch): Keine braven Standard-Abende (Kerzenlicht, Hotelzimmer, Wellness). Jede Karte spielt in einer ganz eigenen Welt und überrascht. Das ist festgelegt - nimm es als Ausgangspunkt, spinne es weiter und erfinde eigene Einzelheiten:
+${plan.map((s, i) => { const m = s.mix; return `Karte ${i + 1}: ${s.names ? 'Besetzung: ' + s.names.join(' und ') + ' (genau diese). ' : ''}${s.serie ? `Setzt ihre offene Geschichte fort („Folge ${(s.serie.ep || 0) + 1}" im Titel): ${s.serie.next || s.serie.offen[0]}. ` : `Welt: ${m.world}. Spiel: ${m.game}. `}Wendung: ${m.twist}. Stimmung: ${m.mood}.`; }).join('\n')}
+${eine ? '' : 'Die Karten haben KEIN gemeinsames Thema: anderer Ort, anderes Spiel, anderer Ton, andere Art von Nähe. Wer zwei nebeneinander liest, darf sie nicht verwechseln können.\n'}Die "scene" macht die Welt greifbar: wo genau, zwei Sinneseindrücke (Licht, Geruch, Klang), was dort bereitsteht, was die Figuren mit Til vorhaben und welche Wendung noch wartet. Titel kurz und knallig, Teaser mit Augenzwinkern. Alle Beteiligten sind erwachsen und wollen es; bei Fesseln, Peitsche und Co. gibt es ein Codewort.`;
+}
+// Wie viel vom Wortschatz zweier Szenen ist gleich? (nur längere Wörter)
+function pitchSame(a, b) {
+  const W = t => new Set((String(t || '').toLowerCase().match(/\p{L}{6,}/gu) || []).map(x => x.slice(0, 8))), A = W(a), B = W(b); if (A.size < 6 || B.size < 6) return 0;
+  return [...A].filter(x => B.has(x)).length / Math.min(A.size, B.size);
 }
 function pitchCards(raw) {
   const j = parseJsonLoose(raw); if (j && Array.isArray(j.cards)) return j.cards;
@@ -661,42 +707,48 @@ async function makePitches(count) {
   const pool = surprisePool();
   if (!pool.length) { els.ptList.innerHTML = '<p class="hint" style="padding:90px 20px;">Erst ein paar Figuren anlegen.</p>'; return null; }
   const provider = localStorage.getItem('companion_llmProvider') || 'venice';
-  const R = relations();
   const old = pitchesToday();
   const recent = old ? old.cards.slice(0, 15).map(c => c.title).filter(Boolean) : [];
-  const zahl = ['eine', 'zwei', 'drei', 'vier', 'fünf'][count - 1];
-  // Mischen: wer zuletzt oft auf Karten war, rückt nach hinten - wer selten dran war, kommt nach vorn
   let seen = {}; try { seen = JSON.parse(localStorage.getItem('companion_pitchCast') || '{}'); } catch (e) { quietErr(e); }
-  const sel = pool.map(x => ({ x, w: (seen[x.v.name] || 0) + Math.random() * 1.5 })).sort((a, b) => a.w - b.w).slice(0, 10).map(o => o.x);
-  const coreBit = v => { const c = String(v.core || ''); const m = (c.match(/Motiv:[^\n|]*/) || [''])[0], vl = (c.match(/(Vorlieben[^:\n]*|Fetisch[^:\n]*):[^\n|]*/i) || [''])[0]; return (m || vl) ? ' | ' + [m, vl].filter(Boolean).join(' · ').slice(0, 220) : ''; };
-  const threads = Object.values(threadsAll()).filter(t => t && t.stand && (t.offen || []).length).sort((a, b) => b.t - a.t).slice(0, 3);
-  const sys = `Deine Figuren haben sich für heute Abend etwas für Til ausgedacht - ${count === 1 ? 'einen neuen Vorschlag' : zahl + ' verschiedene Vorschläge'}, wie Karten zum Aussuchen. Erwachsene, erotisch, verführerisch.
-Figuren (die oberen waren lange nicht mehr auf einer Karte - nehmt bevorzugt sie):
-${sel.map(x => '- ' + x.v.name + ': ' + figureGist(x.v) + coreBit(x.v)).join('\n')}
-${(() => { const o = cmOpposites(3); return o.length ? 'Laut Charakter-Karte die größten Gegensätze (ergeben spannende Paare): ' + o.join(' · ') + '\n' : ''; })()}${threads.length ? 'Offene Serien (eine Karte darf eine davon fortsetzen - dann genau diese Figuren und „Folge X" im Titel): ' + threads.map(t => t.names.join(' & ') + ' (Folge ' + (t.ep + 1) + '): ' + (t.next || t.offen[0])).join(' · ') : ''}
-${(() => { const L = relList().slice(0, 10); return L.length ? 'Beziehungen (eine Karte darf auf so einer Beziehung aufbauen): ' + L.map(x => latestVersion(x.fa).name + ' & ' + latestVersion(x.fb).name + ': ' + relText(x.r)).join('; ') : ''; })()}
-${recent.length ? 'Diese Karten gab es schon - mach etwas anderes (anderer Ort, andere Stimmung, andere Figuren): ' + recent.join(' · ') : ''}
-Regeln: ${count === 1 ? 'ein frischer, überraschender Vorschlag' : 'deutlich verschiedene Vorschläge - verschiedene Orte (von Fantasy bis Alltag, von zärtlich bis SM), verschiedene Konstellationen (allein, zu zweit, zu dritt), verschiedene Stimmungen'}. Jede Figur höchstens auf einer Karte. Wählt Konstellationen mit Spannung: Gegensätze (die Zarte mit der Strengen, die Erfahrene mit der Neugierigen), zwei, die sich necken oder heimlich anziehend finden, eine, die eine andere zu etwas überredet. Lasst die Vorlieben und Motive der Figuren die Idee tragen - z. B. eine Figur will heute ihren Fetisch mit Til ausleben, oder sie will vorsichtig etwas zum ersten Mal ausprobieren (langsam, mit viel Gefühl, dann mutiger). Nicht nur „immer wilder": eine Karte darf auch eine kleine Geschichte mit Wendung sein. Jede Karte: "title" (2-5 Wörter), "teaser" (ein verführerischer Satz, den eine der Figuren zu Til sagt, mit Namen davor), "cast" (Namen aus der Liste, 1-3), "scene" (3 Sätze Szenenbeschreibung für das Rollenspiel, Til mit „du" ansprechen). Genau ${count} Karte${count === 1 ? '' : 'n'}.
-${pitchWildBlock(count)}
-Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "..."}]}`;
+  const plan = pitchPlan(count, pool, old ? old.cards : [], seen);
+  const coreBit = v => { const c = String(v.core || ''); const m = (c.match(/Motiv:[^\n|]*/i) || [''])[0], vl = (c.match(/(Vorlieben[^:\n]*|Fetisch[^:\n]*):[^\n|]*/i) || [''])[0]; return (m || vl) ? ' | ' + [m, vl].filter(Boolean).join(' · ').slice(0, 220) : ''; };
+  const sysFor = open => { const n = open.length, zahl = ['eine', 'zwei', 'drei', 'vier', 'fünf'][n - 1], figs = open.flatMap(s => s.figs).filter((x, i, a) => a.indexOf(x) === i);
+    const rel = open.flatMap(s => s.figs.flatMap((x, i) => s.figs.slice(i + 1).map(y => { const q = relGet(x.f, y.f); return q ? x.v.name + ' & ' + y.v.name + ': ' + relText(q) : ''; }))).filter(Boolean);
+    return `Deine Figuren haben sich für heute Abend etwas für Til ausgedacht - ${n === 1 ? 'einen neuen Vorschlag' : zahl + ' verschiedene Vorschläge'}, wie Karten zum Aussuchen. Erwachsene, erotisch, verführerisch.
+Figuren:
+${figs.map(x => '- ' + x.v.name + ': ' + figureGist(x.v) + coreBit(x.v)).join('\n')}
+${rel.length ? 'Beziehungen: ' + rel.join('; ') : ''}
+${recent.length ? 'Diese Karten gab es schon - mach etwas anderes (anderer Ort, andere Stimmung): ' + recent.join(' · ') : ''}
+Regeln: Welt, Spiel und Stimmung geben das Thema vor; Motiv und Vorlieben der Figuren färben, wie sie es angehen - sie ersetzen das Thema nicht. Nutzt die Spannung zwischen den Figuren einer Karte: Gegensätze, zwei, die sich necken oder heimlich anziehend finden, eine, die die andere zu etwas überredet. Auf jeder Karte kommen NUR ihre eigenen Figuren vor, keine andere wird genannt. Jede Karte: "title" (2-5 Wörter), "teaser" (ein verführerischer Satz, den eine der Figuren zu Til sagt, mit Namen davor), "cast" (genau die Namen ihrer Besetzung), "scene" (3 Sätze Szenenbeschreibung für das Rollenspiel, Til mit „du" ansprechen). Genau ${n} Karte${n === 1 ? '' : 'n'}, in dieser Reihenfolge.
+${pitchWildBlock(open)}
+Antworte NUR als JSON: {"cards": [{"title": "...", "teaser": "...", "cast": ["..."], "scene": "..."}]}`; };
   const names = pool.map(x => x.v.name);
   const batch = Date.now().toString(36);
   const known = new Set((old ? old.cards : []).map(c => String(c.title || '').toLowerCase().trim()));
   // 5.36: bis zu zwei Versuche; was schiefgeht, steht im Protokoll und auf dem Bildschirm (vorher kamen still die alten Karten)
-  let fresh = [], why = '';
-  for (let v = 1; v <= 2 && !fresh.length; v++) {
-    let raw = '';
-    try { raw = await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], v === 1 ? 1.1 : 0.9, taskBudget('draft', 1200 + 900 * count), { task: 'draft' }); }
+  // 5.50: Jede Karte wird geprüft - falsche Besetzung oder dasselbe Thema wie eine andere zählt nicht; nur diese wird noch einmal erbeten
+  let why = '';
+  for (let v = 1; v <= 2 && plan.some(s => !s.card); v++) {
+    const open = plan.filter(s => !s.card); let raw = '';
+    try { raw = await callProvider(provider, sysFor(open), [{ role: 'user', content: 'Gib das JSON zurück.' }], v === 1 ? 1.1 : 0.9, taskBudget('draft', 1200 + 900 * open.length), { task: 'draft' }); }
     catch (e) { why = e.message; logEvent('msg', { role: 'system', text: `🃏 Karten: Versuch ${v} fehlgeschlagen - ${why}` }); continue; }
-    const got = pitchCards(raw);
-    fresh = got.slice(0, count).map((c, i) => {
-      const card = { key: batch + '_' + i, batch, made: Date.now(), isNew: true, title: String(c.title || ''), teaser: String(c.teaser || ''), scene: String(c.scene || ''), cast: (Array.isArray(c.cast) ? c.cast : [c.cast]).filter(Boolean).map(n => matchSpeakerName(String(n), names)).filter(Boolean) };
+    const got = pitchCards(raw), weg = []; let neu = 0;
+    got.forEach((c, i) => {
+      const cast = (Array.isArray(c.cast) ? c.cast : [c.cast]).filter(Boolean).map(n => matchSpeakerName(String(n), names)).filter(Boolean), title = String(c.title || ''), scene = String(c.scene || '');
+      const slot = (open[i] && !open[i].card && cast.some(n => open[i].names.includes(n)) && open[i]) || open.find(s => !s.card && cast.some(n => s.names.includes(n)));
+      const nein = !scene || !cast.length ? 'unvollständig' : known.has(title.toLowerCase().trim()) ? 'gibt es schon' : !slot ? 'falsche Besetzung (' + cast.join(', ') + ')'
+        : v === 1 && cast.some(n => !slot.names.includes(n)) ? 'fremde Figur dabei' : v === 1 && plan.map(s => s.card).filter(Boolean).concat(old ? old.cards.slice(0, 6) : []).some(o => pitchSame(o.scene, scene) > 0.5) ? 'zu ähnlich wie eine andere' : '';
+      if (nein) { weg.push(`„${title}": ${nein}`); return; }
+      const card = { key: batch + '_' + plan.indexOf(slot), batch, made: Date.now(), isNew: true, title, teaser: String(c.teaser || ''), scene, cast: cast.filter((n, k) => slot.names.includes(n) && cast.indexOf(n) === k) };
       if (Array.isArray(c.voice)) card.voice = pvClean(c.voice, card);
-      return card;
-    }).filter(c => c.scene && c.cast.length && !known.has(c.title.toLowerCase().trim()));
-    logEvent('msg', { role: 'system', text: `🃏 Karten: Versuch ${v} - ${got.length} gelesen, ${fresh.length} neu${fresh.length ? ': ' + fresh.map(c => c.title).join(' · ') : ''}` });
-    if (!fresh.length) { why = got.length ? 'nur bekannte Karten oder unbekannte Figuren' : 'die Antwort der KI war nicht lesbar'; if (!got.length) logEvent('msg', { role: 'system', text: '🃏 Antwort begann mit: ' + String(raw).slice(0, 160).replace(/\s+/g, ' ') + ' … endete mit: ' + String(raw).slice(-120).replace(/\s+/g, ' ') }); }
+      slot.card = card; known.add(title.toLowerCase().trim()); neu++;
+    });
+    logEvent('msg', { role: 'system', text: `🃏 Karten: Versuch ${v} - ${got.length} gelesen, ${neu} neu${neu ? ': ' + open.filter(s => s.card).map(s => `${s.card.title} (${s.card.cast.join(', ')})`).join(' · ') : ''}${weg.length ? ' - aussortiert: ' + weg.join('; ') : ''}` });
+    if (!neu) { why = got.length ? 'nur bekannte Karten oder unbekannte Figuren' : 'die Antwort der KI war nicht lesbar'; if (!got.length) logEvent('msg', { role: 'system', text: '🃏 Antwort begann mit: ' + String(raw).slice(0, 160).replace(/\s+/g, ' ') + ' … endete mit: ' + String(raw).slice(-120).replace(/\s+/g, ' ') }); }
   }
+  const fresh = plan.map(s => s.card).filter(Boolean);
+  if (fresh.length && fresh.length < count) showToast(`${fresh.length} von ${count} Karten sind gelungen - die übrigen waren zu ähnlich oder unvollständig`);
+  if (fresh.length) safeSet('companion_pitchThemes', JSON.stringify(pitchUsed().concat(plan.filter(s => s.card).flatMap(s => [s.mix.world, s.mix.game, s.mix.twist, s.mix.mood])).slice(-120)));
   if (!fresh.length) { showToast('Keine neuen Karten: ' + why + ' - bitte noch einmal versuchen', true); return null; }
   Object.keys(seen).forEach(k => seen[k] *= 0.85);   // langsam vergessen
   fresh.forEach(c => c.cast.forEach(n => seen[n] = (seen[n] || 0) + 1)); safeSet('companion_pitchCast', JSON.stringify(seen));
@@ -2877,10 +2929,6 @@ function openRelations(focusId, suggestions) {
       row.querySelector('.rv-ok').onclick = () => { relSet(x.fa, x.fb, { kind: x.kind, text: x.text, by: 'du' }); S.splice(i, 1); openRelations(focusId, S); }; sl.appendChild(row); }); };
   if (suggestions) showSug(suggestions);
   v.querySelector('.rv-sug').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '✨ Denke nach …'; try { const S = await relSuggest(); showSug(S); if (!S.length) showToast('Keine Vorschläge bekommen', true); } catch (err) { showToast('Vorschläge gingen nicht: ' + err.message, true); } b.disabled = false; b.textContent = '✨ Vorschläge'; };
-}
-// Für die Karten des Abends: die spannendsten Gegensätze unter den eingeschätzten Figuren
-function cmOpposites(k) {
-  try { const D = charMapData().filter(d => d.ai); if (D.length < 3) return []; return cmSimilarity(D).far.slice(0, k || 3).map(p => p.a.v.name + ' & ' + p.b.v.name); } catch (e) { return []; }
 }
 function openCharMap(noRate, viewId) {
   const D = charMapData(); if (!D.length) { showToast('Noch keine Figuren'); return; }
