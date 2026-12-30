@@ -863,7 +863,7 @@ async function refreshAllFigures(btn) {
       lookList.length ? `• ${lookList.length} Figuren: Bild-Merkmale erkennen` : '',
       sigList().length || mixPlan.length ? `• ${sigList().length + mixPlan.filter(m => (genOf(m.d.f.id).sig || 0) >= GEN.sig).length} neue Markenzeichen mit Gerätebewegung` : '',
       motionList().length ? `• ${motionList().length} Markenzeichen länger und natürlicher ausbauen, Geste und Satz bleiben (${nm(motionList())})` : '',
-      introIds.size ? `• ${introIds.size} ausführliche Vorstellungen fürs Durchwischen schreiben${localStorage.getItem('companion_ttsSource') === 'elevenlabs' ? ` (vertont wird jede einmal beim ersten Anhören, je etwa 1.100 Zeichen)` : ''}` : '',
+      introIds.size ? `• ${introIds.size} ausführliche Vorstellungen fürs Durchwischen schreiben${localStorage.getItem('companion_ttsSource') === 'elevenlabs' ? ` (vertont wird jede einmal beim ersten Anhören, je etwa 750 Zeichen)` : ''}` : '',
       mentions.length ? `• ${mentions.length} Namen aus Beschreibungen in Beziehungen verschieben` : '',
       wantRel ? '• ein paar neue Beziehungen vorschlagen lassen' : '',
       dupVoices ? `• ${dupVoices} doppelte/fehlende Stimmen neu verteilen` : '',

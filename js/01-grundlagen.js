@@ -1560,8 +1560,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.55';
+const APP_VERSION = '5.56';
 const CHANGELOG = [
+  { v: '5.56', date: '2026-12-30', items: [
+    'Vorstellungen beim Durchwischen sind etwa ein Drittel kürzer, auch der Teil am Schluss. Das spart Stimm-Guthaben. Fertige Aufnahmen bleiben, noch nicht vertonte schreibt „⟳ Alle auf aktuellen Stand“ kürzer neu.',
+  ] },
   { v: '5.55', date: '2026-12-30', items: [
     'Durchwischen steht jetzt im Bericht: welche Figur, ob das Markenzeichen am Gerät lief, wie schnell die Stimme kam und wie lange du geblieben bist.',
     '„⟳ Alle auf aktuellen Stand“ schreibt Vorstellungen neu, die noch nie vertont wurden. Dann kommt der Kommentar zum Markenzeichen erst nach der Vorstellung. Fertige Aufnahmen bleiben.',

@@ -3050,8 +3050,8 @@ function introFingerprint(v) {
   const source = localStorage.getItem('companion_ttsSource') || 'browser';
   return [source, source === 'elevenlabs' ? (v.elevenVoice || '') : (v.voice || ''), introTp(v)].join('|');
 }
-// 5.55: Text von vor 5.54 (kommentiert das Markenzeichen zu früh) und noch nie vertont: neu schreiben kostet fast nichts. Fertige Aufnahmen bleiben.
-const INTRO_FASSUNG = 2;
+// 5.55/5.56: Text einer älteren Fassung (Kommentar zu früh, zu lang) und noch nie vertont: neu schreiben kostet fast nichts. Fertige Aufnahmen bleiben.
+const INTRO_FASSUNG = 3, INTRO_MAX = 1000;   // 3 = kürzer (5.56)
 function introAlt(m) { return !!m && !m.fp && (m.w || 0) < INTRO_FASSUNG; }
 function introStale(f) { const v = latestVersion(f), m = loadIntroMap()[f.id]; return !!v && !v.isUser && !v.isNarrator && !!((v.notes || '').trim() || (v.core || '').trim()) && (!m || m.tp !== introTp(v) || introAlt(m)); }
 // Nur den Text schreiben (günstig). Vertont wird er einmal beim ersten Anhören; die alte Aufnahme fällt dann weg.
@@ -3070,11 +3070,11 @@ function introParts(text) {
 async function introText(v) {
   let best = '';
   for (let k = 0; k < 2; k++) {
-    let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v) + (k ? '\nWICHTIG: Sag die Bewegung NICHT an, setze genau einmal ||| und sprich danach noch mindestens ein Drittel des Textes weiter.' : ''), [{ role: 'user', content: 'Stell dich vor.' }], 0.95, taskBudget('chat', 1100), { persona: true, task: 'chat', wofuer: `Vorstellung ${v.name}` }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
-    if (t.length > 1500) t = trimCutReply(t.slice(0, 1500));
+    let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v) + (k ? '\nWICHTIG: Sag die Bewegung NICHT an, setze genau einmal ||| und sprich danach noch mindestens ein Drittel des Textes weiter. Höchstens 800 Zeichen insgesamt.' : ''), [{ role: 'user', content: 'Stell dich vor.' }], 0.95, taskBudget('chat', 1100), { persona: true, task: 'chat', wofuer: `Vorstellung ${v.name}` }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
+    const lang = t.length > INTRO_MAX; if (lang) t = trimCutReply(t.slice(0, INTRO_MAX));   // zu lang: einmal kürzer erbitten, erst dann abschneiden - sonst fehlt ihr Schlusssatz
     if (t.length < 40) continue;
-    if (!best || t.includes('|||')) best = t;
-    const P = introParts(t); if (!parseSigMotion(v.sigMotion) || (t.includes('|||') && P.tail.length > P.clean.length * 0.25 && !INTRO_ANSAGE.test(t))) return t;
+    if (!best || (t.includes('|||') && !(lang && k))) best = t;
+    const P = introParts(t); if (!lang && (!parseSigMotion(v.sigMotion) || (t.includes('|||') && P.tail.length > P.clean.length * 0.25 && !INTRO_ANSAGE.test(t)))) return t;
   }
   if (!best) throw new Error('keine brauchbare Vorstellung');
   return best;
@@ -3122,11 +3122,11 @@ Wer du bist: ${cleanNotes(v.notes, v.name).notes.slice(0, 2500)}
 Wesen: ${traits || '-'}
 ${(v.core || '').trim() ? 'Dein Kern: ' + String(v.core).replace(/\s*\n\s*/g, ' | ').slice(0, 1600) + '\n' : ''}So sprichst du: ${String(v.styleExamples || '').slice(0, 400)}
 ${sig ? 'Dein Markenzeichen: ' + sig.slice(0, 400) + '\n' : ''}${steps ? 'Was ich dabei spüre (wiederholt sich, solange du sprichst): ' + sigMotionHuman(steps).slice(0, 700) + '\n' : ''}
-900 bis 1300 Zeichen, frei gesprochen. Beginne ${einstieg} - nicht mit „Hallo, ich bin". Dein Name fällt irgendwo nebenbei.
+600 bis 800 Zeichen insgesamt (eher kurz und dicht als vollständig), frei gesprochen. Beginne ${einstieg} - nicht mit „Hallo, ich bin". Dein Name fällt irgendwo nebenbei.
 Darin steckt, in deiner Reihenfolge und nie als Aufzählung: etwas Greifbares aus deinem Leben; was dich antreibt und der Widerspruch in dir; was dich anmacht und welche Spielart ich mit dir bekomme; wie du mich behandeln würdest und was du von mir willst; etwas Persönliches, das man sich merkt.
 ${steps ? `Setze genau EINMAL das Zeichen ||| nach etwa der Hälfte. Dein Markenzeichen läuft an mir vom ersten Wort an. VOR dem Zeichen stellst du dich ganz normal vor, erzählst ruhig und verlierst kein Wort über die Bewegung, ohne Stöhnen. NACH dem Zeichen gehst du darauf ein. Du sagst es NICHT an (kein „los", kein „jetzt spürst du", kein „bist du bereit"), sondern man hört dir einfach an: Du tust es wirklich, während du weitersprichst. Dein Atem, deine Laute und halbe Sätze mischen sich hinein, passend zu dem, was ich gerade spüre; du reagierst darauf, wie es sich für dich anfühlt, genießt es auf deine Art und verrätst dabei noch mehr über dich und deine Vorlieben. Es steigert sich zum Ende hin.` : sig ? 'Im letzten Drittel tust du dein Markenzeichen mit mir, in der Gegenwart, und sprichst dabei weiter.' : 'Im letzten Drittel zeigst du mir, was dir gefällt, und sprichst dabei weiter.'}
 Der Schluss bleibt hängen: ein Satz, der nur von dir kommen kann und nach dem ich nicht weiterwischen will.
-${introTags(v) ? 'Audio-Tags in eckigen Klammern gehören dazu, etwa sechs bis zehn, die meisten im zweiten Teil und so, wie DU klingst: [lacht leise], [kichert], [seufzt], [flüstert], [haucht], [atmet tief], [atmet schwer], [keucht], [stöhnt leise], [stöhnt]. Dazu ausgeschriebene Laute wie „mmh" oder „ahh", wo sie natürlich kommen.' : 'Keine Klammern, keine Regieanweisungen - Laute schreibst du aus („mmh", „ahh").'}
+${introTags(v) ? 'Audio-Tags in eckigen Klammern gehören dazu, etwa vier bis sechs, die meisten im zweiten Teil und so, wie DU klingst: [lacht leise], [kichert], [seufzt], [flüstert], [haucht], [atmet tief], [atmet schwer], [keucht], [stöhnt leise], [stöhnt]. Dazu ausgeschriebene Laute wie „mmh" oder „ahh", wo sie natürlich kommen.' : 'Keine Klammern, keine Regieanweisungen - Laute schreibst du aus („mmh", „ahh").'}
 Alle sind erwachsen und wollen es. Keine Anführungszeichen, keine Erklärung - nur der gesprochene Text.`;
 }
 
