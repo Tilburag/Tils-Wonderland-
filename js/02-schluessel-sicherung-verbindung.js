@@ -322,6 +322,7 @@ function buildSessionExport(full) {   // 4.94: full = ungekürzt (Datei, Bericht
     `Erzählerstimme: ${narrator ? 'an' : 'aus'}`,
     `Aufbau: Live ${pace('live')}, Geschichte ${pace('story')}; Figuren wissen vom Gerät: ${deviceAware() ? 'ja' : 'nein'}; Bescheid vor erster Bewegung: ${readyCheckEnabled() ? 'ja' : 'nein'} (Stand: ${readyGate})`,
     `Musik: ${musicEnabled() ? (music.mood ? (MUSIC_STYLES[music.style] ? MUSIC_STYLES[music.style].label + ', ' : '') + MUSIC_MOODS[music.mood].label : 'an, noch nichts') + ', Lautstärke ' + Math.round(musicVolume() * 100) + ' %' : 'aus'}`,
+    welleProtokoll(),
     `Pulsgurt: ${hr.connected ? 'verbunden, ' + hr.bpm + ' (Ruhe ' + (hrRest() || '?') + '), bremst ab ' + (hrEdgeAt() || 'nie') : 'nicht verbunden'}`,
     `Raumklang: ${spatialEnabled() ? 'an (Raum ' + (spatial.roomKey || 'room') + ', Audio ' + (spatial.ctx ? spatial.ctx.state : 'noch nicht gestartet') + ')' : 'aus'}`,
     `Geräusche zur Handlung: ${sfxEnabled() ? 'an' : 'aus'}; Steuerfläche: ${motionWish.active ? wishWords().sp + ', ' + wishWords().st : 'nicht benutzt'}`,

@@ -2222,7 +2222,8 @@ test('5.58: Welle 2.0 über Bluetooth - hinzufügen, Muster, rein/raus, Kopplung
     edge.override = null; device1.connectNow(); await warte(500); zeilen = []; stroker.length = 0; device1.setMotion({ low: 200, high: 800, bpm: 40, texture: 'smooth' }); await warte(6500);
     o.kopp = zeilen.filter(l => /^XG/.test(l)); o.l0 = stroker.filter(l => /^L0/.test(l)).length; welle.koppel = 'gegen'; zeilen = []; welleStroke(100, 900, 500, 50, 950); o.gegen = zeilen.concat(welle.queue).join('|'); await warte(50); o.gegen += zeilen.join('|');
     zeilen = []; stopEverythingElse(); await warte(60); o.stopp = zeilen.join('|'); device1.setMotion({ texture: 'stop' }); await warte(1000); zeilen = []; await warte(900); o.nachStopp = zeilen.join('|');
-    o.maxTeil = maxTeil; dev.gatt.disconnect(); o.getrennt = !welleConnected(); return o;
+    o.maxTeil = maxTeil; const pk = () => buildSessionExport(true); o.p1 = pk().split('\n').find(l => /^Welle: /.test(l)); welleTrennen(); await warte(400); o.getrennt = !welleConnected(); o.pHand = /in der App getrennt/.test(pk());
+    await welleAddBle(); await warte(200); dev.gatt.disconnect(); await warte(1500); o.wieder = welleConnected(); const p = pk(); o.pAb = /von allein abgebrochen, zuletzt: Begrüßung/.test(p) && /wieder verbunden/.test(p) && (p.match(/antwortet - Welle 2\.0/g) || []).length === 3; o.p2 = p.split('\n').find(l => /^Welle: /.test(l)); return o;
   });
   expect(/Welle/.test(r.filter) && r.verbunden && /verbunden · Powerbank/.test(r.status) && /trennen/.test(r.knopf), 'Verbinden: ' + JSON.stringify([r.filter, r.verbunden, r.status, r.knopf]));
   expect(r.maxTeil <= 20, 'Bluetooth-Häppchen zu groß: ' + r.maxTeil);
@@ -2233,6 +2234,7 @@ test('5.58: Welle 2.0 über Bluetooth - hinzufügen, Muster, rein/raus, Kopplung
   expect(r.l0 >= 3 && r.kopp.length >= 3 && r.kopp.some(l => /^XG9\d\d:/.test(l)) && r.kopp.some(l => /^XG\d{1,2}:/.test(l)), 'Kopplung: ' + r.l0 + ' ' + r.kopp.join('|')); expect(/XG0:500:/.test(r.gegen), 'gegenläufig: ' + r.gegen);
   expect(/DSTOP/.test(r.stopp) && !/XG|XP|XF/.test(r.nachStopp), 'Stopp: ' + r.stopp + ' / ' + r.nachStopp);
   expect(/Eigenbau „Welle“/.test(r.block) && /edge rein/.test(r.block) && /Lieblingsmuster/.test(r.block), 'Prompt fehlt'); expect(r.getrennt, 'Trennen');
+  expect(/verbunden \(Bluetooth\), Welle 2\.0 7 Motoren, Powerbank, Kraft 100 %/.test(r.p1) && /abgebrochen: 1×/.test(r.p2) && r.pHand && r.pAb && r.wieder, 'Protokoll: ' + JSON.stringify([r.p1, r.p2, r.pHand, r.pAb, r.wieder]));
   expect(!errors.length, errors.join(' | ')); await ctx.close();
 });
 

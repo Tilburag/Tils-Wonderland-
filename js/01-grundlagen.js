@@ -1564,8 +1564,11 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.59';
+const APP_VERSION = '5.60';
 const CHANGELOG = [
+  { v: '5.60', date: '2026-12-30', items: [
+    'Welle im Protokoll: Dort steht jetzt, ob der ESP antwortet, ob du getrennt hast oder die Verbindung von allein abbrach, was zuletzt lief, der Motortest und deine Einstellungen.',
+  ] },
   { v: '5.59', date: '2026-12-30', items: [
     'Behoben: Eine Stimme las die ganze Antwort mit allen Namen vor. Ursache war der volle kleine Speicher - die Figuren kamen nicht in die Besetzung. Die App schafft jetzt selbst Platz und holt Figuren dazu, die in der Antwort sprechen.',
     'Speicher: Vorschaubilder werden in Stufen verkleinert, bevor es eng wird. Die Originale bleiben unverändert in der Galerie.',

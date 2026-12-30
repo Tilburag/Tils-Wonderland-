@@ -133,7 +133,13 @@ function w7Word(cue) {
 const welleKoppelWahl = () => localStorage.getItem('companion_welleKoppel') || 'mit';
 const welleKoppel = () => welleKoppelWahl() === 'aus' ? 'aus' : welle.koppel || welleKoppelWahl();
 const WELLE_BLE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+// 5.60: Alles Wichtige zur Welle steht im Protokoll: Antwort des ESP, Grund einer Trennung, Motortest, gestartete Muster
+const welleLog = t => logEvent('msg', { role: 'system', text: '〰 Welle: ' + t });
+function welleProtokoll() {
+  return `Welle: ${welleConnected() ? `verbunden (${welle.tx ? 'Bluetooth' : 'WLAN'}), ${welle.antwort || 'noch keine Antwort'}${welle.info ? ', ' + welle.info : ''}` : 'nicht verbunden'}, Kraft ${Math.round(welleKraft() * 100)} %, Kopplung ${welleKoppelWahl()}, Trennung ${localStorage.getItem('companion_welleTrenn') || '80'}, Verzögerung ${localStorage.getItem('companion_welleLag') || '0'} ms, von allein abgebrochen: ${welle.abbruch || 0}×`;
+}
 function welleOnReply(text) {
+  if (/Welle \d/.test(text) && !welle.gemeldet) { welle.gemeldet = true; welle.antwort = text.trim().slice(0, 40); welleLog('antwortet - ' + welle.antwort); }
   let m; if ((m = text.match(/Welle (\d+)\.(\d+)/))) { if (!welle.v2) { welle.v2 = +m[1] >= 2; welle.want7 = ''; if (welle.v2) { welleLine('XT' + (localStorage.getItem('companion_welleTrenn') || '80')); logEvent('msg', { role: 'system', text: 'Welle erkannt: Version ' + m[1] + '.' + m[2] + ', 7 Motoren' }); } } welleUi(); }
   if ((m = text.match(/XB\s+([\d.]+V\s+\d+%)/))) { welle.info = 'Akku ' + m[1]; welleUi(); } else if (/XB\s+Powerbank/.test(text)) { welle.info = 'Powerbank'; welleUi(); }
 }
@@ -160,22 +166,26 @@ async function welleBleLink() {
   const dev = welle.dev, server = await dev.gatt.connect(), svc = await server.getPrimaryService(WELLE_BLE);
   const tx = await svc.getCharacteristic(WELLE_BLE.replace('0001', '0002')), rx = await svc.getCharacteristic(WELLE_BLE.replace('0001', '0003'));
   let puffer = ''; const dec = new TextDecoder(); rx.addEventListener('characteristicvaluechanged', ev => { puffer += dec.decode(ev.target.value); let i; while ((i = puffer.indexOf('\n')) >= 0) { welleOnReply(puffer.slice(0, i)); puffer = puffer.slice(i + 1); } if (puffer.length > 500) puffer = ''; });
-  await rx.startNotifications(); welle.queue = []; welle.v2 = true; welle.want7 = ''; welle.tx = tx; welleLine('D0'); welleLine('XT' + (localStorage.getItem('companion_welleTrenn') || '80')); welleLine('XB'); welleUi();
+  await rx.startNotifications(); welle.queue = []; welle.v2 = true; welle.want7 = ''; welle.tx = tx; welle.gemeldet = false; welle.seit = Date.now(); welleLine('D0');
+  setTimeout(() => { if (welle.tx === tx && !welle.gemeldet) welleLog('verbunden, antwortet aber nicht - läuft das richtige Programm auf dem ESP?'); }, 4000);
+  welleLine('XT' + (localStorage.getItem('companion_welleTrenn') || '80')); welleLine('XB'); welleUi();
 }
 async function welleAddBle() {
   if (welle.tx) { welleTrennen(); return; }
   if (!navigator.bluetooth) { showToast('Dieser Browser kann kein Bluetooth. Nimm Chrome auf Android oder am Rechner - oder „Im WLAN suchen“.', true); return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'Welle' }], optionalServices: [WELLE_BLE] });
-    if (welle.dev !== dev) { welle.dev = dev; dev.addEventListener('gattserverdisconnected', () => { welle.tx = null; welle.queue = []; welle.laeuft = false; welleUi(); logEvent('msg', { role: 'system', text: 'Welle: Bluetooth getrennt' }); if (welle.wantBle) welleBleRetry(0); }); }
+    if (welle.dev !== dev) { welle.dev = dev; dev.addEventListener('gattserverdisconnected', () => { welle.tx = null; welle.queue = []; welle.laeuft = false; welleUi();
+      const sek = Math.round((Date.now() - (welle.seit || Date.now())) / 1000), tat = welle.zuletzt ? `, zuletzt: ${welle.zuletzt}` : '';
+      if (welle.wantBle) { welle.abbruch = (welle.abbruch || 0) + 1; welleLog(`Verbindung nach ${sek} s von allein abgebrochen${tat} - verbinde neu. Passiert das beim Anlaufen der Motoren, bricht meist die Spannung ein.`); welleBleRetry(0); } else welleLog(`in der App getrennt (nach ${sek} s)`); }); }
     if (welle.want) { welle.want = false; clearTimeout(welle.retry); try { welle.ws && welle.ws.close(); } catch (e) { quietErr(e); } welle.ws = null; }
     welle.wantBle = true; welleUi(); await welleBleLink(); logEvent('msg', { role: 'system', text: 'Welle verbunden (Bluetooth)' }); showToast('Welle verbunden - die Figuren können sie jetzt benutzen');
     welleHallo();
-  } catch (e) { welle.wantBle = !!welle.tx; welleUi(); if (!/cancel|abgebrochen|chosen/i.test(e.message)) showToast('Welle: ' + e.message, true); }
+  } catch (e) { welle.wantBle = !!welle.tx; welleUi(); if (!/cancel|abgebrochen|chosen/i.test(e.message)) { showToast('Welle: ' + e.message, true); welleLog('Verbinden fehlgeschlagen - ' + e.message); } }
 }
 function welleBleRetry(n) {
-  if (!welle.wantBle || welle.tx || n > 20) { if (n > 20) { welle.wantBle = false; welleUi(); } return; }
-  clearTimeout(welle.bleRetry); welle.bleRetry = setTimeout(async () => { if (!welle.wantBle || welle.tx) return; try { await welleBleLink(); showToast('Welle wieder verbunden'); } catch (e) { welleBleRetry(n + 1); } }, Math.min(8000, 1000 + n * 700));
+  if (!welle.wantBle || welle.tx || n > 20) { if (n > 20) { welle.wantBle = false; welleUi(); welleLog('nicht wiedergefunden, Suche beendet'); } return; }
+  clearTimeout(welle.bleRetry); welle.bleRetry = setTimeout(async () => { if (!welle.wantBle || welle.tx) return; try { await welleBleLink(); welleLog('wieder verbunden'); showToast('Welle wieder verbunden'); } catch (e) { welleBleRetry(n + 1); } }, Math.min(8000, 1000 + n * 700));
 }
 function welleTrennen() {
   welle.wantBle = false; clearTimeout(welle.bleRetry); const d = welle.dev;
@@ -183,7 +193,7 @@ function welleTrennen() {
   welle.koppel = ''; if (welle.want) welleToggle(); welleUi();
 }
 // kleine Begrüßung: einmal kurz von außen nach innen und zurück, damit man merkt, dass sie da ist
-function welleHallo() { edge.override = { kind: 'reinraus', ms: 700, amp: 0.4, t0: Date.now(), until: Date.now() + 1400 }; }
+function welleHallo() { welle.zuletzt = 'Begrüßung'; edge.override = { kind: 'reinraus', ms: 700, amp: 0.4, t0: Date.now(), until: Date.now() + 1400 }; }
 // Im WLAN suchen: letzte Adresse, welle.local, dann das Heimnetz (gleiches Netz wie Gerät 1)
 function welleProbe(ip, ms) {
   return new Promise(ok => {
@@ -260,11 +270,12 @@ async function welleProbe7() {
   if (!welleConnected()) { showToast('Die Welle ist nicht verbunden', true); return; }
   const orte = ['kopf', 'wölbung', 'hinten', 'damm', 'vorn', 'links', 'rechts'], amp = 0.8, lauf = welle.probe = {}, hin = ms => new Promise(r => setTimeout(r, ms));
   const st = t => { const el = document.getElementById('welleProbeStatus'); if (el) el.textContent = t; };
-  if (welle.v2) for (const i of [0, 1, 6, 2, 5, 3, 4]) { if (welle.probe !== lauf || !welleConnected()) return; st(`Jetzt: ${W7_NAMEN[i]}`); edge.override = { kind: 'ort', ort: '_' + i, t0: Date.now(), until: Date.now() + 1500, amp }; await hin(1700); }
-  if (welle.probe !== lauf) return; st('Jetzt: hinein und heraus'); edge.override = { kind: 'reinraus', ms: 1500, amp, t0: Date.now(), until: Date.now() + 6000 }; await hin(6200); if (welle.probe === lauf) { st('Fertig'); welle.probe = null; }
+  welleLog('Motortest gestartet');
+  if (welle.v2) for (const i of [0, 1, 6, 2, 5, 3, 4]) { if (welle.probe !== lauf || !welleConnected()) { welleLog('Motortest abgebrochen vor ' + W7_NAMEN[i]); return; } welle.zuletzt = 'Motortest ' + W7_NAMEN[i]; st(`Jetzt: ${W7_NAMEN[i]}`); edge.override = { kind: 'ort', ort: '_' + i, t0: Date.now(), until: Date.now() + 1500, amp }; await hin(1700); }
+  if (welle.probe !== lauf) return; st('Jetzt: hinein und heraus'); edge.override = { kind: 'reinraus', ms: 1500, amp, t0: Date.now(), until: Date.now() + 6000 }; await hin(6200); if (welle.probe === lauf) { st('Fertig'); welle.probe = null; welleLog('Motortest bis zum Ende gelaufen'); }
 }
 W7_NAMEN.forEach((n, i) => { W7_ORTE['_' + i] = [i]; });
-function welleMusterStart() { const s = document.getElementById('welleMuster'); if (!s) return; if (!edgeConnected()) { showToast('Die Welle ist nicht verbunden', true); return; } edgeCommand('edge ' + s.value + ' 30s'); }
+function welleMusterStart() { const s = document.getElementById('welleMuster'); if (!s) return; if (!edgeConnected()) { showToast('Die Welle ist nicht verbunden', true); return; } welle.zuletzt = 'Muster ' + s.value; welleLog('Muster ' + s.value + ' von Hand gestartet'); edgeCommand('edge ' + s.value + ' 30s'); }
 function welleStop() { welle.probe = null; edge.override = null; edgeSend(0, 0, true); }
 setTimeout(() => { try {
   const s = document.getElementById('welleMuster'); if (s) s.innerHTML = Object.entries(W7_MUSTER).map(([k, v]) => `<option value="${k}">${k} - ${v[1]}</option>`).join('');
