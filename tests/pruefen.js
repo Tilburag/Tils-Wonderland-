@@ -1547,21 +1547,23 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
     const r = await page.evaluate(async () => {
       const o = { confirms: [], alerts: [], calls: [] }; window.confirm = t => { o.confirms.push(t); return true; }; window.alert = t => { o.alerts.push(t); };
       const kern = 'Motiv: Sie will verstehen.\nEigenheiten: summt; zählt Schritte.\nSprechweise: ruhig.\nVorlieben und Fetische: Langsamkeit.\nWie sie die Geschichte lenkt: Schritt für Schritt.\nInnere Spannung: Nähe und Freiheit.';
-      const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 4s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
+      const basis = { gender: 'weiblich', appearance: 'Art: Mensch\nAlter: 34 Jahre\nHaare: braun', styleExamples: 'Komm, setz dich zu mir.', voiceDescription: 'warm adult voice', image: 'data:image/png;base64,iVBORw0KGgo=', phantom: { a: 'b' }, signature: 'Sie legt ihm die Hand auf die Brust, wartet drei Atemzüge und sagt leise: Jetzt.', sigMotion: 'wiegen 300-800@30 4s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]', core: kern, isUser: false, isNarrator: false };
       const mk = (id, name, traits, x) => ({ id, versions: [Object.assign({ v: 1, name, traits, notes: 'Sie ist Ärztin und denkt gern lange nach, bevor sie etwas sagt.', created: new Date().toISOString() }, basis, x)] });
-      figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
+      figureArchive = [mk('neu', 'Berta', ['a1'], {}), mk('alt', 'Cora', ['b1'], { image: '', notes: 'Haare: braun. ' + 'Sie ist Gärtnerin und mag Regen. '.repeat(40), core: 'Motiv: Sie will wachsen.\nEigenheiten: lacht viel.', sigMotion: 'zu 900 in 2s | halten 2s' }), mk('frei', 'Dora', ['c1'], { core: 'Eine freie Beschreibung ohne Zeilen, von Hand geschrieben.' })];
       relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
       const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
       callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : 'anderes'; o.calls.push(k);
         return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 4s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
+      const cv = document.createElement('canvas'); cv.width = cv.height = 20; portraitFromText = async () => { o.bilder = (o.bilder || 0) + 1; return cv.toDataURL('image/png'); };
       const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
       await refreshAllFigures(btn); o.neuGleich = JSON.stringify(figureArchive[0]) === alt; o.freiGleich = JSON.stringify(figureArchive[2]) === frei;
-      const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length };
+      const c = latestVersion(figureArchive[1]); o.cora = { n: c.notes.length, core: c.core, sig: c.sigMotion, art: c.signature === basis.signature, versionen: figureArchive[1].versions.length, bild: !!(c.image && c.imageKey) };
       const vorher = o.calls.length; await refreshAllFigures(btn); o.zweiter = o.calls.length - vorher; o.label = btn.textContent === label; callProvider = echt;
       return o;
     });
     expect(r.neuGleich && r.freiGleich, 'fertige Figuren unverändert: ' + JSON.stringify(r));
     expect(r.confirms.length === 1 && /Cora/.test(r.confirms[0]) && !/Berta|Dora/.test(r.confirms[0]) && !/bunten Mix/.test(r.confirms[0]), 'Liste: ' + r.confirms);
+    expect(/1 Figuren ohne Profilbild \(Cora\): 1 neue Bilder/.test(r.confirms[0]) && r.cora.bild && r.bilder === 1, 'Profilbild: ' + JSON.stringify([r.confirms, r.cora, r.bilder]));
     expect(r.cora.n < 300 && /^Motiv: Sie will wachsen/.test(r.cora.core) && /Vorlieben und Fetische: Sie mag/.test(r.cora.core) && /Wie sie die Geschichte lenkt: Sie baut/.test(r.cora.core) && /Innere Spannung/.test(r.cora.core) && /stoßen/.test(r.cora.sig) && r.cora.art && r.cora.versionen > 1, 'Cora: ' + JSON.stringify(r.cora));
     expect(r.calls.sort().join() === 'bewegung,kern,regeln' && r.zweiter === 0 && /nichts zu tun/.test(r.alerts[r.alerts.length - 1]) && r.label, 'Aufrufe: ' + JSON.stringify([r.calls, r.zweiter, r.alerts]));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
@@ -1589,6 +1591,40 @@ test('5.47: PIN-Fehlversuche überstehen Neuladen, Bewegung fragt einmal nach, M
     });
     expect(r.gut[1] === 1 && r.zweit[0][0].low === 2 && r.zweit[1] === 2 && r.leer[0] === 'Fehler' && r.leer[1] === 2 && r.netz[0] === '402' && r.netz[1] === 1 && r.vorbei[1] === 1, 'Bewegung: ' + JSON.stringify(r));
     expect(r.w.join() === '60000,180000,600000' && r.hoch === 1 && r.q === 0, 'Upload: ' + JSON.stringify(r));
+    expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+  } finally { await ctx.close(); }
+});
+
+test('5.48: Neue Figuren bekommen ein Profilbild - Geschichte nach denselben Regeln, leere Vorlage erst beim Sichern, Fehler wird nachgeholt', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  try {
+    const r = await page.evaluate(async () => {
+      const o = {}, warte = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < (ms || 9000)) await new Promise(z => setTimeout(z, 40)); return !!f(); };
+      const cv = document.createElement('canvas'); cv.width = 40; cv.height = 60; cv.getContext('2d').fillRect(0, 0, 40, 60); const bild = cv.toDataURL('image/png');
+      const echt = [callProvider, portraitFromText, queuePortfolio, autoPhantom]; let kaputt = 0; const bilder = [], mappen = [], anweisung = []; let jung = 1;
+      const fig = (name, x) => Object.assign({ name, gender: 'weiblich', appearance: 'Art: Mensch\\nAlter: 36 Jahre\\nHaare: rot', voiceDescription: 'adult voice', traits: [], notes: 'Sie ist Kapitänin und liebt den Wind.', styleExamples: 'Halt dich fest.' }, x);
+      portraitFromText = async c => { bilder.push(c.name); if (kaputt) { kaputt--; throw new Error('500: weg'); } return bild; };
+      queuePortfolio = id => { mappen.push(latestVersion(getFigure(id)).name); }; autoPhantom = async id => { latestVersion(getFigure(id)).phantom = { a: 'b' }; };
+      callProvider = async (p, sys) => { if (/Du entwirfst eine Szene/.test(sys)) { anweisung.push(sys); const a = jung ? 'Alter: 17 Jahre' : 'Alter: 36 Jahre'; jung = 0; return JSON.stringify({ scene: 'Ein Hafen.', characters: [fig('Runa Test', { appearance: a }), fig('Mara Test'), { name: 'Ich', isUser: true, gender: 'maennlich', notes: 'ruhig' }] }); }
+        if (/Ergänze NUR die fehlenden/.test(sys)) return JSON.stringify({ signature: 'Sie zieht ihn am Kragen zu sich und flüstert: Kurs halten, bis ich etwas anderes sage.', core: 'Motiv: Freiheit.' }); if (/Übersetze das Markenzeichen/.test(sys)) return JSON.stringify({ geraet: 'wiegen 200-700@35 4s | stoßen 100-900@70 2s', worte: [] }); return ''; };
+      { const t = Date.now(); await warte(() => Date.now() - t > 1800 && !newFig.busy && !Object.keys(newFigList()).length); bilder.length = mappen.length = 0; }   // erst die Startfiguren fertig werden lassen
+      const vor = new Set(figureArchive.map(f => f.id)), neu = n => { const f = figureArchive.find(x => !vor.has(x.id) && latestVersion(x).name === n); return f && latestVersion(f); };
+      await draftSceneAndCast('venice', 'Hafen');
+      const fertig = v => v && v.image && v.imageKey && v.core && v.sigMotion; await warte(() => fertig(neu('Runa Test')) && fertig(neu('Mara Test')) && mappen.length === 2);
+      o.geschichte = ['Runa Test', 'Mara Test'].map(n => !!fertig(neu(n))); o.ich = !neu('Ich').image; o.besetzung = characters.filter(c => !c.isUser).every(c => c.image && c.core); o.versuche = anweisung.length; o.regeln = anweisung.every(a => a.includes(FIGURE_RULES)) && /PFLICHT/.test(anweisung[1]); o.mappen = mappen.slice().sort().join();
+      o.warteliste = Object.keys(newFigList()).length; o.bilder = bilder.length; o.fassungen = figureArchive.filter(f => !vor.has(f.id)).every(f => f.versions.length === 1);
+      // leere Vorlage: nichts, bis sie mit Inhalt gesichert ist
+      els.newFigureBtn.click(); await warte(() => Object.values(newFigList()).some(x => x.leer)); o.leer = bilder.length === o.bilder; const c = editingChar; Object.assign(c, { name: 'Leni Test', appearance: 'Alter: 41 Jahre', notes: 'Sie ist Schmiedin.' }); storeCharacterVersion(c, false); newFigureSaved(c.figureId); await warte(() => fertig(neu('Leni Test'))); o.vorlage = !!fertig(neu('Leni Test')) && neu('Leni Test').notes === 'Sie ist Schmiedin.'; o.editor = !!editingChar.image;
+      // beide Versuche scheitern -> bleibt auf der Liste, nächster Start holt es nach
+      kaputt = 2; const f = addFigureToArchive(sanitizeSingleCharacter(fig('Ida Test'))); await warte(() => newFigList()[f.id] && latestVersion(f).sigMotion && !newFig.busy); o.ohne = !latestVersion(f).image && newFigList()[f.id].n === 1; newFig.seen.clear(); await newFigRun(); o.nachgeholt = !!latestVersion(f).image && !newFigList()[f.id];
+      // Porträt nur in der Galerie -> wird ohne neues Bild übernommen, gleichzeitig nur einmal
+      const n = bilder.length, h = { id: 'galtest', versions: [Object.assign({ v: 1 }, sanitizeSingleCharacter(fig('Gala Test')))] }; figureArchive.push(h); await galleryAdd(bild, 'image', ['galtest'], 'Portfolio · Porträt'); o.galerie = (await Promise.all([autoPortrait('galtest'), autoPortrait('galtest')])).join() + (bilder.length - n) + !!latestVersion(h).image; o.nochmal = await autoPortrait('galtest');
+      [callProvider, portraitFromText, queuePortfolio, autoPhantom] = echt; return o;
+    });
+    expect(r.geschichte.join() === 'true,true' && r.ich && r.besetzung && r.bilder === 2 && r.mappen === 'Mara Test,Runa Test' && r.fassungen && r.warteliste === 0, 'Geschichte: ' + JSON.stringify(r));
+    expect(r.versuche === 2 && r.regeln, 'Regeln: ' + JSON.stringify(r));
+    expect(r.leer && r.vorlage && r.editor && r.ohne && r.nachgeholt, 'Vorlage/Nachholen: ' + JSON.stringify(r));
+    expect(r.galerie === 'galerie,galerie0true' && r.nochmal === 'da', 'Galerie: ' + JSON.stringify(r));
     expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });

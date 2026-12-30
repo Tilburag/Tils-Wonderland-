@@ -402,7 +402,7 @@ els.copyLogBtn.onclick = async () => {
 // deinen Geräten von selbst gleich - über ein privates GitHub-Repository. Vor dem Hochladen wird alles mit deinem
 // Abgleich-Kennwort verschlüsselt (AES-256-GCM, Schlüssel per PBKDF2 aus dem Kennwort): wer das Repository sieht,
 // sieht nur Zufallsbytes. Das Kennwort verlässt das Gerät nie. Zusammengeführt wird je Eintrag - das Neuere gewinnt.
-const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg|quietErrors|pinFails)/;   // 5.47: PIN-Fehlversuche gelten nur für dieses Gerät
+const SYNC_SKIP_RE = /^companion_(sync|liveView|refreshProg|quietErrors|pinFails|newFigs)/;   // 5.47: PIN-Fehlversuche gelten nur für dieses Gerät
 const sync = { busy: false, key: null, keyFor: '', lastAt: 0, shas: {}, status: '', pendingReload: false, imgQueue: 0 };
 function syncCfg() { return { repo: (localStorage.getItem('companion_syncRepo') || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), token: (localStorage.getItem('companion_syncToken') || '').trim(), pass: localStorage.getItem('companion_syncPass') || '', images: localStorage.getItem('companion_syncImages') !== '0' }; }
 function syncOn() { const c = syncCfg(); return localStorage.getItem('companion_syncOn') === '1' && /^[\w.-]+\/[\w.-]+$/.test(c.repo) && c.token && c.pass.length >= 8; }

@@ -298,13 +298,12 @@ function castAgeProblems() {
   return characters.map(c => ({ c, issue: ageIssue(c) })).filter(x => x.issue);
 }
 
-function addFigureToArchive(c) {
-  // Neue Figur sofort einsatzfähig: Stimmbeschreibung und eine gewürfelte Stimme
-  if (c && !c.isUser) setTimeout(() => { try { const f = figureArchive.slice().reverse().find(x => (latestVersion(x) || {}).name === c.name); if (f) ensureVoiceReady(f.id); } catch (e) { quietErr(e); } }, 3000);
-  setTimeout(() => { try { const f = figureArchive[figureArchive.length - 1]; const v = f && latestVersion(f); if (v && !v.isUser && !v.isNarrator && v.name === c.name && apiKeyFor('companion_apiKey_venice')) queuePortfolio(f.id); } catch (e) { quietErr(e); } }, 1500);
-  if (c && !c.isUser && !c.isNarrator && (!c.phantom || !Object.keys(c.phantom).length)) setTimeout(() => { try { const f = figureArchive.find(x => (latestVersion(x) || {}).name === c.name); if (f) autoPhantom(f.id, 'neue Figur'); } catch (e) { quietErr(e); } }, 2500);
+// 5.48: Jede neue Figur - egal ob aus einem Satz, einer Geschichte, einem Text oder Paket - läuft durch dieselbe Einrichtung (queueNewFigure).
+// Vorher suchten drei Zeitgeber die Figur über den Namen und „die letzte im Archiv": entstanden mehrere auf einmal, bekam nur die letzte Bilder.
+function addFigureToArchive(c, opts) {
   const figure = { id: newFigureId(), versions: [versionFromCharacter(c, 1)] };
   figureArchive.push(figure);
+  if (c && !c.isUser && !(opts && opts.hold)) setTimeout(() => { try { queueNewFigure(figure.id); } catch (e) { quietErr(e); } }, 1500);
   return figure;
 }
 
@@ -1790,10 +1789,71 @@ function withLookTags(prompt, cast) {
   return p;
 }
 
+// Porträt allein aus der Beschreibung - für den Knopf „Generieren" und für das automatische Profilbild (autoPortrait)
+async function portraitFromText(c, key) {
+  let model = modelFor('companion_imageModel') || 'venice-sd35';
+  let imagePrompt = '';
+  try {
+    imagePrompt = await writeImagePrompt(buildPortraitRequest(c), 'Gib den Bild-Prompt zurück.', 0.8, 800);
+  } catch (err) {
+    addMsg('system', `Bildbeschreibung für ${c.name} misslungen (${err.message}) - nutze eine einfache Beschreibung.`);
+  }
+  if (!imagePrompt) imagePrompt = fallbackPortraitPrompt(c);
+
+  // Belt and braces: the text model translates the figure into English and can
+  // drop the gender on the way. Stating it in front of the prompt costs
+  // nothing and removes the most common way a portrait comes out wrong.
+  const genderWord = { weiblich: 'a woman', maennlich: 'a man', divers: 'a non-binary person' }[c.gender];
+  if (genderWord && !new RegExp(genderWord.replace(/^an? /, ''), 'i').test(imagePrompt)) {
+    imagePrompt = `Portrait of ${genderWord}. ` + imagePrompt;
+  }
+  // Die feste Kurzbeschreibung steht vorn - sie trägt das Gesicht.
+  try {
+    const tag = await ensureLookTag(c);
+    if (tag && !imagePrompt.toLowerCase().includes(tag.slice(0, 40).toLowerCase())) imagePrompt = `${tag}. ${imagePrompt}`;
+  } catch (e) { /* ohne festen Teil geht es auch */ }
+  const species = speciesInfo(c.appearance);
+  imagePrompt = shapeForSpecies(imagePrompt, species);
+  const fantasyModel = (localStorage.getItem('companion_fantasyImageModel') || '').trim();
+  if (species.nonHuman && fantasyModel) model = fantasyModel;
+  const colors = species.color ? [species.color] : [];
+  // Anführungszeichen im Prompt verleiten Bildmodelle, den Text als Schrift
+  // ins Bild zu setzen - sie fliegen raus.
+  const finalPrompt = imagePrompt.replace(/["„“”]/g, '').slice(0, 1250) + styleSuffix(species.nonHuman, colors) + ' No text, no captions.';
+  logEvent('msg', { role: 'system', text: `Porträt ${c.name} (${model}${species.nonHuman ? ', Fantasiewesen' + (species.color ? ' ' + species.color : '') : ''}): ${finalPrompt.slice(0, 500)}` });
+
+  const res = await fetch('https://api.venice.ai/api/v1/image/generate', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      prompt: finalPrompt.slice(0, 1450),
+      seed: figureSeed(c),
+      negative_prompt: negativeFor(species.nonHuman, colors,
+        species.color && species.hair && species.hair !== species.color ? species.color : null),
+      width: 832,
+      height: 1216,
+      format: 'webp',
+      safe_mode: false,
+      hide_watermark: true,
+    })
+  });
+  if (!res.ok) {
+    let detail = '';
+    try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) { quietErr(e); }
+    throw new Error(res.status + (detail ? ': ' + detail : ''));
+  }
+  const body = await res.json();
+  const base64 = (Array.isArray(body.images) && body.images[0])
+    || (body.data && body.data[0] && body.data[0].b64_json)
+    || '';
+  if (!base64) throw new Error('Die Antwort enthielt kein Bild.');
+
+  return 'data:image/webp;base64,' + base64;
+}
 async function generateCharacterImage(c, button) {
   const key = apiKeyFor('companion_apiKey_venice');
   if (!key) { addMsg('system', 'Für Profilbilder wird ein Venice-Schlüssel gebraucht.'); return; }
-  let model = modelFor('companion_imageModel') || 'venice-sd35';
 
   const previous = button.textContent;
   button.disabled = true;
@@ -1823,64 +1883,7 @@ async function generateCharacterImage(c, button) {
   }
   delete c._freshPortrait;
   try {
-    let imagePrompt = '';
-    try {
-      imagePrompt = await writeImagePrompt(buildPortraitRequest(c), 'Gib den Bild-Prompt zurück.', 0.8, 800);
-    } catch (err) {
-      addMsg('system', `Bildbeschreibung für ${c.name} misslungen (${err.message}) - nutze eine einfache Beschreibung.`);
-    }
-    if (!imagePrompt) imagePrompt = fallbackPortraitPrompt(c);
-
-    // Belt and braces: the text model translates the figure into English and can
-    // drop the gender on the way. Stating it in front of the prompt costs
-    // nothing and removes the most common way a portrait comes out wrong.
-    const genderWord = { weiblich: 'a woman', maennlich: 'a man', divers: 'a non-binary person' }[c.gender];
-    if (genderWord && !new RegExp(genderWord.replace(/^an? /, ''), 'i').test(imagePrompt)) {
-      imagePrompt = `Portrait of ${genderWord}. ` + imagePrompt;
-    }
-    // Die feste Kurzbeschreibung steht vorn - sie trägt das Gesicht.
-    try {
-      const tag = await ensureLookTag(c);
-      if (tag && !imagePrompt.toLowerCase().includes(tag.slice(0, 40).toLowerCase())) imagePrompt = `${tag}. ${imagePrompt}`;
-    } catch (e) { /* ohne festen Teil geht es auch */ }
-    const species = speciesInfo(c.appearance);
-    imagePrompt = shapeForSpecies(imagePrompt, species);
-    const fantasyModel = (localStorage.getItem('companion_fantasyImageModel') || '').trim();
-    if (species.nonHuman && fantasyModel) model = fantasyModel;
-    const colors = species.color ? [species.color] : [];
-    // Anführungszeichen im Prompt verleiten Bildmodelle, den Text als Schrift
-    // ins Bild zu setzen - sie fliegen raus.
-    const finalPrompt = imagePrompt.replace(/["„“”]/g, '').slice(0, 1250) + styleSuffix(species.nonHuman, colors) + ' No text, no captions.';
-    logEvent('msg', { role: 'system', text: `Porträt ${c.name} (${model}${species.nonHuman ? ', Fantasiewesen' + (species.color ? ' ' + species.color : '') : ''}): ${finalPrompt.slice(0, 500)}` });
-
-    const res = await fetch('https://api.venice.ai/api/v1/image/generate', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        prompt: finalPrompt.slice(0, 1450),
-        seed: figureSeed(c),
-        negative_prompt: negativeFor(species.nonHuman, colors,
-          species.color && species.hair && species.hair !== species.color ? species.color : null),
-        width: 832,
-        height: 1216,
-        format: 'webp',
-        safe_mode: false,
-        hide_watermark: true,
-      })
-    });
-    if (!res.ok) {
-      let detail = '';
-      try { detail = JSON.stringify(await res.json()).slice(0, 200); } catch (e) { quietErr(e); }
-      throw new Error(res.status + (detail ? ': ' + detail : ''));
-    }
-    const body = await res.json();
-    const base64 = (Array.isArray(body.images) && body.images[0])
-      || (body.data && body.data[0] && body.data[0].b64_json)
-      || '';
-    if (!base64) throw new Error('Die Antwort enthielt kein Bild.');
-
-    const full = 'data:image/webp;base64,' + base64;
+    const full = await portraitFromText(c, key);
     c.image = await downscaleDataUrl(full, 512);
     // Altes Porträt bleibt erhalten (ältere Versionen zeigen weiter darauf)
     c.imageKey = await storeFullImage(c.id + '_' + Date.now(), full);
@@ -2826,6 +2829,7 @@ Antworte NUR mit JSON: {"appearance": "..."}`,
       if (figuresOpen) renderFigureList();
       addMsg('system', `${c.name}: Version ${c.version} überschrieben.`);
       autoDeriveAfterSave(c);
+      newFigureSaved(c.figureId);
       if (editorSheet) closeEditorSheet(c.figureId);
     };
     versionRow.appendChild(saveVersion);
@@ -2842,6 +2846,7 @@ Antworte NUR mit JSON: {"appearance": "..."}`,
       if (figuresOpen) renderFigureList();
       addMsg('system', `${c.name}: als Version ${version.v} gesichert, die vorherige bleibt erhalten.`);
       autoDeriveAfterSave(c);
+      newFigureSaved(c.figureId);
       if (editorSheet) closeEditorSheet(c.figureId);
     };
     versionRow.appendChild(newVersion);
@@ -2887,7 +2892,7 @@ ${traitList}
 Wähle nur Eigenschaften, die wirklich passen - gern auch nur wenige oder aus manchen Gruppen gar keine. Sie sind nur eine grobe Richtung; was die Figur einzigartig macht, gehört in "notes" und in die Beispielzeilen. Schreibe nur die Kennungen in Anführungszeichen, genau wie oben - ohne Umlaute, ohne den erklärenden Text.
 ${voiceBlock}
 
-Dazu je ein Feld "gender" mit einem dieser Werte: ${GENDERS.map(([v]) => `"${v}"`).join(', ')}, ein Feld "appearance" (siehe unten), ein Feld "styleExamples" mit zwei bis drei Beispielzeilen im Ton dieser Figur, ein Feld "replyLength" ("kurz", "mittel", "lang" oder "sehrlang") und ein Feld "temperature" zwischen 0.3 und 1.0.
+Dazu je ein Feld "gender" mit einem dieser Werte: ${GENDERS.map(([v]) => `"${v}"`).join(', ')}, ein Feld "appearance" (siehe unten), ein Feld "styleExamples" mit drei bis vier Beispielzeilen, die genau so klingen, wie diese Figur reden würde, ein Feld "replyLength" ("kurz", "mittel", "lang" oder "sehrlang"), ein Feld "temperature" zwischen 0.3 und 1.0 (niedrig: beherrscht, hoch: sprunghaft) und ein Feld "emotional" (true, wenn die Figur hörbar lacht, seufzt und atmet).
 
 ${APPEARANCE_SCHEMA}
 
@@ -2895,8 +2900,12 @@ ${VOICE_SCHEMA}
 
 Dazu je ein Feld "notes" mit fünf bis acht Sätzen: Wesen, etwas Hintergrund, wie die Figur spricht, wie sie sich verhält, wie sie zu den anderen und zu mir steht. Und "pitch" und "rate" als Zahlen zwischen 0.8 und 1.2 - setz die Werte der beiden Figuren spürbar auseinander, damit man sie beim Zuhören unterscheidet.
 
+${FIGURE_RULES}
+Die Regeln gelten für die beiden eigenständigen Figuren, nicht für mich.
+Vorhandene Figuren (Name und grobe Art - die neuen sollen sich deutlich davon abheben und anders heißen): ${rvOthersBrief('')}
+
 Antworte AUSSCHLIESSLICH mit diesem JSON, ohne Markdown, beginnend mit "{" und endend mit "}":
-{"scene": "...", "characters": [{"name": "...", "isUser": false, "gender": "...", "appearance": "...", "voiceDescription": "...", "traits": ["..."], "notes": "...", "styleExamples": "...", "replyLength": "mittel", "temperature": 0.8, "pitch": 1.0, "rate": 1.0, "voiceName": "..."}]}`;
+{"scene": "...", "characters": [{"name": "...", "isUser": false, "gender": "...", "appearance": "...", "voiceDescription": "...", "traits": ["..."], "notes": "...", "styleExamples": "...", "replyLength": "mittel", "temperature": 0.8, "emotional": true, "pitch": 1.0, "rate": 1.0, "voiceName": "..."}]}`;
 }
 
 // A generated draft goes straight into the app's own data structures, so it has
@@ -3517,8 +3526,7 @@ els.genFigureBtn.onclick = async () => {
     renderFigureList();
     openFigureEditor(figure);
     els.figureIdea.value = '';
-    els.genFigureInfo.textContent = asMe ? `${clean.name} erzeugt - schau sie dir an und ändere, was du magst.` : `${clean.name} erzeugt. Charakterkern, Markenzeichen, Stimme und Bilder richtet die App gerade im Hintergrund ein - du musst nichts mehr tun.`;
-    if (!asMe && !clean.isNarrator) finishNewFigure(figure.id);
+    els.genFigureInfo.textContent = asMe ? `${clean.name} erzeugt - schau sie dir an und ändere, was du magst.` : `${clean.name} erzeugt. Profilbild, Charakterkern, Markenzeichen, Stimme und Bilder richtet die App gerade im Hintergrund ein - du musst nichts mehr tun.`;
   } catch (err) {
     els.genFigureInfo.textContent = 'Erzeugen fehlgeschlagen: ' + err.message;
   }
@@ -3919,7 +3927,7 @@ function importFigures(text, opts) {
         storeCharacterVersion(clean, true);
         done.push(clean.name + ' (neue Version)');
       } else {
-        addFigureToArchive(clean);
+        addFigureToArchive(clean, { hold: forceNew || !!(opts && opts.hold) });   // aus einem Bild: erst kommt das Bild als Porträt, dann der Rest; mitgelieferte Figuren richtet starterFinish ein
         done.push(clean.name);
       }
     } catch (e) { failed.push((f.name || 'Figur') + ': ' + e.message); }
@@ -4195,7 +4203,7 @@ async function starterFinish(manual, names) {
       for (const f of figs) { const v = latestVersion(f); if (v.isNarrator || v.image) continue;
         say(`Porträt für ${v.name} entsteht …`);
         const btn = document.createElement('button'); btn.textContent = '';
-        try { await generateCharacterImage(characterFromVersion(f), btn); } catch (e) { say(`Porträt ${v.name} ging nicht: ${e.message}`); } }
+        try { if (v.isUser) await generateCharacterImage(characterFromVersion(f), btn); else await autoPortrait(f.id); } catch (e) { say(`Porträt ${v.name} ging nicht: ${e.message}`); } }
     }
     const done = figs.every(f => { const v = latestVersion(f); return v.isNarrator || v.image; }) && (!apiKeyFor('companion_elevenKey') || figs.every(f => { const v = latestVersion(f); return v.isUser || v.elevenVoice; }));
     if (done) { safeSet(gift ? 'companion_giftReady' : 'companion_starterReady', '1'); say('fertig - Bilder und Stimmen sind da'); }
@@ -4209,7 +4217,7 @@ function seedGiftFigures() {
     if (localStorage.getItem('companion_giftSeeded') === '1') return false;
     const have = new Set(figureArchive.map(f => (latestVersion(f) || {}).name));
     const blocks = GIFT_FIGURES.split(/(?=^=== FIGUR ===$)/m).filter(b => { const m = b.match(/Name der Figur:\s*(.+)/); return m && !have.has(m[1].trim()); });
-    if (blocks.length) { importFigures(blocks.join('\n')); saveArchive(); logEvent('msg', { role: 'system', text: '🎁 Neue Figur, eigens für dich: Nova Reyes - Moderatorin der Nachtsendung „Nachtfrequenz".' }); try { showToast('🎁 Neue Figur für dich: Nova Reyes'); } catch (e) { quietErr(e); } }
+    if (blocks.length) { importFigures(blocks.join('\n'), { hold: true }); saveArchive(); logEvent('msg', { role: 'system', text: '🎁 Neue Figur, eigens für dich: Nova Reyes - Moderatorin der Nachtsendung „Nachtfrequenz".' }); try { showToast('🎁 Neue Figur für dich: Nova Reyes'); } catch (e) { quietErr(e); } }
     safeSet('companion_giftSeeded', '1');
     return blocks.length > 0;
   } catch (e) { console.error(e); return false; }
@@ -4221,7 +4229,7 @@ function seedStarterFigures() {
     if (localStorage.getItem('companion_starterSeeded') === '1') return false;
     const have = new Set(figureArchive.map(f => (latestVersion(f) || {}).name));
     const blocks = STARTER_FIGURES.split(/(?=^=== FIGUR ===$)/m).filter(b => { const m = b.match(/Name der Figur:\s*(.+)/); return m && !have.has(m[1].trim()); });
-    if (blocks.length) importFigures(blocks.join('\n'));
+    if (blocks.length) importFigures(blocks.join('\n'), { hold: true });
     safeSet('companion_starterSeeded', '1');
     return blocks.length > 0;
   } catch (e) { console.error(e); return false; }
@@ -4240,7 +4248,7 @@ try {
   if (!figureArchive.length) {
     // Frische Installation: das Archiv wird aus der mitgelieferten Besetzung
     // angelegt, damit von Anfang an Figuren zum Ansehen und Ändern da sind.
-    characters.forEach(c => { const f = addFigureToArchive(c); c.figureId = f.id; c.version = 1; });
+    characters.forEach(c => { const f = addFigureToArchive(c, { hold: true }); c.figureId = f.id; c.version = 1; });
     saveArchive();
     saveCharacters();
   }

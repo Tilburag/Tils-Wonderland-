@@ -2706,6 +2706,7 @@ Stimmbeschreibung: (englisch, für ElevenLabs Voice Design: Alter, Akzent, Klang
         try { if (figuresOpen) renderFigureList(); } catch (e) { quietErr(e); }
       }
     } catch (e) { quietErr(e); }
+    if (figureArchive.length > countBefore) queueNewFigure(figureArchive[figureArchive.length - 1].id);   // 5.48: Rest wie bei jeder neuen Figur
     if (chk.fixes.length) logEvent('msg', { role: 'system', text: 'Figur aus Bild - an das Bild angeglichen: ' + chk.fixes.join('; ') });
     els.importFigureInfo.textContent = (msg.startsWith('Übernommen') ? '🖼️ Aus dem Bild: ' : '') + msg + (msg.startsWith('Übernommen') ? portraitNote + (chk.fixes.length ? ' Angeglichen: ' + chk.fixes.join('; ') + '.' : '') : '');
   } catch (e) {

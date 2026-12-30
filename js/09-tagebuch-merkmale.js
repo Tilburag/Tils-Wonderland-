@@ -329,7 +329,7 @@ Innere Spannung: …`;
 }
 // ======================= FIGUR AUF AKTUELLEN STAND =======================
 function optionsList(defs) { return defs.map(d => `"${d.k}": ${d.opts.map(o => '"' + o[0] + '"').join(' | ')}`).join('\n'); }
-async function upgradeFigure(figure, quiet) {
+async function upgradeFigure(figure, quiet, sameVersion) {
   const v = latestVersion(figure); if (!v || v.isUser) return null;
   const c = characterFromVersion(figure);
   const missing = [];
@@ -353,6 +353,7 @@ Fehlend: ${missing.join(', ')}
 ${optionsList(PHANTOM_FIELDS)}
 Antworte NUR als JSON mit genau den fehlenden Schlüsseln.`;
   const j = parseJsonLoose(await callProvider(provider, sys, [{ role: 'user', content: 'Gib das JSON zurück.' }], 0.6, taskBudget('draft', 1200), { task: 'draft' })) || {};
+  Object.assign(c, characterFromVersion(figure));   // 5.48: Stand von jetzt - was während der Antwort dazukam (Bild, Stimme, deine Änderung), bleibt
   const changed = [];
   if (missing.includes('phantom')) {
     let ph = {};
@@ -365,22 +366,107 @@ Antworte NUR als JSON mit genau den fehlenden Schlüsseln.`;
   if (missing.includes('styleExamples') && j.styleExamples) { c.styleExamples = (Array.isArray(j.styleExamples) ? j.styleExamples.join('\n') : String(j.styleExamples)).slice(0, 1200); changed.push('Tonfall-Beispiele'); }
   if (missing.includes('core') && j.core) { c.core = (typeof j.core === 'object' ? Object.entries(j.core).map(([k, x]) => k + ': ' + (Array.isArray(x) ? x.join('; ') : x)).join('\n') : String(j.core)).slice(0, 2000); changed.push('Charakterkern'); }
   if (missing.includes('voiceDescription') && j.voiceDescription) { c.voiceDescription = String(j.voiceDescription).slice(0, 500); changed.push('Stimmbeschreibung'); }
-  if (changed.length) { storeCharacterVersion(c, true); saveArchive(); }
+  if (changed.length) { storeCharacterVersion(c, !sameVersion); saveArchive(); }
   return { name: v.name, changed };
 }
 // 4.39: Neue Figur aus deiner Beschreibung ganz fertig machen - Charakterkern, Markenzeichen samt Bewegung am Gerät
 async function finishNewFigure(figId) {
   try {
     const f = getFigure(figId); if (!f) return;
-    const r = await upgradeFigure(f, true);
+    const r = await upgradeFigure(f, true, true);
     const v = latestVersion(f);
     if (v && (v.signature || '').trim() && !(v.sigMotion || '').trim()) {
-      try { const c = characterFromVersion(f); const m = await sigMotionFor(c); if (m) { c.sigMotion = String(m).slice(0, 500); if (sigMotionFor.lastWords) c.sigWords = String(sigMotionFor.lastWords).slice(0, 600); storeCharacterVersion(c, false); saveArchive(); } } catch (e) { quietErr(e); }
+      try { const m = await sigMotionFor(characterFromVersion(f)); if (m) { const now = latestVersion(f); now.sigMotion = String(m).slice(0, 500); if (sigMotionFor.lastWords) now.sigWords = String(sigMotionFor.lastWords).slice(0, 600); saveArchive(); } } catch (e) { quietErr(e); }
     }
+    figureSpread(figId, ['signature', 'styleExamples', 'voiceDescription', 'core', 'sigMotion', 'sigWords', 'phantom']);
     try { renderFigureList(); } catch (e) { quietErr(e); }
     logEvent('msg', { role: 'system', text: `✨ ${(v || {}).name || 'Neue Figur'} ist fertig eingerichtet${r && r.changed && r.changed.length ? ': ' + r.changed.join(', ') : ''}.` });
   } catch (e) { logEvent('msg', { role: 'system', text: 'Neue Figur fertig einrichten: ' + e.message }); }
 }
+// Was im Archiv dazukam, auch in die laufende Besetzung und den offenen Editor - aber nur in leere Felder, nie über etwas, das du gerade schreibst
+function figureSpread(figId, keys) {
+  const f = getFigure(figId), v = f && latestVersion(f); if (!v) return;
+  const leer = x => !x || (typeof x === 'object' && !Object.keys(x).length); let cast = false, edit = false;
+  const fill = o => { let n = 0; keys.forEach(k => { if (leer(o[k]) && !leer(v[k])) { o[k] = typeof v[k] === 'object' ? JSON.parse(JSON.stringify(v[k])) : v[k]; n++; } }); return n > 0; };
+  characters.forEach(ch => { if (ch.figureId === figId && fill(ch)) cast = true; });
+  if (editingChar && editingChar.figureId === figId) edit = fill(editingChar);
+  if (cast) { try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); } }
+  const a = document.activeElement, tippt = a && els.charList.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  if (edit && !tippt) { try { renderCharacters(); } catch (e) { quietErr(e); } }
+}
+
+// ======================= 5.48: PROFILBILD UND EINRICHTUNG NEUER FIGUREN =======================
+// Profilbild für eine Figur ohne Bild: zuerst ein vorhandenes Porträt aus ihrer Galerie (kostet nichts), sonst aus der Beschreibung erzeugt.
+// Ergebnis: 'da' (hatte schon eins), 'galerie', 'neu', '' (geht hier nicht: kein Schlüssel oder keine Beschreibung). Fehler werden geworfen.
+const portraitBusy = new Map();
+function needsPortrait(v) { return !!v && !v.isUser && !v.isNarrator && !v.image && !v.imageKey; }
+function galleryPortrait(figId) { return galleryFor(figId).find(g => g.type === 'image' && /Porträt/.test(g.note || '')) || null; }
+function hasLookText(v) { return !!((v.appearance || '').trim() || (v.notes || '').trim()); }
+function autoPortrait(figId) {
+  if (!portraitBusy.has(figId)) portraitBusy.set(figId, makeAutoPortrait(figId).finally(() => portraitBusy.delete(figId)));
+  return portraitBusy.get(figId);
+}
+async function makeAutoPortrait(figId) {
+  const f = getFigure(figId), v = f && latestVersion(f); if (!v || v.isUser || v.isNarrator) return '';
+  if (!needsPortrait(v)) return 'da';
+  let full = '', how = '';
+  const g = galleryPortrait(figId);
+  if (g) { try { const b = await dbGet(STORE_IMAGES, g.key); if (b) { const u = URL.createObjectURL(b); try { full = await asDataUrl(u, 1600); how = 'galerie'; } finally { URL.revokeObjectURL(u); } } } catch (e) { quietErr(e); } }
+  if (!full) {
+    const key = apiKeyFor('companion_apiKey_venice'), c = characterFromVersion(f);
+    if (!key || !hasLookText(v) || ageIssue(c)) return '';
+    try { full = await portraitFromText(c, key); }
+    catch (e) { if (/^(401|402|403)\b/.test(e.message)) throw e; full = await portraitFromText(c, key); }   // einmal neu - außer bei Schlüssel oder Guthaben
+    how = 'neu';
+  }
+  const image = await downscaleDataUrl(full, 512), stored = await storeFullImage(figId + '_' + Date.now(), full);
+  if (!getFigure(figId)) { if (stored) await dbDelete(STORE_IMAGES, stored).catch(quietErr); return ''; }   // inzwischen gelöscht
+  if (how === 'neu') await galleryAdd(full, 'image', [figId], 'Porträt');
+  const now = latestVersion(getFigure(figId));
+  if (now && needsPortrait(now)) {
+    // variantKey: beim Sichern wird daraus nichts abgeleitet - deine Beschreibung bleibt maßgeblich
+    now.image = image; now.imageKey = stored; now.variantKey = stored; saveArchive();
+    figureSpread(figId, ['image', 'imageKey', 'variantKey']);
+    logEvent('msg', { role: 'system', text: `🖼️ Profilbild für ${now.name}: ${how === 'neu' ? 'neu erzeugt' : 'aus der Galerie übernommen'}.` });
+    try { if (figuresOpen) renderFigureList(); } catch (e) { quietErr(e); }
+    try { if (typeof avkAutoAnime === 'function') setTimeout(() => avkAutoAnime(figId), 1500); } catch (e) { quietErr(e); }
+  }
+  return how;
+}
+// Warteliste neuer Figuren, eine nach der anderen. Sie steht im Speicher: Wird die App mittendrin geschlossen, geht es beim nächsten Start weiter.
+const newFig = { busy: false, seen: new Set() };
+function newFigList() { try { const m = JSON.parse(localStorage.getItem('companion_newFigs') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+function newFigPut(id, x) { const m = newFigList(); if (x) m[id] = x; else delete m[id]; safeSet('companion_newFigs', JSON.stringify(m)); }
+function queueNewFigure(id) { newFigPut(id, { n: 0 }); newFig.seen.delete(id); newFigRun(); }
+// „+ Neue Figur" beginnt leer - eingerichtet wird sie, sobald du sie mit Inhalt sicherst
+function newFigureSaved(id) { const x = newFigList()[id]; if (x && x.leer) queueNewFigure(id); }
+async function newFigRun() {
+  if (newFig.busy) return; newFig.busy = true;
+  try {
+    for (;;) {
+      const m = newFigList(), id = Object.keys(m).find(k => !newFig.seen.has(k)); if (!id) break;
+      newFig.seen.add(id);
+      const v = latestVersion(getFigure(id)); if (!v || v.isUser) { newFigPut(id, null); continue; }
+      if (!hasLookText(v)) { newFigPut(id, { n: 0, leer: 1 }); continue; }
+      const n = (m[id].n || 0) + 1; newFigPut(id, { n });
+      const ok = await setupNewFigure(id);
+      if (newFig.seen.has(id) && (ok || n >= 3)) newFigPut(id, null);
+    }
+  } catch (e) { quietErr(e); } finally { newFig.busy = false; }
+}
+async function setupNewFigure(id) {
+  let ok = true; const cur = () => latestVersion(getFigure(id));
+  try { await ensureVoiceReady(id); } catch (e) { quietErr(e); }
+  if (!cur() || cur().isNarrator) return true;
+  try { await autoPortrait(id); }
+  catch (e) { ok = false; const v = cur(); if (v) addMsg('system', `Profilbild für ${v.name} ging nicht (${e.message}). Beim nächsten Start versuche ich es noch einmal.`); }
+  if (cur() && !Object.keys(cur().phantom || {}).length) { try { await autoPhantom(id, 'neue Figur'); } catch (e) { quietErr(e); } }
+  const provider = localStorage.getItem('companion_llmProvider') || 'venice', venice = !!apiKeyFor('companion_apiKey_venice');
+  if (cur() && (provider !== 'venice' || venice)) await finishNewFigure(id);
+  if (cur() && ok && venice && !portfolioImages(getFigure(id)).length) queuePortfolio(id);
+  return ok;
+}
+setTimeout(() => { try { newFigRun(); } catch (e) { quietErr(e); } }, 20000);
 // Neue Figur: fehlt die Stimmbeschreibung, wird sie geschrieben; fehlt eine
 // ElevenLabs-Stimme, wird eine passende aus deinen vorhandenen gewürfelt
 // (Geschlecht passend, möglichst noch nicht vergeben). Keine neue Stimme wird
@@ -718,6 +804,7 @@ async function refreshAllFigures(btn) {
     const ruleList = rv.map(x => Object.assign({}, x, { iss: x.iss.filter(i => RV_SAFE.includes(i.k)) })).filter(x => x.iss.length && !mixPlan.some(m => m.d.f.id === x.id));
     const decide = rv.filter(x => x.iss.some(i => i.k === 'name' || i.k === 'twin'));
     const coreList = figs().filter(x => coreMissing(x.v).length && !mixPlan.some(m => m.d.f === x.f));
+    const faceList = figs().filter(x => needsPortrait(x.v) && (galleryPortrait(x.f.id) || (apiKeyFor('companion_apiKey_venice') && hasLookText(x.v) && !ageIssue(characterFromVersion(x.f))))), faceNew = faceList.filter(x => !galleryPortrait(x.f.id)).length;
     const lookList = figs().filter(x => (!x.v.phantom || !Object.keys(x.v.phantom).length) && (x.v.imageKey || (x.v.appearance || '').trim()) && !genOf(x.f.id).look);
     const mentions = relMentions(), wantRel = relList().length < Math.ceil(figs().length / 3) && Date.now() - (+localStorage.getItem('companion_relSuggestAt') || 0) > 7 * 86400000;
     const byVoice = {}; figs().forEach(x => { const id = x.v.elevenVoice || '-'; (byVoice[id] = byVoice[id] || []).push(x); }); const dupVoices = apiKeyFor('companion_elevenKey') ? Object.entries(byVoice).reduce((n, [id, l]) => n + (id === '-' ? l.length : l.length - 1), 0) : 0;
@@ -727,6 +814,7 @@ async function refreshAllFigures(btn) {
       fieldList.length ? `• ${fieldList.length} Figuren: fehlende Felder ergänzen (${nm(fieldList)})` : '',
       ruleList.length ? `• ${ruleList.length} Figuren an die neuen Regeln anpassen:\n${ruleList.slice(0, 5).map(x => `   ${x.name.split(' ')[0]}: ${x.iss.map(i => i.t).join(', ')}`).join('\n')}${ruleList.length > 5 ? '\n   …' : ''}` : '',
       coreList.length ? `• ${coreList.length} Charakterkerne um fehlende Zeilen ergänzen (${nm(coreList)})` : '',
+      faceList.length ? `• ${faceList.length} Figuren ohne Profilbild (${nm(faceList)}): ${faceNew ? `${faceNew} neue Bilder bei Venice (kosten Guthaben)` : ''}${faceNew && faceNew < faceList.length ? ', ' : ''}${faceNew < faceList.length ? `${faceList.length - faceNew} aus der Galerie` : ''}` : '',
       lookList.length ? `• ${lookList.length} Figuren: Bild-Merkmale erkennen` : '',
       sigList().length || mixPlan.length ? `• ${sigList().length + mixPlan.filter(m => (genOf(m.d.f.id).sig || 0) >= GEN.sig).length} neue Markenzeichen mit Gerätebewegung` : '',
       motionList().length ? `• ${motionList().length} Markenzeichen behalten, nur die Gerätebewegung neu (${nm(motionList())})` : '',
@@ -752,9 +840,11 @@ async function refreshAllFigures(btn) {
     // 2b. neuere Regeln, fehlende Kernzeilen, Bild-Merkmale
     for (let i = 0; i < ruleList.length && !stopped(); i++) { step(`Regeln ${i + 1}/${ruleList.length}: ${ruleList[i].name} …`); try { const r = await rvFix(ruleList[i]); if (r && r.done.length) { filled.push(`${r.name}: ${r.done.join(', ')}`); const f = getFigure(ruleList[i].id), nv = f && latestVersion(f); if (nv) characters = characters.map(x => x.figureId === f.id ? Object.assign(x, { notes: nv.notes, appearance: nv.appearance }) : x); } } catch (e) { quietErr(e); } }
     for (let i = 0; i < coreList.length && !stopped(); i++) { const f = coreList[i].f; step(`Kern ${i + 1}/${coreList.length} …`); try { const core = await completeCore(characterFromVersion(f)); if (core) { upd(f, { core }); filled.push(`${latestVersion(f).name}: Kernzeilen`); } } catch (e) { quietErr(e); } }
+    let faces = 0; const faceFail = [];
+    for (let i = 0; i < faceList.length && !stopped(); i++) { const x = faceList[i]; step(`Profilbild ${i + 1}/${faceList.length}: ${x.v.name} …`); try { if (/galerie|neu/.test(await autoPortrait(x.f.id))) faces++; } catch (e) { faceFail.push(x.v.name + ' (Profilbild): ' + e.message); if (/^(401|402|403)\b/.test(e.message)) break; } }
     for (let i = 0; i < lookList.length && !stopped(); i++) { step(`Bild-Merkmale ${i + 1}/${lookList.length} …`); try { await autoPhantom(lookList[i].f.id, 'Aktualisierung'); } catch (e) { quietErr(e); } genSet(lookList[i].f.id, { look: 1 }); }
     // 3. Markenzeichen (ganz neu) und 4. nur Gerätebewegung
-    let sigs = 0, motions = 0; const sigFail = [];
+    let sigs = 0, motions = 0; const sigFail = faceFail;
     const SL = sigList();
     for (let i = 0; i < SL.length && !stopped(); i++) { const f = SL[i].f, n = latestVersion(f).name; step(`Markenzeichen ${i + 1}/${SL.length}: ${n} …`); try { const r = await freshSignature(characterFromVersion(f), otherSignatures(f.id)); upd(f, { signature: r.signature, sigMotion: r.motion, sigWords: r.words || '' }); genSet(f.id, { sig: GEN.sig, sigMotion: r.motion && sigShort(r.motion) ? GEN.sigMotion : 0, tried: 1 }); sigs++; } catch (e) { sigFail.push(n + ': ' + e.message); } }
     const ML = motionList();
@@ -770,7 +860,7 @@ async function refreshAllFigures(btn) {
     let voices = 0; if (!stopped() && dupVoices) { step('Stimmen …'); try { voices = await spreadVoices(null, true) || 0; } catch (e) { quietErr(e); } }
     try { renderFigureList(); } catch (e) { quietErr(e); }
     const Dn = charMapData().filter(d => d.ai), sim = Dn.length > 2 ? cmSimilarity(Dn) : null;
-    const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Gerätebewegungen neu: ${motions}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
+    const msg = `${stopped() ? 'Angehalten - beim nächsten Tippen geht es mit dem Rest weiter. ' : 'Fertig. '}\n${ok ? `Charaktere umgebaut: ${ok}\n${rep.join('\n')}\n` : ''}${filled.length ? `Felder ergänzt: ${filled.join('; ')}\n` : ''}${faces ? `Profilbilder: ${faces}\n` : ''}${sigs ? `Markenzeichen neu: ${sigs}\n` : ''}${motions ? `Gerätebewegungen neu: ${motions}\n` : ''}${sigFail.length ? `Nicht geklappt: ${sigFail.join('; ')}\n` : ''}${relTaken + relNew ? `Beziehungen: ${relTaken} übernommen, ${relNew} neu\n` : ''}${voices ? `Stimmen neu verteilt: ${voices}\n` : ''}${sim ? `\nKarte jetzt: ${sim.clusters.length} Grüppchen, ${sim.close.length} fast Doppelgänger` : ''}`;
     logEvent('msg', { role: 'system', text: 'Alle auf aktuellen Stand: ' + msg.replace(/\n+/g, ' · ') });
     alert(msg);
   } catch (e) { alert('Abgebrochen: ' + e.message); }

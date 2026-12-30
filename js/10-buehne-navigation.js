@@ -2079,16 +2079,22 @@ async function generateStoryImages(minutes) {
 // written for figures that actually exist rather than inventing them mid-scene.
 async function draftSceneAndCast(provider, idea) {
   setStoryStatus('Entwerfe Szene und Figuren...');
-  const raw = await callProvider(
-    provider, buildSceneDraftPrompt(idea),
-    [{ role: 'user', content: 'Gib den Entwurf als JSON zurück.' }],
-    0.7, taskBudget('draft', 10000), { persona: true, task: 'draft' }
-  );
-  const draft = extractJson(raw);
-  if (!draft || typeof draft !== 'object') throw new Error('Der Entwurf war nicht verwertbar.');
-
-  const drafted = sanitizeDraftCharacters(draft.characters);
-  const bad = drafted.map(c => ({ c, issue: ageIssue(c) })).find(x => x.issue);
+  // Wie beim normalen Erstellen: wirkt jemand nicht erwachsen, gibt es genau einen zweiten Versuch mit ausdrücklicher Vorgabe
+  let draft = null, drafted = null, bad = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const extra = attempt ? `\n\nPFLICHT: Alle Figuren sind mindestens ${MIN_AGE} Jahre alt und werden durchgehend als erwachsen beschrieben - in Aussehen, Notizen und Beispielzeilen.` : '';
+    const raw = await callProvider(
+      provider, buildSceneDraftPrompt(idea) + prefsHint() + extra,
+      [{ role: 'user', content: 'Gib den Entwurf als JSON zurück.' }],
+      0.7, taskBudget('draft', 10000), { persona: true, task: 'draft' }
+    );
+    draft = extractJson(raw);
+    if (!draft || typeof draft !== 'object') throw new Error('Der Entwurf war nicht verwertbar.');
+    drafted = sanitizeDraftCharacters(draft.characters);
+    bad = drafted.map(c => ({ c, issue: ageIssue(c) })).find(x => x.issue);
+    if (!bad) break;
+    logEvent('msg', { role: 'system', text: `Geschichte: Entwurf verworfen (${bad.issue}), Versuch ${attempt + 1}.` });
+  }
   if (bad) throw new Error('Entwurf verworfen: ' + ageErrorText(bad.c, bad.issue) + ' Bitte noch einmal erzeugen.');
   characters = drafted;
   characters.forEach(c => {

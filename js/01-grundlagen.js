@@ -1560,8 +1560,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.47';
+const APP_VERSION = '5.48';
 const CHANGELOG = [
+  { v: '5.48', date: '2026-12-30', items: [
+    '🖼️ Jede neue Figur bekommt sofort ein Profilbild - egal ob selbst erstellt, aus einer Geschichte oder aus einem Text. Vorher landeten die Bilder nur in der Galerie, und entstanden mehrere Figuren auf einmal, bekam nur die letzte welche.',
+    'Figuren aus Geschichten entstehen nach denselben Regeln wie normal erstellte und werden genauso fertig eingerichtet: Charakterkern, Markenzeichen mit Bewegung, Stimme und Bilder.',
+    'Wird die App dabei geschlossen, geht es beim nächsten Start weiter.',
+    '⟳ „Alle auf aktuellen Stand“ findet Figuren ohne Profilbild: Ein Porträt aus der Galerie wird übernommen, sonst entsteht ein neues.',
+  ] },
   { v: '5.47', date: '2026-12-30', items: [
     '⟳ „Alle auf aktuellen Stand“ kennt jetzt auch die neueren Regeln: Aussehen doppelt in den Notizen, zu lange Notizen, falsche Art, fremde Namen, fehlende Zeilen im Charakterkern, eintönige Markenzeichen am Gerät und fehlende Bild-Merkmale.',
     'Behoben: Neue Figuren galten für den Knopf als veraltet und konnten ein neues Markenzeichen und einen anderen Charakter bekommen. Jetzt bleiben fertige Figuren, wie sie sind; Charaktere werden dort nicht mehr umgebaut.',
