@@ -475,7 +475,15 @@ function wbShorten(proto) {
 }
 // 5.55: Trotz Anweisung meldete die KI Sitzungen ohne Gespräch immer wieder als „leer" (W-57) oder den Nähe-Regler auf 0. Ohne Gespräch ist das kein Fehler.
 const WB_LEER = /sitzung.{0,20}leer|leere? sitzung|(?:keine|ohne|fehlende) (?:\S+ )?(?:interaktion|gespräch|eingabe|nutzer)|nur (?:die )?stop|nähe-regler|anfragen ohne/i;
-function wbFalseAlarm(f, protocol) { return !/^\[[^\]]+\] TEXT (?!system)/m.test(String(protocol || '')) && WB_LEER.test(String((f && f.title) || '')); }
+// 5.61: Diese Punkte sind nie ein Fehler der App und füllten das Werkstattbuch: Gurt aus, Ziel bis zum Ende offen, Nähe ohne Gurt auf 0
+const WB_NIE = /pulsgurt.{0,30}(nicht verbunden|getrennt)|heimliche\S* ziel\S*.{0,30}(unaufgel|nicht aufgel|offen)|entwurfsmodell.{0,40}(ohne|langsam|zweimal)/i;
+// Was 14 Tage nicht mehr vorkam, gilt als überholt. Tritt es wieder auf, geht der Punkt von selbst wieder auf.
+function wbAltern() {
+  const grenze = Date.now() - 14 * 86400000; let n = 0;
+  wb.data.items.forEach(x => { if (x.status === 'offen' && x.kind === 'auto' && (x.last || x.t) < grenze) { x.status = 'erledigt'; x.fixedIn = '14 Tage nicht aufgetreten'; n++; } }); if (n) wbSave(); return n;
+}
+setTimeout(() => { try { wbAltern(); } catch (e) { quietErr(e); } }, 9000);
+function wbFalseAlarm(f, protocol) { const t = String((f && f.title) || ''); if (WB_NIE.test(t) || (/nähe-?regler/i.test(t) && /Pulsgurt: nicht verbunden/.test(String(protocol || '')))) return true; return !/^\[[^\]]+\] TEXT (?!system)/m.test(String(protocol || '')) && WB_LEER.test(String((f && f.title) || '')); }
 async function wbAnalyze(rec, opts) {
   opts = opts || {};
   if (!rec || !rec.protocol) return { added: 0, merged: 0, note: 'nichts gespeichert' };
@@ -756,7 +764,7 @@ async function rpPullDone() {
   const seen = JSON.parse(localStorage.getItem('companion_claudeDoneSeen') || '[]'); let n = 0;
   (Array.isArray(list) ? list : []).forEach(e => {
     const key = (e.v || '') + ':' + (e.ids || []).join(',');
-    (e.ids || []).forEach(id => { const it = wb.data.items.find(x => x.id === id); if (it && it.status === 'offen') { it.status = 'erledigt'; it.fixedIn = e.v; n++; } });
+    (e.ids || []).forEach(id => { const it = wb.data.items.find(x => x.id === id); if (it && it.status === 'offen' && !(it.reopened && seen.includes(key))) { it.status = 'erledigt'; it.fixedIn = e.v; n++; } });   // wieder aufgetreten: offen lassen, nicht bei jedem Abruf erneut abhaken
     if (!seen.includes(key)) { seen.push(key); try { logEvent('msg', { role: 'system', text: `✅ Claude meldet behoben (${e.v || '?'}): ${String(e.text || (e.ids || []).join(', ')).slice(0, 300)}` }); } catch (er) { quietErr(er); } if (e.text) showToast('✅ Claude: ' + String(e.text).slice(0, 90)); }
   });
   safeSet('companion_claudeDoneSeen', JSON.stringify(seen.slice(-200))); if (n) wbSave();

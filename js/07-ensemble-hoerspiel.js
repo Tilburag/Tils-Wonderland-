@@ -344,7 +344,7 @@ function edgeZoneCues(text) {
   return out.filter((z, i) => !(i > 0 && out[i - 1].zone === z.zone && z.at - out[i - 1].at < 80));
 }
 function edgeZone(cue) {
-  if (!edgeConnected()) return;
+  if (!edgeConnected() || welleStumm()) return;
   const ov = edge.override;
   if (ov && Date.now() < ov.until && ov.kind !== 'zones' && Date.now() - (ov.t0 || 0) < 4000) return;   // ein frischer Befehl der Figur hat Vorrang
   const a = cue.amp || 0.75, z = { kopf: 0, woelb: 0, damm: 0, eiL: 0, eiR: 0 };
@@ -992,6 +992,7 @@ function parseMotionStepLoose(raw) {
 
 function parseMotionCue(content) {
   if (/^\s*edge\b/i.test(String(content))) return { kind: 'edge', inner: String(content).trim(), label: String(content).trim() };
+  if (/^\s*(akzent|ort|klopf|morse|rein-?(und-?)?raus)\s+\S/i.test(String(content))) return { kind: 'edge', inner: 'edge ' + String(content).trim(), label: String(content).trim() };   // 5.61: „edge" vorn vergessen
   if (/^\s*(einladung|einsteigen)\s*$/i.test(String(content))) return { kind: 'invite', label: 'einladung' };
   const parts = String(content).split(/\s*[|;]\s*/).filter(Boolean).slice(0, SEQ_MAX_STEPS);
   let steps = parts.map(parseMotionStepLoose);

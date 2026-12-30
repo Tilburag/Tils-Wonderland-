@@ -1571,7 +1571,7 @@ els.liveNarrator.onchange = () => {
   safeSet('companion_narratorEnabled', id ? 'true' : 'false');
 };
 
-els.liveScene.oninput = () => { safeSet('companion_sceneDesc', els.liveScene.value.trim()); };
+els.liveScene.oninput = () => { safeSet('companion_sceneDesc', els.liveScene.value.trim()); safeSet('companion_sceneHand', els.liveScene.value.trim()); };
 
 els.livePace.onchange = () => safeSet('companion_pace_live', els.livePace.value);
 els.storyPace.value = pace('story');
@@ -1673,6 +1673,7 @@ els.liveFillers.onchange = () => {
 };
 
 els.liveStartBtn.onclick = () => {
+  if (!history.length) sceneAufraeumen();
   safeSet('companion_sceneDesc', els.liveScene.value.trim());
   saveCharacters();
   // Folded away once things are under way: from here on the conversation

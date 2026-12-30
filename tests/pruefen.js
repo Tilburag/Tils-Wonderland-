@@ -2238,6 +2238,28 @@ test('5.58: Welle 2.0 über Bluetooth - hinzufügen, Muster, rein/raus, Kopplung
   expect(!errors.length, errors.join(' | ')); await ctx.close();
 });
 
+test('5.61: Welle auf Wunsch - Lieblingsmuster ohne Marker, aus bleibt aus, grüner Punkt, alte Szene fällt weg', async ({ browser, base }) => {
+  const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
+  fake.reply = () => 'Sylvara: Schön brav gebeten, dann lasse ich sie langsam durch dich ziehen.';
+  const r = await page.evaluate(async () => {
+    const warte = ms => new Promise(x => setTimeout(x, ms)), o = {}, zeilen = []; renderStatusChip(); o.vorher = /Welle/.test(statusChip.textContent);
+    welle.ws = { readyState: 1, bufferedAmount: 0, send: l => zeilen.push(String(l).trim()) }; welle.v2 = true; renderStatusChip(); o.punkt = /<i class="sdot on"><\/i>Welle/.test(statusChip.innerHTML);
+    o.wunsch = ['Bediene bitte die Welle', 'Mach die Welle an!', 'Kannst du den Plug starten?', 'Hi siehst du den Plug?', 'Mach die Welle aus', 'Bitte nicht die Welle benutzen', 'Mach das Licht an', 'Ich probiere es aus mit der Welle'].map(x => welleWunsch(x) || '-').join();
+    figureArchive = [['s', 'Sylvara'], ['m', 'Marivel']].map(([id, name]) => ({ id, versions: [{ v: 1, name, gender: 'weiblich', traits: [], notes: 'Sie ist erwachsen.' }] })); switchMode('live'); characters = [characterFromVersion(figureArchive[0])]; history = [];
+    els.liveScene.value = 'Marivel steigt aus dem Wasser.'; els.liveStartBtn.click(); o.szene = els.liveScene.value; els.liveScene.value = 'Marivel wartet am Ufer.'; els.liveScene.oninput(); sceneAufraeumen(); o.hand = els.liveScene.value;
+    const muster = w7Lieblinge('Sylvara')[0]; await askActive('Bediene bitte die Welle'); for (let i = 0; i < 40 && !(edge.override && edge.override.kind === muster); i++) await warte(100); await warte(400);
+    o.laeuft = !!edge.override && edge.override.kind === muster && zeilen.some(l => l.includes('XP' + W7_MUSTER[muster][0])); o.zaehlt = /gesendet: [1-9]\d* Bewegungsbefehle/.test(welleProtokoll());
+    const L = [{ role: 'Sylvara', text: 'x', cues: [{ at: 0, cue: { kind: 'edge', inner: 'edge regen 5s' } }] }]; edge.override = null; welleErfuellen('Mach die Welle an', L); o.eigener = !edge.override;
+    welleNutzer('Mach die Welle aus'); await warte(400); zeilen.length = 0; applyCue(1, { kind: 'edge', inner: 'edge regen 5s' }); w7Word({ zone: 'rein', word: 'x' }); edgeZone({ zone: 'damm' }); await warte(400); o.aus = zeilen.every(l => /^(XK|XB|W0+)$/.test(l)) && edge.override.kind === 'fix';
+    welleNutzer('Mach die Welle an'); applyCue(1, { kind: 'edge', inner: 'edge regen 5s' }); o.wieder = edge.override.kind === 'regen'; const c = parseMotionCue('akzent funkeln 2s'); o.akzent = c && c.kind === 'edge' && edgeCommand(c.inner); welle.ws = null;
+    const alt = Date.now() - 15 * 864e5; wb.data.items = [{ id: 'W-1', kind: 'auto', t: alt, last: alt, status: 'offen', title: 'alt' }, { id: 'W-2', kind: 'auto', t: alt, last: Date.now(), status: 'offen', title: 'neu' }, { id: 'W-3', kind: 'note', t: alt, last: alt, status: 'offen', title: 'Notiz' }]; wbAltern();
+    o.buch = wb.data.items.map(x => x.status).join() + [wbFalseAlarm({ title: 'Pulsgurt nicht verbunden trotz Raumklang' }, 'TEXT user'), wbFalseAlarm({ title: 'Stimme brach ab' }, '[00:01.0] TEXT user: x')].join(); return o;
+  });
+  expect(r.buch === 'erledigt,offen,offentrue,false', 'Werkstattbuch: ' + r.buch);
+  expect(!r.vorher && r.punkt, 'Punkt: ' + JSON.stringify(r)); expect(r.wunsch === 'an,an,an,-,aus,-,-,an', 'Wunsch: ' + r.wunsch); expect(r.szene === '' && r.hand === 'Marivel wartet am Ufer.', 'Szene: ' + JSON.stringify([r.szene, r.hand]));
+  expect(r.laeuft && r.zaehlt && r.eigener, 'Muster: ' + JSON.stringify(r)); expect(r.aus && r.wieder && r.akzent, 'Aus/an: ' + JSON.stringify(r)); expect(!errors.length, errors.join(' | ')); await ctx.close();
+});
+
 test('5.58: Welle - „hinein"/„heraus" im Text, Muster-Vorschau, Edge 2 kann die neuen Muster auch', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, settle: 300, store: { companion_edgeStrength: '100' } });
   const r = await page.evaluate(() => {

@@ -950,7 +950,8 @@
   .tc-ava img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
   .tc-ava.on { z-index: 2; transform: scale(1.14); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #e3b764, 0 0 14px rgba(227,183,100,.55); }
   .tc-more { margin-left: 6px; font-size: 12px; color: var(--text-dim); }
-  @media (max-width: 400px) { #liveStage .stage-wave { max-width: 120px; overflow: hidden; } body.in-session.in-live.has-topcast .status-chip .sc-t { display: none; } }
+  @media (max-width: 400px) { #liveStage .stage-wave { max-width: 120px; overflow: hidden; } }
+  @media (max-width: 480px) { body.in-session.in-live.has-topcast .status-chip .sc-t { display: none; } }   /* 5.61: Platz für die Welle neben den Gesichtern */
   body.in-live .talk-btn.dock-main { flex-basis: 56px; width: 56px; height: 56px; font-size: 22px; }
   .sheet-wrap { position: fixed; inset: 0; z-index: 2080; display: none; align-items: flex-end; justify-content: center; }
   .sheet-dim { position: absolute; inset: 0; background: rgba(0,0,0,0.55); }

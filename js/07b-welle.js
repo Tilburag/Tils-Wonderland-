@@ -100,6 +100,7 @@ const welleKraft = () => (+localStorage.getItem('companion_edgeStrength') || 70)
 const w7Pct = x => Math.max(0, Math.min(100, Math.round(100 * x)));
 // Akzent: legt ein Muster kurz über das, was gerade läuft. Startet nichts aus dem Stand, wenn er nur vom Wort kommt.
 function w7Akzent(k, ms, amp, nurLaufend) {
+  if (nurLaufend && welleStumm()) return false;
   if (nurLaufend && (!welle.v2 || !welle.laeuft)) return false;
   if (welle.v2 && welleConnected()) { welleLine(`XO${W7_MUSTER[k][0]}:${Math.round(ms)}:${w7Pct(welleKraft() * amp)}`); if (!edgeBleConnected()) return true; }
   if (nurLaufend) return false;
@@ -124,7 +125,7 @@ function w7WordCues(text) {
   return out.sort((a, b) => a.at - b.at).filter((x, i, a) => !i || x.at - a[i - 1].at > 25).slice(0, 4);
 }
 function w7Word(cue) {
-  if (!edgeConnected() || Date.now() - (quickRep.stopAt || 0) < 45000) return;
+  if (!edgeConnected() || welleStumm() || Date.now() - (quickRep.stopAt || 0) < 45000) return;
   const ov = edge.override; if (ov && Date.now() < ov.until && !/zones|rein|raus/.test(ov.kind) && Date.now() - (ov.t0 || 0) < 4000) return;
   w7Sweep(cue.zone, cue.slow ? 2800 : 1500, cue.amp || 0.8, true);
   logEvent('msg', { role: 'system', text: `Welle folgt den Worten „${String(cue.word).slice(0, 40)}": Puls ${cue.zone === 'rein' ? 'von außen nach innen' : 'von innen nach außen'}` });
@@ -135,8 +136,27 @@ const welleKoppel = () => welleKoppelWahl() === 'aus' ? 'aus' : welle.koppel || 
 const WELLE_BLE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 // 5.60: Alles Wichtige zur Welle steht im Protokoll: Antwort des ESP, Grund einer Trennung, Motortest, gestartete Muster
 const welleLog = t => logEvent('msg', { role: 'system', text: '〰 Welle: ' + t });
+// 5.61: „Bediene bitte die Welle" - die Figur redete nur darüber. Fehlt in der Antwort der Befehl, startet die App ihr Lieblingsmuster.
+// „Welle aus" gilt, bis du sie wieder verlangst: Bis dahin starten weder Figuren noch Wörter sie neu.
+function welleWunsch(text) {
+  const t = String(text || '').toLowerCase().replace(/probier\p{L}*(\s+\p{L}+){0,2}\s+aus(?!\p{L})/gu, 'probiere'); if (!edgeConnected() || !/(?<!\p{L})(welle|plug|vibrator|edge)(?!\p{L})/u.test(t)) return '';
+  if (/(?<!\p{L})(aus|ausmachen|ausschalten|stopp?|stoppen|aufhören|anhalten|ruhig stellen)(?!\p{L})/u.test(t)) return 'aus';
+  if (/(?<!\p{L})(nicht|kein\p{L}*|ohne|nie)(?!\p{L})/u.test(t)) return '';
+  return /(?<!\p{L})(bedien|benutz|start|schalt|mach|nimm|lass|spiel|steuer|aktivier|anmach|anschalt|einschalt|setz|probier)\p{L}*|(?<!\p{L})(an|ein)\s*[.!]?$/u.test(t) ? 'an' : '';
+}
+const welleStumm = () => Date.now() < (welle.ausBis || 0);
+function welleNutzer(text) {   // sofort, noch vor der Antwort
+  const w = welleWunsch(text); if (w === 'aus') { welle.ausBis = Date.now() + 3600e3; edge.override = { kind: 'fix', a: 0, b: 0, t0: Date.now(), until: welle.ausBis }; welleLog('auf deinen Wunsch aus, bis du sie wieder verlangst'); }
+  else if (w === 'an' && welle.ausBis) { welle.ausBis = 0; edge.override = null; }
+  return w;
+}
+function welleErfuellen(text, lines) {
+  if (welleWunsch(text) !== 'an' || !lines.length || lines.some(l => (l.cues || []).some(c => c.cue && c.cue.kind === 'edge' && !/aus$/.test(c.cue.inner)))) return;
+  const l = lines.find(x => characters.some(c => c.name === x.role)) || lines[0], m = w7Lieblinge(l.role)[0];
+  edgeCommand(`edge ${m} 25s`); welleLog(`${l.role} hat nur davon gesprochen - ihr Lieblingsmuster „${m}" startet trotzdem`);
+}
 function welleProtokoll() {
-  return `Welle: ${welleConnected() ? `verbunden (${welle.tx ? 'Bluetooth' : 'WLAN'}), ${welle.antwort || 'noch keine Antwort'}${welle.info ? ', ' + welle.info : ''}` : 'nicht verbunden'}, Kraft ${Math.round(welleKraft() * 100)} %, Kopplung ${welleKoppelWahl()}, Trennung ${localStorage.getItem('companion_welleTrenn') || '80'}, Verzögerung ${localStorage.getItem('companion_welleLag') || '0'} ms, von allein abgebrochen: ${welle.abbruch || 0}×`;
+  return `Welle: ${welleConnected() ? `verbunden (${welle.tx ? 'Bluetooth' : 'WLAN'}), ${welle.antwort || 'noch keine Antwort'}${welle.info ? ', ' + welle.info : ''}` : 'nicht verbunden'}, Kraft ${Math.round(welleKraft() * 100)} %, Kopplung ${welleKoppelWahl()}, Trennung ${localStorage.getItem('companion_welleTrenn') || '80'}, Verzögerung ${localStorage.getItem('companion_welleLag') || '0'} ms, von allein abgebrochen: ${welle.abbruch || 0}×, gesendet: ${welle.zahl || 0} Bewegungsbefehle${welle.letzte ? ' (zuletzt ' + welle.letzte + ')' : ''}`;
 }
 function welleOnReply(text) {
   if (/Welle \d/.test(text) && !welle.gemeldet) { welle.gemeldet = true; welle.antwort = text.trim().slice(0, 40); welleLog('antwortet - ' + welle.antwort); }
@@ -145,6 +165,7 @@ function welleOnReply(text) {
 }
 // Zeile senden. Über Bluetooth in Häppchen zu 20 Zeichen; staut es sich, zählt nur der neueste Befehl derselben Art.
 function welleLine(line) {
+  if (/^(X[GFPOMS]|W(?!0+$))/.test(line)) { welle.zahl = (welle.zahl || 0) + 1; welle.letzte = line.slice(0, 30); }
   welle.sentAt = Date.now();
   if (welle.tx) {
     const art = /^W/.test(line) ? 'W' : line.slice(0, 2); if (/^(XG|XF|XK|W)/.test(line)) welle.queue = welle.queue.filter(l => !l.startsWith(art) || l.includes(' '));

@@ -93,9 +93,10 @@ function devOn(d) { try { return !!(d && d.isConnected && d.isConnected()); } ca
 function renderStatusChip() {
   const g = devOn(device1) || devOn(device2);
   const h = typeof hr !== 'undefined' && hr.connected && hr.bpm;
+  const w = welleConnected() ? 'Welle' : edgeBleConnected() ? 'Edge' : '';   // 5.61: nur zu sehen, wenn verbunden
   const ear = typeof micSense !== 'undefined' && !!micSense.analyser;
-  statusChip.innerHTML = `<i class="sdot${g ? ' on' : ''}"></i><span class="sc-t">Gerät </span><i class="sdot${h ? ' on' : ''}"></i>${h ? '❤ ' + hr.bpm : '<span class="sc-t">Gurt</span>'} <i class="sdot${ear ? ' on' : ''}"></i>🎧`;
-  statusChip.setAttribute('aria-label', `Gerät ${g ? 'verbunden' : 'getrennt'}, Pulsgurt ${h ? 'verbunden' : 'getrennt'}, Körpergeräusche ${ear ? 'an' : 'aus'}`);
+  statusChip.innerHTML = `<i class="sdot${g ? ' on' : ''}"></i><span class="sc-t">Gerät </span><i class="sdot${h ? ' on' : ''}"></i>${h ? '❤ ' + hr.bpm : '<span class="sc-t">Gurt</span>'} <i class="sdot${ear ? ' on' : ''}"></i>🎧${w ? ` <i class="sdot on"></i>${w}` : ''}`;
+  statusChip.setAttribute('aria-label', `Gerät ${g ? 'verbunden' : 'getrennt'}, Pulsgurt ${h ? 'verbunden' : 'getrennt'}, Körpergeräusche ${ear ? 'an' : 'aus'}${w ? ', ' + w + ' verbunden' : ''}`);
 }
 setInterval(renderStatusChip, 1000); renderStatusChip();
 function openStatusSheet() {
@@ -482,6 +483,13 @@ function sceneStrangers(scene) {
   if (!t || characters.some(c => !c.isUser && !c.isNarrator && inn(first(c.name)))) return '';
   return [...new Set(figureArchive.map(f => latestVersion(f)).filter(v => v && !v.isUser && !v.isNarrator).map(v => first(v.name)))].filter(inn).slice(0, 3).join(', ');
 }
+// 5.61: gilt für jeden Gesprächsbeginn, nicht nur für „Abend starten". Eine selbst getippte Szene bleibt immer stehen.
+function sceneAufraeumen() {
+  try {
+    const alt = els.liveScene.value.trim(), wer = sceneStrangers(alt); if (!wer || alt === (localStorage.getItem('companion_sceneHand') || '')) return;
+    els.liveScene.value = ''; safeSet('companion_sceneDesc', ''); logEvent('msg', { role: 'system', text: `Szene von einem anderen Abend weggelassen (sie handelt von ${wer}).` });
+  } catch (e) { quietErr(e); }
+}
 function startEvening(opts) {
   opts = opts || {};
   const cast = opts.figureId ? [1] : castForHome();
@@ -505,7 +513,7 @@ function startEvening(opts) {
     try { saveCharacters(); refreshCastViews(); } catch (e) { quietErr(e); }
   }
   try { renderLivePanel(); } catch (e) { quietErr(e); }
-  try { const alt = els.liveScene.value, wer = sceneStrangers(alt); if (wer) { els.liveScene.value = ''; safeSet('companion_sceneDesc', ''); logEvent('msg', { role: 'system', text: `Szene von einem anderen Abend weggelassen (sie handelt von ${wer}).` }); } } catch (e) { quietErr(e); }
+  sceneAufraeumen();
   try { els.gameSelect.value = ''; } catch (e) { quietErr(e); }   // ein Abend ist freies Gespräch, kein Spiel
   logEvent('msg', { role: 'system', text: (opts.figureId ? '📞 Angenommen: ' : '🌒 Abend gestartet mit ') + castNames().join(', ') });
   try { noteRecent('evening'); } catch (e) { quietErr(e); }

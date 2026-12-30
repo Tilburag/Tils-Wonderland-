@@ -1540,6 +1540,7 @@ async function askEnsemble(userText, options) {
     try { updateAmbience(); } catch (e) { quietErr(e); }
 
     const lines = dedupeLines(enforceTurn(parseEnsembleText(replyText)), replyText);
+    try { if (!(options && options.silent)) welleErfuellen(userText, lines); } catch (e) { quietErr(e); }
     if (!lines.length) {
       // 3.94: Nur Wiederholtes - lieber schweigen als Altes noch einmal vorlesen.
       logEvent('msg', { role: 'system', text: 'Antwort brachte nichts Neues - wird nicht vorgelesen.' });
@@ -1876,6 +1877,7 @@ function duelOnUserText(text) {
 // Routes whatever the user types or says to whichever mode is active, so the
 // input controls at the bottom don't need to know which one that is.
 function askActive(text, options) {
+  try { if (!(options && options.silent)) welleNutzer(text); } catch (e) { quietErr(e); }
   try { if (!(options && options.silent) && /markenzeichen|signature|erkennungszeichen/i.test(String(text || '')) && /(zeig|vorf[üu]hr|mach|spiel|lass)/i.test(String(text || ''))) { clearTimeout(sigShowTimer); sigShowTimer = setTimeout(() => sigShowAll(), 6000); } } catch (e) { quietErr(e); }
   // 4.24: Ja zum Duell-Angebot oder gesprochene Wahl der Siegerin - erst die Antwort darauf, dann läuft das Spiel von selbst weiter
   if (!(options && options.silent) && currentMode === 'live') {

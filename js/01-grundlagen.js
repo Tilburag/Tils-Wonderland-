@@ -1564,8 +1564,15 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.60';
+const APP_VERSION = '5.61';
 const CHANGELOG = [
+  { v: '5.61', date: '2026-12-30', items: [
+    'Oben in der Statuszeile steht die Welle mit grünem Punkt, solange sie verbunden ist.',
+    '„Bediene bitte die Welle" wirkt jetzt immer: Redet die Figur nur darüber, startet die App ihr Lieblingsmuster. „Welle aus" gilt, bis du sie wieder verlangst.',
+    'Eine alte Szene mit anderen Figuren wird jetzt bei jedem neuen Gespräch weggelassen. Was du selbst in die Szene tippst, bleibt.',
+    'Das Protokoll zählt die Bewegungsbefehle an die Welle mit.',
+    'Werkstattbuch entrümpelt: Was 14 Tage nicht mehr vorkam, wird von selbst abgehakt. Harmloses wie „Pulsgurt nicht verbunden" wird nicht mehr eingetragen. Taucht ein erledigter Punkt wieder auf, bleibt er offen.',
+  ] },
   { v: '5.60', date: '2026-12-30', items: [
     'Welle im Protokoll: Dort steht jetzt, ob der ESP antwortet, ob du getrennt hast oder die Verbindung von allein abbrach, was zuletzt lief, der Motortest und deine Einstellungen.',
   ] },
