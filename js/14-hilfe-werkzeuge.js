@@ -1527,10 +1527,8 @@ async function pvSpeak(P, i) {
 // =====================================================================
 // ======================= 💘 DURCHSWIPEN: SIE STELLEN SICH VOR =======================
 // =====================================================================
-// Beim Durchswipen spielt jede Figur ihre schon vorhandene, vertonte
-// Vorstellung ab (die aus der Figurenkarte) - mit Untertitel. Fehlt eine,
-// gibt es auf der Karte einen Knopf zum Erzeugen; von selbst wird
-// kein Text geschrieben. Danach folgt ihr Markenzeichen (5.50).
+// Jede Figur stellt sich mit ihrer Stimme vor, wie ein gesprochenes Dating-Profil; ihr Markenzeichen läuft mittendrin mit (5.52).
+// Erzeugt wird das je Figur einmal und dann aufbewahrt.
 const swv = { on: localStorage.getItem('companion_swVoice') !== 'false', audio: null, token: 0 };
 function swvStop() {
   try { stopSigMoment(true); } catch (e) { quietErr(e); }
@@ -1541,57 +1539,36 @@ function swvStop() {
   document.querySelectorAll('#swStage .swv-cap').forEach(c => { c.style.opacity = '0'; });
   document.querySelectorAll('#swStage .sw-card.swv-live').forEach(c => c.classList.remove('swv-live'));
 }
-async function swvPlay(f, card, manual) {
+// 5.52: Fehlt die Vorstellung oder passt sie nicht mehr zur Figur, holt die App sie jetzt selbst, sobald du kurz bei ihr bleibst
+// (vorher: Stille oder nur die kurzen Einwürfe des Markenzeichens). nurZeichen: gleich zur Stelle springen, an der es losgeht.
+async function swvPlay(f, card, manual, nurZeichen) {
   swvStop();
-  const my = swv.token;
-  const v = latestVersion(f); if (!v) return;
-  const stored = loadIntroMap()[f.id];
-  const cap = card.querySelector('.swv-cap'), btn = card.querySelector('.swv-btn');
+  const my = swv.token, seq = introSeq, v = latestVersion(f), weg = () => my !== swv.token; if (!v) return;
+  const cap = card.querySelector('.swv-cap'), btn = card.querySelector('.swv-btn'), zeig = t => { if (btn) btn.textContent = t; };
   const show = text => { if (localStorage.getItem('companion_swCap') !== 'true') return;   // Untertitel überdeckte das Bild - nur noch Stimme
     if (cap && text) { cap.innerHTML = `<div style="font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold, #d9ad62);">${esc(v.name.split(' ')[0])}</div><div style="font-family:var(--font-display); font-style:italic; font-size:17px; line-height:1.4; margin-top:2px;">${esc(stripAudioTags(text))}</div>`; cap.style.opacity = '1'; } };
-  // sig: Sie hat ausgeredet - jetzt ihr Markenzeichen (nicht nach einem Fehler oder Abbruch mitten im Satz)
-  const done = sig => { if (my !== swv.token) return; card.classList.remove('swv-live'); if (btn) btn.textContent = '🔊'; if (sig === true && localStorage.getItem('companion_swipeSigAuto') !== '0') introSigDemo(v, f.id, introSeq); setTimeout(() => { if (my === swv.token && cap) cap.style.opacity = '0'; }, 1800); };
-  if (!stored) {
-    if (!manual) return;
-    // Auf Wunsch neu erzeugen (kostet einmalig), danach abspielen
-    if (btn) btn.textContent = '…';
-    try { await introduceFigure(v, f.id, null, false); } catch (e) { quietErr(e); }
-    if (my !== swv.token) return;
-    const s2 = loadIntroMap()[f.id];
-    if (s2) show(s2.text);
-    if (btn) btn.textContent = '🔊';
-    return;
-  }
-  card.classList.add('swv-live');
-  if (btn) btn.textContent = '⏹';
-  show(stored.text);
-  const blob = await dbGet(STORE_AUDIO, INTRO_PREFIX + f.id).catch(() => null);
-  if (my !== swv.token) return;
-  if (blob) {
-    const a = new Audio(URL.createObjectURL(blob));
-    swv.audio = a;
-    try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
-    a.onended = () => { URL.revokeObjectURL(a.src); done(true); };
-    a.onerror = () => done();
-    a.play().catch(() => done());
-  } else if (stored.text) {
-    // Text da, Ton fehlt (z. B. vom anderen Gerät abgeglichen): bei ElevenLabs NICHT die Android-Stimme nehmen -
-    // 5.50: der aufbewahrte Text wird einmal vertont - auf Antippen sofort, beim Wischen erst, wenn du kurz bei ihr bleibst (kostet einmalig Zeichen)
-    const eleven = (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs';
-    if (eleven) {
-      if (!v.elevenVoice || !apiKeyFor('companion_elevenKey')) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); done(true); return; }
-      if (!manual) { await new Promise(r => setTimeout(r, 1200)); if (my !== swv.token) return; }
-      if (btn) btn.textContent = '…';
-      let b2 = null; try { b2 = await elevenIntroAudio(stored.text, v); await dbPut(STORE_AUDIO, INTRO_PREFIX + f.id, b2); const m = loadIntroMap(); if (m[f.id] && m[f.id].text === stored.text && m[f.id].tp === introTp(v)) { m[f.id].fp = introFingerprint(v); saveIntroMap(m); } } catch (e) { showToast('Vertonen ging nicht: ' + e.message, true); }
-      if (my !== swv.token || !b2) { done(); return; }
-      const a = new Audio(URL.createObjectURL(b2)); swv.audio = a; if (btn) btn.textContent = '⏹';
-      try { routeAudio(a, 'voice', v.name, stored.text); } catch (e) { quietErr(e); }
-      a.onended = () => { URL.revokeObjectURL(a.src); done(true); }; a.onerror = () => done(); a.play().catch(() => done());
-      return;
-    }
-    await speakWithBrowser(stored.text, v);
-    done(true);
-  } else done(true);
+  const done = () => { if (weg()) return; card.classList.remove('swv-live'); zeig('🔊'); setTimeout(() => { if (!weg() && cap) cap.style.opacity = '0'; }, 1800); };
+  const zeichen = () => { if (!weg() && localStorage.getItem('companion_swipeSigAuto') !== '0') playSigMoment(v, f.id, { quiet: true }).catch(quietErr); };   // ohne Vorstellung wenigstens das Markenzeichen
+  if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && (!v.elevenVoice || !apiKeyFor('companion_elevenKey'))) { if (manual) showToast(v.elevenVoice ? 'Erst einen ElevenLabs-Schlüssel eintragen' : `${v.name} hat noch keine ElevenLabs-Stimme`); zeichen(); return; }
+  const alt = loadIntroMap()[f.id], fertig = alt && alt.fp === introFingerprint(v);
+  if (!manual && !fertig) { await new Promise(r => setTimeout(r, 900)); if (weg()) return; }   // nur wer hängen bleibt, löst Kosten aus
+  zeig('…'); let R = null;
+  try { R = await introReady(v, f.id); } catch (e) { logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} ging nicht: ${e.message}` }); if (weg()) return; if (manual) showToast('Vorstellung ging nicht: ' + e.message, true); done(); zeichen(); return; }
+  if (weg()) return;
+  const P = introParts(R.text); card.classList.add('swv-live'); zeig('⏹'); show(P.clean); swvNext(f);
+  if (R.blob) {
+    const a = new Audio(URL.createObjectURL(R.blob)); swv.audio = a;
+    try { routeAudio(a, 'voice', v.name, P.clean); } catch (e) { quietErr(e); }
+    if (nurZeichen) a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) a.currentTime = a.duration * P.frac; }, { once: true });
+    introMotion(v, f.id, R.text, seq, a, nurZeichen);
+    a.onended = () => { URL.revokeObjectURL(a.src); done(); }; a.onerror = done; a.play().catch(done);
+  } else { introMotion(v, f.id, R.text, seq, null, nurZeichen); await speakWithBrowser(nurZeichen ? P.tail : P.clean, v); done(); }
+}
+// Während sie spricht, wird die Nächste schon vorbereitet - dann gibt es beim Weiterwischen keine Wartezeit
+function swvNext(f) {
+  if (!swv.on || sw.list[sw.i] !== f) return; const n = sw.list[sw.i + 1], v = n && !n.pair && latestVersion(n); if (!v) return;
+  if ((localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && (!v.elevenVoice || !apiKeyFor('companion_elevenKey'))) return;
+  introReady(v, n.id).catch(quietErr);
 }
 {
   const orig = renderSwipe;
@@ -1599,7 +1576,7 @@ async function swvPlay(f, card, manual) {
     swvStop();
     await orig.apply(this, arguments);
     const card = els.swStage.querySelector('.sw-card'); if (!card) return;
-    const f = sw.list[sw.i]; if (!f) return;
+    const f = sw.list[sw.i]; if (!f || f.pair) return;
     const has = !!loadIntroMap()[f.id];
     const cap = document.createElement('div'); cap.className = 'swv-cap';
     cap.style.cssText = 'position:absolute; z-index:3; left:12px; right:12px; top:14px; padding:10px 12px; border-radius:14px; background:rgba(10,6,9,0.7); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); color:#fff; opacity:0; transition:opacity .35s; pointer-events:none;';
@@ -1613,7 +1590,7 @@ async function swvPlay(f, card, manual) {
     b.addEventListener('pointerup', e => e.stopPropagation());
     b.onclick = e => { e.stopPropagation(); if (card.classList.contains('swv-live')) { swvStop(); b.textContent = '🔊'; } else swvPlay(f, card, true); };
     card.appendChild(b);
-    if (swv.on && has) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') swvPlay(f, card, false); }, 450);
+    if (swv.on) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') swvPlay(f, card, false); }, 450);
   };
   const oAct = swipeAct;
   swipeAct = function (kind) { swvStop(); return oAct(kind); };

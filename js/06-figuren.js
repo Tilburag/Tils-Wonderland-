@@ -3043,8 +3043,9 @@ function loadIntroMap() {
 function saveIntroMap(map) { safeSet('companion_figureIntros', JSON.stringify(map)); }
 
 // 5.50: tp = woraus der TEXT entsteht (Charakter), fp = dazu die Stimme. Vorher galt jede neue Version als veraltet - auch wenn sich
-// nur das Bild geändert hatte - und die Vorstellung wurde noch einmal bezahlt. „i2" steht für die ausführliche Fassung.
-function introTp(v) { const t = [v.name, v.notes, v.core, v.signature, v.styleExamples].map(x => String(x || '').trim()).join('|'); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'i2|' + (v.emotional ? 1 : 0) + '|' + h; }
+// nur das Bild geändert hatte - und die Vorstellung wurde noch einmal bezahlt. „i3" steht für die gesprochene Fassung mit Markenzeichen mittendrin (5.52).
+function introTags(v) { return (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && isV3(elevenModelFor(v.emotional)); }   // kann das Stimmmodell lachen, atmen, stöhnen?
+function introTp(v) { const t = [v.name, v.notes, v.core, v.signature, v.styleExamples, v.sigMotion].map(x => String(x || '').trim()).join('|'); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'i3|' + (introTags(v) ? 1 : 0) + '|' + h; }
 function introFingerprint(v) {
   const source = localStorage.getItem('companion_ttsSource') || 'browser';
   return [source, source === 'elevenlabs' ? (v.elevenVoice || '') : (v.voice || ''), introTp(v)].join('|');
@@ -3056,11 +3057,48 @@ async function writeIntro(f) {
   m[f.id] = { fp: '', tp: introTp(v), text }; saveIntroMap(m); await dbDelete(STORE_AUDIO, INTRO_PREFIX + f.id).catch(quietErr);
   return text;
 }
+// 5.52: „|||" im Text ist die Stelle, an der ihr Markenzeichen losläuft - sie spricht dabei einfach weiter
+const INTRO_ANSAGE = /los geht'?s|jetzt spürst du|spür(?:e|st)? (?:es )?jetzt|bist du bereit|mein markenzeichen|und jetzt[.: …]*$/i;
+function introParts(text) {
+  const raw = String(text || ''), i = raw.indexOf('|||'), clean = raw.replace(/\s*\|\|\|\s*/g, ' ').trim(), n = stripAudioTags(clean).length || 1;
+  const frac = i >= 0 ? Math.max(0.1, Math.min(0.6, stripAudioTags(raw.slice(0, i)).length / n)) : 0.35;   // ältere Aufnahmen ohne Marke: nach gut einem Drittel
+  return { clean, frac, tail: i >= 0 ? raw.slice(i + 3).replace(/\|\|\|/g, ' ').trim() : clean, ms: Math.max(4000, n * 68) };
+}
 async function introText(v) {
-  let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v), [{ role: 'user', content: 'Stell dich vor.' }], 0.9, taskBudget('chat', 800), { persona: true, task: 'chat' }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
-  if (t.length > 950) t = trimCutReply(t.slice(0, 950));
-  if (t.length < 40) throw new Error('keine brauchbare Vorstellung');
-  return t;
+  let best = '';
+  for (let k = 0; k < 2; k++) {
+    let t = String(await callProvider(localStorage.getItem('companion_llmProvider') || 'venice', buildIntroRequest(v) + (k ? '\nWICHTIG: Sag die Bewegung NICHT an, setze genau einmal ||| und sprich danach noch mindestens die Hälfte des Textes weiter.' : ''), [{ role: 'user', content: 'Stell dich vor.' }], 0.95, taskBudget('chat', 1100), { persona: true, task: 'chat' }) || '').trim().replace(/^["'„“]+|["'“”]+$/g, '');
+    if (t.length > 1500) t = trimCutReply(t.slice(0, 1500));
+    if (t.length < 40) continue;
+    if (!best || t.includes('|||')) best = t;
+    const P = introParts(t); if (!parseSigMotion(v.sigMotion) || (t.includes('|||') && P.tail.length > P.clean.length * 0.35 && !INTRO_ANSAGE.test(t))) return t;
+  }
+  if (!best) throw new Error('keine brauchbare Vorstellung');
+  return best;
+}
+// Text und Aufnahme bereitstellen: Vorhandenes und Aktuelles kostet nichts, sonst wird einmal geschrieben und vertont und dann aufbewahrt.
+// Dieselbe Figur wird nie zweimal gleichzeitig erzeugt (Vorbereiten im Hintergrund und Hingewischt).
+const introBusy = new Map();
+function introReady(v, id, force) {
+  if (id && !force && introBusy.has(id)) return introBusy.get(id);
+  const p = introMake(v, id, force).finally(() => { if (introBusy.get(id) === p) introBusy.delete(id); }); if (id) introBusy.set(id, p); return p;
+}
+async function introMake(v, id, force) {
+  const eleven = (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs' && v.elevenVoice && apiKeyFor('companion_elevenKey'), fp = introFingerprint(v), tp = introTp(v), old = id ? loadIntroMap()[id] : null;
+  const ton = () => eleven && id ? dbGet(STORE_AUDIO, INTRO_PREFIX + id).catch(() => null) : null;
+  const put = x => { if (!id) return; const m = loadIntroMap(); m[id] = x; saveIntroMap(m); };
+  if (!force && old && old.text && old.fp === fp) { const blob = await ton(); if (!eleven || blob) return { text: old.text, blob }; }
+  const alter = ageIssue(v); if (alter) throw new Error(alter);
+  let text = !force && old && old.tp === tp ? old.text : '';
+  if (!text) {
+    try { text = await introText(v); } catch (e) { const blob = old && old.text ? await ton() : null; if (blob) return { text: old.text, blob }; throw e; }   // lieber die alte Vorstellung als keine
+    put({ fp: '', tp, text }); if (id) await dbDelete(STORE_AUDIO, INTRO_PREFIX + id).catch(quietErr);
+    logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} geschrieben: ${text}` });
+  }
+  let blob = null;
+  if (eleven) { blob = await elevenIntroAudio(introParts(text).clean, v); if (id) await dbPut(STORE_AUDIO, INTRO_PREFIX + id, blob); }
+  put({ fp, tp, text });
+  return { text, blob };
 }
 
 async function forgetIntro(figureId) {
@@ -3071,16 +3109,22 @@ async function forgetIntro(figureId) {
 
 function buildIntroRequest(v) {
   const traits = TRAIT_GROUPS.flatMap(g => g.traits.filter(([id]) => (v.traits || []).includes(id)).map(([, t]) => t)).join(', ');
-  const emotional = v.emotional && (localStorage.getItem('companion_ttsSource') || 'browser') === 'elevenlabs';
-  const sig = (v.signature || '').trim(), spuer = sig && parseSigMotion(v.sigMotion);
-  return `Du bist ${v.name}. Stell dich mir vor, gesprochen, in deinem eigenen Ton - so, dass ich danach wirklich weiß, wer du bist, und dich nie mit einer anderen verwechsle.
+  const sig = (v.signature || '').trim(), steps = sig && parseSigMotion(v.sigMotion);
+  // Damit nicht alle gleich anfangen: jede bekommt fest ihren eigenen Einstieg
+  const E = ['mit einem Geständnis', 'mitten in einer Situation, als wäre ich schon bei dir', 'mit einer frechen Frage an mich', 'mit einer Warnung vor dir', 'mit einem Versprechen', 'mit etwas, das dir an mir auffällt', 'mit einem Geheimnis, das sonst niemand kennt', 'mit einem Laut oder einer Pause, bevor das erste Wort kommt', 'mit etwas, das andere immer falsch über dich denken', 'mit dem, was du gerade tust oder anhast'];
+  const einstieg = E[[...String(v.name || '')].reduce((t, x) => t + x.charCodeAt(0), 0) % E.length];
+  return `Du bist ${v.name}. Das hier ist dein gesprochenes Profil in einer sehr freizügigen Dating-App für Erwachsene: kein Text zum Lesen, sondern deine Stimme an meinem Ohr. Ich wische gerade durch - und du willst Eindruck hinterlassen und mich verführen, auf DEINE Art. Danach weiß ich, wer du bist und wie es mit dir wäre.
 
 Wer du bist: ${cleanNotes(v.notes, v.name).notes.slice(0, 2500)}
 Wesen: ${traits || '-'}
 ${(v.core || '').trim() ? 'Dein Kern: ' + String(v.core).replace(/\s*\n\s*/g, ' | ').slice(0, 1600) + '\n' : ''}So sprichst du: ${String(v.styleExamples || '').slice(0, 400)}
-${sig ? 'Dein Markenzeichen: ' + sig.slice(0, 400) + '\n' : ''}
-500 bis 800 Zeichen, frei gesprochen, kein Steckbrief und keine Aufzählung. Darin steckt: dein Name und ein Auftritt, der sofort nach dir klingt; etwas Greifbares aus deinem Leben; was dich antreibt und der Widerspruch in dir; wie du mit mir umgehst und was du mit mir vorhast. ${spuer ? 'Der letzte, kurze Satz leitet zu deinem Markenzeichen über: Ich spüre es direkt danach, also kündige es nur an und beschreibe es nicht.' : sig ? 'Zum Schluss führst du mir dein Markenzeichen vor - du tust es jetzt mit mir, in der Gegenwart, mit deinem typischen Satz dazu.' : 'Zum Schluss zeigst du mir mit einer kleinen Handlung, was dir gefällt.'} Du sprichst mich direkt an.${emotional ? ' Setze zwei bis vier Audio-Tags in eckigen Klammern ein, dort wo sie passen: [lacht], [lacht herzhaft], [kichert], [seufzt], [flüstert], [atmet schwer], [stöhnt leise], [stöhnt].' : ' Keine Klammern, keine Regieanweisungen.'}
-Keine Anführungszeichen, keine Erklärung - nur der gesprochene Text.`;
+${sig ? 'Dein Markenzeichen: ' + sig.slice(0, 400) + '\n' : ''}${steps ? 'Was ich dabei spüre (wiederholt sich, solange du sprichst): ' + sigMotionHuman(steps).slice(0, 700) + '\n' : ''}
+900 bis 1300 Zeichen, frei gesprochen. Beginne ${einstieg} - nicht mit „Hallo, ich bin". Dein Name fällt irgendwo nebenbei.
+Darin steckt, in deiner Reihenfolge und nie als Aufzählung: etwas Greifbares aus deinem Leben; was dich antreibt und der Widerspruch in dir; was dich anmacht und welche Spielart ich mit dir bekomme; wie du mich behandeln würdest und was du von mir willst; etwas Persönliches, das man sich merkt.
+${steps ? `Setze genau EINMAL das Zeichen ||| nach etwa einem Drittel: Ab dort bewegst du dich mit mir, dein Markenzeichen läuft. Du sagst das NICHT an (kein „los", kein „jetzt spürst du", kein „bist du bereit") - es passiert einfach, mitten im Erzählen. Ab da hört man es dir an: Du tust es wirklich, während du weitersprichst. Dein Atem, deine Laute und halbe Sätze mischen sich hinein, passend zu dem, was ich gerade spüre; du reagierst darauf, wie es sich für dich anfühlt, genießt es auf deine Art und verrätst dabei noch mehr über dich und deine Vorlieben. Es steigert sich zum Ende hin.` : sig ? 'Im letzten Drittel tust du dein Markenzeichen mit mir, in der Gegenwart, und sprichst dabei weiter.' : 'Im letzten Drittel zeigst du mir, was dir gefällt, und sprichst dabei weiter.'}
+Der Schluss bleibt hängen: ein Satz, der nur von dir kommen kann und nach dem ich nicht weiterwischen will.
+${introTags(v) ? 'Audio-Tags in eckigen Klammern gehören dazu, etwa sechs bis zehn, die meisten im zweiten Teil und so, wie DU klingst: [lacht leise], [kichert], [seufzt], [flüstert], [haucht], [atmet tief], [atmet schwer], [keucht], [stöhnt leise], [stöhnt]. Dazu ausgeschriebene Laute wie „mmh" oder „ahh", wo sie natürlich kommen.' : 'Keine Klammern, keine Regieanweisungen - Laute schreibst du aus („mmh", „ahh").'}
+Alle sind erwachsen und wollen es. Keine Anführungszeichen, keine Erklärung - nur der gesprochene Text.`;
 }
 
 async function elevenIntroAudio(text, v) {
@@ -3120,10 +3164,15 @@ function speakWithBrowser(text, v) {
 }
 
 // v: die Figurenversion (Name, Stimme, Notizen ...), figureId: wo abgelegt wird.
-// 5.50: Erst stellt sie sich vor, DANACH kommt ihr Markenzeichen mit Bewegung und ihren Worten - vorher lief beides übereinander
-function introSigDemo(v, figureId, my) {
-  if (my !== introSeq || localStorage.getItem('companion_swipeSig') === '0' || !parseSigMotion(v.sigMotion)) return;
-  playSigMoment(v, figureId, { quiet: true }).catch(quietErr);
+// 5.52: Ihr Markenzeichen läuft schon, während sie erzählt (ab der Marke im Text), und wiederholt sich, bis sie ausgeredet hat.
+// audio: ihre Aufnahme - ohne (Browser-Stimme) wird die Dauer geschätzt. ab: Text beginnt gleich mit dem Markenzeichen.
+function introMotion(v, figureId, text, my, audio, ab) {
+  if (localStorage.getItem('companion_swipeSig') === '0' || (!ab && localStorage.getItem('companion_swipeSigAuto') === '0') || !parseSigMotion(v.sigMotion)) return;
+  const P = introParts(text), go = rest => { if (my === introSeq) playSigMoment(v, figureId, { quiet: true, noWords: true, dauer: rest }).catch(quietErr); };
+  if (!audio) { const f = ab ? 0 : P.frac, ms = ab ? stripAudioTags(P.tail).length * 68 : P.ms; setTimeout(() => go(ms * (1 - f)), Math.max(200, ms * f)); return; }
+  audio.addEventListener('playing', () => { const d = (isFinite(audio.duration) && audio.duration > 0 ? audio.duration * 1000 : P.ms), at = d * P.frac;
+    setTimeout(() => { if (!audio.paused && !audio.ended) go(d - audio.currentTime * 1000); }, Math.max(100, at - audio.currentTime * 1000)); }, { once: true });
+  audio.addEventListener('pause', () => { if (!audio.ended && my === introSeq) { try { stopSigMoment(true); } catch (e) { quietErr(e); } } });
 }
 // Jede neue Vorstellung (oder ein Weiterwischen) macht ältere ungültig: eine noch laufende Erzeugung wird dann nur noch
 // aufbewahrt, aber nicht mehr abgespielt - sonst sprach sie später über die nächste Figur drüber (zwei Stimmen gleichzeitig)
@@ -3134,45 +3183,13 @@ async function introduceFigure(v, figureId, button, force) {
   try { stopSigMoment(true); } catch (e) { quietErr(e); }
   speechSynthesis.cancel();
   const myIntro = ++introSeq;
-  const sprich = blob => { const a = previewAudio = new Audio(URL.createObjectURL(blob)); a.onended = () => { URL.revokeObjectURL(a.src); if (previewAudio === a) introSigDemo(v, figureId, myIntro); }; a.play().catch(quietErr); };
-  const lies = async text => { await speakWithBrowser(text, v); introSigDemo(v, figureId, myIntro); };
-
-  const source = localStorage.getItem('companion_ttsSource') || 'browser';
-  const useEleven = source === 'elevenlabs' && v.elevenVoice && apiKeyFor('companion_elevenKey');
-  const fp = introFingerprint(v);
-  const map = loadIntroMap();
-  const stored = figureId ? map[figureId] : null;
-
-  // Schon vorhanden und noch gültig: nur abspielen, nichts erzeugen.
-  if (!force && stored && stored.fp === fp) {
-    if (useEleven) {
-      const blob = await dbGet(STORE_AUDIO, INTRO_PREFIX + figureId).catch(() => null);
-      if (blob) {
-        if (myIntro === introSeq) sprich(blob);
-        return;
-      }
-    } else if (stored.text) {
-      return lies(stored.text);
-    }
-  }
-
   const label = button ? button.textContent : '';
   if (button) { button.disabled = true; button.textContent = '…'; }
   try {
-    const text = !force && stored && stored.tp === introTp(v) && stored.text ? stored.text : await introText(v);
-    if (figureId) { const m = loadIntroMap(); m[figureId] = { fp: useEleven ? '' : fp, tp: introTp(v), text }; saveIntroMap(m); }
-    if (myIntro !== introSeq) return;   // inzwischen weitergewischt: Text ist aufbewahrt, vertont wird erst beim Anhören
-    if (useEleven) {
-      const blob = await elevenIntroAudio(text, v);
-      if (figureId) await dbPut(STORE_AUDIO, INTRO_PREFIX + figureId, blob);
-      if (myIntro === introSeq) { try { speechSynthesis.cancel(); } catch (e) { quietErr(e); } sprich(blob); }
-    } else lies(text).catch(quietErr);
-    if (figureId) {
-      const m = loadIntroMap();
-      m[figureId] = { fp, tp: introTp(v), text };
-      saveIntroMap(m);
-    }
-    logEvent('msg', { role: 'system', text: `Vorstellung von ${v.name} erzeugt und aufbewahrt: ${text}` });
+    const { text, blob } = await introReady(v, figureId, force);
+    if (myIntro !== introSeq) return;   // inzwischen weitergewischt: aufbewahrt, aber nicht mehr abgespielt
+    if (blob) { const a = previewAudio = new Audio(URL.createObjectURL(blob)); a.onended = () => URL.revokeObjectURL(a.src); introMotion(v, figureId, text, myIntro, a); a.play().catch(quietErr); }
+    else { introMotion(v, figureId, text, myIntro, null); speakWithBrowser(introParts(text).clean, v).catch(quietErr); }
   } catch (err) {
     addMsg('system', `Vorstellung von ${v.name} fehlgeschlagen: ${err.message}`);
   } finally {

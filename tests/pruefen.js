@@ -1553,7 +1553,7 @@ test('5.47: Alle auf aktuellen Stand - fertige neue Figur bleibt, neuere Regeln 
       relSet(figureArchive[0], figureArchive[1], { kind: 'Freundinnen', text: 'kennen sich', by: 'du' }); localStorage.removeItem('companion_gen'); localStorage.setItem('companion_genMigrated', '1'); localStorage.setItem('companion_relSuggestAt', String(Date.now()));
       saveIntroMap(Object.fromEntries([0, 2].map(i => [figureArchive[i].id, { tp: introTp(latestVersion(figureArchive[i])), fp: '', text: 'Ich bin da.' }])));
       const alt = JSON.stringify(figureArchive[0]), frei = JSON.stringify(figureArchive[2]), echt = callProvider;
-      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /Stell dich mir vor/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = sys; return 'Ich bin Cora, und meine Hände riechen fast immer nach Erde. Setz dich zu mir und spür.'; }
+      callProvider = async (p, sys) => { const k = /fehlen Zeilen/.test(sys) ? 'kern' : /Überarbeite NUR/.test(sys) ? 'regeln' : /Übersetze das Markenzeichen/.test(sys) ? 'bewegung' : /gesprochenes Profil/.test(sys) ? 'vorstellung' : 'anderes'; o.calls.push(k); if (k === 'vorstellung') { o.vor = sys; return 'Meine Hände riechen fast immer nach Erde. ||| Mmh, setz dich zu mir. Ich bin Cora, und ich lasse mir gern Zeit.'; }
         return k === 'kern' ? '- Vorlieben und Fetische: Sie mag lange Abende und Geduld.\n**Wie sie die Geschichte lenkt:** Sie baut langsam auf und fragt nach.\nInnere Spannung: Sie will Halt und zugleich frei sein.' : k === 'regeln' ? JSON.stringify({ notes: 'Cora ist Gärtnerin, mag Regen und redet am liebsten mit den Händen in der Erde. Sie ist geduldig und direkt.' }) : k === 'bewegung' ? JSON.stringify({ geraet: 'wiegen 200-700@35 11s | stoßen 100-900@70 2s', worte: [{ bei: 0, text: 'Warte.' }] }) : '{}'; };
       const cv = document.createElement('canvas'); cv.width = cv.height = 20; portraitFromText = async () => { o.bilder = (o.bilder || 0) + 1; return cv.toDataURL('image/png'); };
       const btn = document.getElementById('upgradeAllBtn'), label = btn.textContent;
@@ -1683,26 +1683,38 @@ test('5.50: Karten des Abends - jede Karte andere Figuren und anderes Thema, fal
   } finally { await ctx.close(); }
 });
 
-test('5.50: Durchwischen - erst Vorstellung, dann Markenzeichen, Weiterwischen bricht ab, Text bleibt aufbewahrt', async ({ browser, base }) => {
+test('5.52: Durchwischen - gesprochenes Profil, Markenzeichen läuft mittendrin mit, Fehlendes wird geholt, Weiterwischen bricht ab', async ({ browser, base }) => {
   const { ctx, page, errors } = await newPage(browser, base, { noSpeech: true, venice: true, settle: 300 });
   try {
     const r = await page.evaluate(async () => {
-      const o = { ab: [] }, warte = ms => new Promise(z => setTimeout(z, ms));
-      const mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen und baut Uhren.', traits: [], core: 'Motiv: Geduld.', signature: 'Sie zählt leise bis drei und sagt dann: „Jetzt gehörst du mir.“ Danach wartet sie.', sigMotion: 'wiegen 200-800@30 12s | halten 1s', sigWords: '[{"t":0,"x":"Jetzt."}]' }, x)] });
-      figureArchive = [mk('u', 'Uta'), mk('w', 'Wilma')]; localStorage.setItem('companion_ttsSource', 'browser'); saveIntroMap({});
-      let reden = 60; speakWithBrowser = async t => { o.ab.push('spricht'); await warte(reden); }; playSigMoment = async v => { o.ab.push('Zeichen'); return true; };
-      const echt = callProvider; let n = 0; callProvider = async () => { n++; return 'Ich bin es, und ich baue Uhren, seit ich denken kann. Bleib einen Moment bei mir.'; };
-      await writeIntro(figureArchive[0]); await writeIntro(figureArchive[1]); o.n1 = n; o.alt = figureArchive.map(introStale).join();
-      sw.pairMode = false; swv.on = true; await openSwipe(); await warte(900); o.erst = o.ab.join();
-      o.ab = []; reden = 700; sw.i = 0; await renderSwipe(); await warte(600); swvStop(); await warte(600); o.abbruch = o.ab.join();
-      o.ab = []; reden = 20; const v = latestVersion(figureArchive[0]); await introduceFigure(v, 'u'); await warte(80); o.knopf = o.ab.join() + n;
-      v.v = 2; v.image = 'x'; o.nurBild = introStale(figureArchive[0]); v.notes = 'Sie ist Pilotin.'; o.neuerText = introStale(figureArchive[0]);
+      const o = { ab: [], sys: [] }, warte = ms => new Promise(z => setTimeout(z, ms)), t0 = () => Math.round(performance.now());
+      const mk = (id, name, x) => ({ id, versions: [Object.assign({ v: 1, name, gender: 'weiblich', appearance: 'Art: Mensch', notes: 'Sie ist erwachsen und baut Uhren.', traits: [], core: 'Motiv: Geduld.', signature: 'Sie zählt leise bis drei und sagt dann: „Jetzt gehörst du mir.“ Danach wartet sie.', sigMotion: 'wiegen 200-800@30 2s | halten 1s', sigWords: '[{"t":0,"x":"Los."}]' }, x)] });
+      const A = 'Ich baue Uhren, seit ich denken kann, und ich hasse Eile. ', Z = 'Mmh, bleib so. Wer mich hetzt, verliert, und wer wartet, bekommt alles von mir, langsam und bis zum letzten Schlag.';
+      figureArchive = ['Uta', 'Wilma', 'Zita'].map((n, i) => mk('u' + i, n)); localStorage.setItem('companion_ttsSource', 'browser'); saveIntroMap({ u0: { fp: 'alt', tp: 'alt', text: 'Uralt.' } });
+      const lauf = []; device1.isConnected = () => true; device1.runSequence = s => { lauf.push(s); if (s.length > 1) o.ab.push('Bewegung'); };
+      let reden = 4500; speakWithBrowser = async t => { o.ab.push('spricht'); o.text = t; await warte(reden); o.ab.push('fertig'); };
+      const echt = callProvider; callProvider = async (p, s) => { o.sys.push(s); return o.sys.length === 1 ? A + '||| Jetzt spürst du mich.' : A + '||| ' + Z; };
+      o.teile = introParts(A + '||| ' + Z); o.ohne = introParts('Hallo du.').frac;
+      sw.pairMode = false; swv.on = true; await openSwipe(); sw.list = figureArchive.slice(); sw.i = 0; o.ab = []; await renderSwipe(); await warte(6600);
+      o.erst = o.ab.join(); o.gesagt = o.text; o.runden = lauf.length && lauf[lauf.length - 1].length; await warte(200);
+      o.vorbereitet = !introStale(figureArchive[0]) && !introStale(figureArchive[1]) && introStale(figureArchive[2]); o.anfragen = o.sys.length;
+      o.ab = []; sw.i = 1; await renderSwipe(); await warte(700); const vor = o.ab.join(); swvStop(); await warte(4500); o.abbruch = vor + '/' + o.ab.join();
+      const n = o.sys.length; sw.i = 2; await renderSwipe(); await warte(600); swvStop(); await warte(900); o.kurz = o.sys.length - n;   // nur vorbeigewischt: nichts erzeugt
+      o.ab = []; reden = 100; const card = els.swStage.querySelector('.sw-card'); sw.i = 0; const c0 = figureArchive[0]; await swvPlay(c0, card, true, true); await warte(300); o.sprung = o.text === Z && o.ab.join();
+      swvStop(); const v = latestVersion(c0); v.v = 2; v.image = 'x'; o.nurBild = introStale(c0); v.notes = 'Sie ist Pilotin.'; o.neu = introStale(c0);
+      o.sys0 = o.sys[0]; const a1 = buildIntroRequest(latestVersion(figureArchive[1])), a2 = buildIntroRequest(latestVersion(figureArchive[2])); o.einstieg = a1.match(/Beginne (.+?) - nicht/)[1] !== a2.match(/Beginne (.+?) - nicht/)[1];
       o.sig = [sigTextFrom({ signature: 'Sie nähert sich langsam, zählt leise bis drei und sagt: „Jetzt gehörst du mir!“ Dann lässt sie ihn warten.' }, v) !== '', sigTextFrom({ signature: 'Sie nähert sich langsam, zählt leise bis drei und schweigt danach sehr lange und lächelt.' }, v)];
-      const sys = []; callProvider = async (p, s) => { sys.push(s); return JSON.stringify({ geraet: 'gleiten 100-900@25 14s | halten 1s', worte: [] }); }; await sigMotionFor(characterFromVersion(figureArchive[0]), true); o.wesen = /Motiv: Geduld/.test(sys[0]) && /Auftakt/.test(sys[0]) && sys.length === 1;
+      const sys = []; callProvider = async (p, s) => { sys.push(s); return JSON.stringify({ geraet: 'gleiten 100-900@25 14s | halten 1s', worte: [] }); }; await sigMotionFor(characterFromVersion(c0), true); o.wesen = /Motiv: Geduld/.test(sys[0]) && /Auftakt/.test(sys[0]) && sys.length === 1;
+      // Mit Aufnahme: genau eine Vertonung je Figur, die Marke wird nicht vorgelesen
+      localStorage.setItem('companion_ttsSource', 'elevenlabs'); v.elevenVoice = 's1'; let ton = 0; const gesagt = []; localStorage.setItem('companion_elevenKey', 'test-attrappe'); elevenIntroAudio = async t => { ton++; gesagt.push(t); await warte(60); return new Blob(['x']); };
+      callProvider = async () => A + '||| ' + Z; await Promise.all([introReady(v, 'u0'), introReady(v, 'u0')]); await introReady(v, 'u0'); o.ton = ton; o.marke = gesagt[0].includes('|');
       callProvider = echt; els.swipeView.style.display = 'none'; return o;
     });
-    expect(r.n1 === 2 && r.alt === 'false,false' && r.erst === 'spricht,Zeichen' && r.abbruch === 'spricht' && r.knopf === 'spricht,Zeichen2', 'Ablauf: ' + JSON.stringify(r));
-    expect(!r.nurBild && r.neuerText && r.sig[0] && r.sig[1] === '' && r.wesen, 'Texte: ' + JSON.stringify(r)); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
+    expect(r.erst === 'spricht,Bewegung,fertig' && r.runden >= 5 && !r.gesagt.includes('|') && /Mmh, bleib so/.test(r.gesagt), 'Ablauf: ' + JSON.stringify(Object.assign({}, r, { sys: 0, sys0: 0 })));
+    expect(r.teile.frac > 0.2 && r.teile.frac < 0.45 && r.ohne === 0.35 && r.vorbereitet && r.anfragen === 3, 'Holen und vorbereiten: ' + JSON.stringify([r.teile, r.vorbereitet, r.anfragen]));
+    expect(r.abbruch === 'spricht/spricht,fertig' && r.kurz === 0 && r.sprung === 'spricht,fertig,Bewegung', 'Abbruch/Sprung: ' + JSON.stringify([r.abbruch, r.kurz, r.sprung]));
+    expect(/\|\|\|/.test(r.sys0) && /NICHT an/.test(r.sys0) && /Motiv: Geduld/.test(r.sys0) && r.einstieg, 'Anweisung: ' + r.sys0);
+    expect(!r.nurBild && r.neu && r.sig[0] && r.sig[1] === '' && r.wesen && r.ton === 1 && !r.marke, 'Texte: ' + JSON.stringify([r.nurBild, r.neu, r.sig, r.wesen, r.ton, r.marke])); expect(!errors.length, 'Fehler: ' + errors.join(' | '));
   } finally { await ctx.close(); }
 });
 

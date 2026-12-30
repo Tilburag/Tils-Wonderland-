@@ -622,10 +622,10 @@ function sigTextFrom(j, c) {
   const nur = x => x.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim(), satz = [...old.matchAll(/["„“»]([^"„“”«»]{6,})["“”«]/g)].map(m => nur(m[1]));
   return satz.every(s => nur(t).includes(s)) && !ageIssue(Object.assign({}, c, { signature: t })) ? t : '';
 }
-const SIG_WORDS_ASK = 'Dazu "worte": 3-5 ganz kurze Sätze oder Laute, die SIE genau dabei sagt (je höchstens 6 Wörter, ihr Ton, Deutsch, du-Form an Til), jeweils mit "bei" = Sekunde im Ablauf, an der sie fällt - passend zum Moment der Bewegung (beim Stillstand ein Flüstern, beim harten Stoß ein Wort, am Ende ein Laut oder ihr Satz). Keine Regieanweisungen, nur gesprochene Worte.';
+const SIG_WORDS_ASK = 'Dazu "worte": 3-5 kurze Sätze oder Laute, die SIE genau dabei von sich gibt (je 3-10 Wörter, ihr Ton, Deutsch, du-Form an Til), jeweils mit "bei" = Sekunde im Ablauf, an der sie fällt - passend zum Moment der Bewegung (beim Stillstand ein Flüstern, beim harten Stoß ein Wort, am Ende ein Laut oder ihr Satz). Keine Kommandos und keine Ansagen („los", „jetzt", „auf"), sondern was sie dabei fühlt, genießt oder ihm zuflüstert, dazu ihre Laute („mmh", „ahh"). Keine Regieanweisungen, nur gesprochene Worte.';
 function sigWordsFrom(arr, steps) {
   if (!Array.isArray(arr) || !steps) return ''; const total = steps.reduce((t, x) => t + (x.ms || 0), 0);
-  const w = arr.map(x => ({ t: Math.round(Math.max(0, Math.min(total - 600, parseFloat(String(x && (x.bei ?? x.t ?? 0)).replace(',', '.')) * 1000 || 0))), x: String(x && (x.text || x.x) || '').replace(/\*[^*]*\*|\([^)]*\)/g, '').trim().slice(0, 70) })).filter(x => x.x).slice(0, 6).sort((a, b) => a.t - b.t);
+  const w = arr.map(x => ({ t: Math.round(Math.max(0, Math.min(total - 600, parseFloat(String(x && (x.bei ?? x.t ?? 0)).replace(',', '.')) * 1000 || 0))), x: String(x && (x.text || x.x) || '').replace(/\*[^*]*\*|\([^)]*\)/g, '').trim().slice(0, 90) })).filter(x => x.x).slice(0, 6).sort((a, b) => a.t - b.t);
   return w.length ? JSON.stringify(w) : '';
 }
 function sigWordsOf(v) { try { const w = JSON.parse(v && v.sigWords || '[]'); return Array.isArray(w) ? w.filter(x => x && x.x) : []; } catch (e) { return []; } }
@@ -681,15 +681,17 @@ async function sigWordAudio(v, figId, text) {
 }
 async function playSigMoment(v, figId, opts) {
   opts = opts || {}; const steps = parseSigMotion(v.sigMotion); if (!steps) { if (!opts.quiet) showToast('Noch keine gültige Gerätebewegung', true); return false; }
+  // dauer: so lange soll es laufen (sie redet noch) - ganze Durchgänge, der letzte darf ein wenig überstehen
+  const runde = steps.reduce((t, x) => t + (x.ms || 0), 0), n = opts.dauer && runde ? Math.max(1, Math.min(12, Math.ceil(opts.dauer / runde - 0.35))) : 1, lauf = Array.from({ length: n }, () => steps).flat();
   stopSigMoment(false); const my = ++sigMoment.token;
   const words = opts.noWords ? [] : sigWordsOf(v);
   let blobs = [];
   if (words.length) { try { blobs = await Promise.all(words.map(w => sigWordAudio(v, figId, w.x).catch(() => null))); } catch (e) { quietErr(e); } }
   if (my !== sigMoment.token) return false;
   const onDev = device1.isConnected();
-  if (onDev) { device1.runSequence(steps.concat([{ type: 'stop' }])); logEvent('msg', { role: 'system', text: `Markenzeichen vorgeführt: ${v.name}` }); }
+  if (onDev) { device1.runSequence(lauf.concat([{ type: 'stop' }])); logEvent('msg', { role: 'system', text: `Markenzeichen vorgeführt: ${v.name}` }); }
   else if (!opts.quiet && !playSigMoment.told) { playSigMoment.told = true; showToast('Gerät 1 ist nicht verbunden - du hörst und siehst das Markenzeichen nur'); }
-  sigBar(v.name, steps);
+  sigBar(v.name, lauf);
   words.forEach((w, i) => sigMoment.timers.push(setTimeout(() => {
     if (my !== sigMoment.token) return;
     if (blobs[i]) { const a = new Audio(URL.createObjectURL(blobs[i])); sigMoment.audios.push(a); a.play().catch(quietErr); }
@@ -855,7 +857,7 @@ async function refreshAllFigures(btn) {
       lookList.length ? `• ${lookList.length} Figuren: Bild-Merkmale erkennen` : '',
       sigList().length || mixPlan.length ? `• ${sigList().length + mixPlan.filter(m => (genOf(m.d.f.id).sig || 0) >= GEN.sig).length} neue Markenzeichen mit Gerätebewegung` : '',
       motionList().length ? `• ${motionList().length} Markenzeichen länger und natürlicher ausbauen, Geste und Satz bleiben (${nm(motionList())})` : '',
-      introIds.size ? `• ${introIds.size} ausführliche Vorstellungen fürs Durchwischen schreiben${localStorage.getItem('companion_ttsSource') === 'elevenlabs' ? ` (vertont wird jede einmal beim ersten Anhören, je etwa 700 ElevenLabs-Zeichen)` : ''}` : '',
+      introIds.size ? `• ${introIds.size} ausführliche Vorstellungen fürs Durchwischen schreiben${localStorage.getItem('companion_ttsSource') === 'elevenlabs' ? ` (vertont wird jede einmal beim ersten Anhören, je etwa 1.100 Zeichen)` : ''}` : '',
       mentions.length ? `• ${mentions.length} Namen aus Beschreibungen in Beziehungen verschieben` : '',
       wantRel ? '• ein paar neue Beziehungen vorschlagen lassen' : '',
       dupVoices ? `• ${dupVoices} doppelte/fehlende Stimmen neu verteilen` : '',
@@ -1284,11 +1286,11 @@ async function renderSwipe() {
     box.innerHTML = `<label class="btn-secondary" style="display:flex; align-items:center; gap:6px; width:auto; padding:7px 10px; font-size:13px; margin:0; cursor:pointer;"><input type="checkbox" style="width:auto; margin:0;"${auto() ? ' checked' : ''}>🎛️ Markenzeichen</label><button type="button" class="btn-secondary" style="width:auto; padding:7px 11px; font-size:13px;" title="Jetzt abspielen">▶</button>`;
     ['pointerdown', 'pointerup'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation()));
     const cb = box.querySelector('input');
-    cb.onchange = (e) => { e.stopPropagation(); safeSet('companion_swipeSigAuto', cb.checked ? '1' : '0'); if (cb.checked) playSigMoment(v, f.id); else stopSigMoment(true); };
-    box.querySelector('button').onclick = (e) => { e.stopPropagation(); playSigMoment(v, f.id); };
+    cb.onchange = (e) => { e.stopPropagation(); safeSet('companion_swipeSigAuto', cb.checked ? '1' : '0'); if (cb.checked) swvPlay(f, card, true, true); else stopSigMoment(true); };
+    box.querySelector('button').onclick = (e) => { e.stopPropagation(); swvPlay(f, card, true, true); };   // springt gleich zu der Stelle, an der es losgeht
     card.appendChild(box);
-    // stellt sie sich gleich selbst vor, kommt das Markenzeichen danach (swvPlay) - nicht gleichzeitig
-    if (auto() && !(swv.on && loadIntroMap()[f.id])) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') playSigMoment(v, f.id, { quiet: true }); }, 450);
+    // stellt sie sich selbst vor, bringt die Vorstellung das Markenzeichen mit (swvPlay)
+    if (auto() && !swv.on) setTimeout(() => { if (sw.list[sw.i] === f && els.swipeView.style.display !== 'none') playSigMoment(v, f.id, { quiet: true }); }, 450);
   }
   // Gesten
   let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false, moved = false;

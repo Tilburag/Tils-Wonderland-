@@ -1560,8 +1560,14 @@ async function fetchWithRetry(url, options, attempts) {
 // Shown in the app because "which build am I actually running?" came up often
 // enough to be worth answering in one glance - especially when a fix is
 // delivered but the old file is still uploaded.
-const APP_VERSION = '5.51';
+const APP_VERSION = '5.52';
 const CHANGELOG = [
+  { v: '5.52', date: '2026-12-30', items: [
+    '💘 Durchwischen wie ein gesprochenes Dating-Profil: Jede Figur erzählt, wer sie ist, was sie mag und wie es mit ihr wäre. Jede fängt anders an und will Eindruck machen.',
+    'Ihr Markenzeichen läuft schon mittendrin los, ohne Ansage, und wiederholt sich, solange sie spricht. Sie redet dabei weiter, mit Atem und Lauten.',
+    'Fehlt eine Vorstellung oder ist sie veraltet, holt die App sie von selbst, sobald du kurz bei der Figur bleibst. Die nächste Figur wird schon vorbereitet. Mit 🔊 oben schaltest du das ab.',
+    'Mit ▶ neben „Markenzeichen“ springst du direkt zu der Stelle, an der es losgeht.',
+  ] },
   { v: '5.51', date: '2026-12-30', items: [
     '🧩 Neu unter Figuren → Werkzeuge: „Lücken füllen“. Der Knopf schaut alle Figuren durch und zeigt, welche Charaktere, Vorlieben, Berufe und Welten schon gut besetzt sind und welche noch fehlen.',
     'Du hakst an, welche Lücken gefüllt werden sollen. Die App erstellt dafür neue Figuren und richtet sie ganz ein: Profilbild, Charakterkern, Markenzeichen, Stimme und Vorstellung.',

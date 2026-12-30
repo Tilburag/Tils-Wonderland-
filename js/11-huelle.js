@@ -432,8 +432,8 @@ function gameSub(key) {
     if (key === 'rhythm') { const b = g3Scores('companion_rhythm')[0]; return b ? `Rekord ${b.score.toLocaleString('de-DE')} (${b.grade})` : 'Noten im Takt, sie übernimmt'; }
     if (key === 'quatschen') return 'erst mal nur reden';
     if (key === 'scroll') return 'wilde Muster, Live-Daten, Zucht';
-    if (key === 'silent') { const l = owLogList().slice(-1)[0]; return l && l.came ? `zuletzt ${l.min} min, ${Math.abs(l.diffSec)} s ${l.diffSec >= 0 ? 'drüber' : 'früher'}` : 'nur das Gerät, Zeit einstellen, Augen zu'; }
-    if (key === 'deadline') { const L = dlLogList().filter(x => !x.silent); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
+    if (key === 'silent') { if (typeof owLogList !== 'function') return 'nur das Gerät, Zeit einstellen, Augen zu'; const l = owLogList().slice(-1)[0]; return l && l.came ? `zuletzt ${l.min} min, ${Math.abs(l.diffSec)} s ${l.diffSec >= 0 ? 'drüber' : 'früher'}` : 'nur das Gerät, Zeit einstellen, Augen zu'; }
+    if (key === 'deadline') { if (typeof dlLogList !== 'function') return 'genau zur Minute kommen'; const L = dlLogList().filter(x => !x.silent); if (!L.length) return 'genau zur Minute kommen'; const b = L.reduce((m, x) => Math.min(m, Math.abs(x.diffSec)), Infinity); return `bester Wert ±${b < 60 ? b + ' s' : Math.round(b / 60) + ' Min'}`; }
     if (key === 'roulette') { const st = Object.values(rlStats()); const best = st.reduce((a, e) => Math.max(a, e.bestMs || 0), 0); return best ? `Rekord ${rlFmt(best)}` : 'wischen, halten'; }
     if (key === 'foyer') return 'sag, worauf du Lust hast';
     if (key === 'breath') return 'das Gerät atmet mit dir';
